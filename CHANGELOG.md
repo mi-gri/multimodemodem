@@ -5,6 +5,10 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- Auto mode answers stations that end a QSO with RR73 or 73 ("X Y RR73": Y is called in the next slot), in every stage that answers (1, 3,
+  4), as the stage names always said. Same checks and the same rank as a CQ (CQ target of my CQ, worked, blocked, Clear DX, pause after no
+  reply, plausible call, no AP decode); a station that goes on working somebody else is not called. Before, only CQs were answered, so a
+  station working a pile-up without calling CQ was never called.
 - Settings can be opened during a transmission (in Auto mode m³ transmits almost every other slot). OK during a transmission applies the
   settings when it has ended (CAT/PTT, audio devices and TX level are never reconfigured under a keyed transmitter); CAT and PTT test buttons are
   refused while transmitting. Closing m³ before that keeps the values for the next start (a new logbook file only after it loaded).

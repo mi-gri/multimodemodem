@@ -1111,6 +1111,20 @@ ParsedFt8Message parseFt8MessageText(const QString &message, const QString &myCa
     return parsed;
 }
 
+// "X Y RR73" / "X Y 73" of two other stations: Y ends his QSO and is free (answered like a CQ by Auto mode,
+// as "call the station ending a QSO" in WSJT-X/JTDX). Empty for anything else, also for lines to me, double messages and
+// an unresolved hash as sender (an unresolved partner does not matter: the sender is a full call).
+QString ft8QsoEndSender(const ParsedFt8Message &parsed)
+{
+    if (parsed.cq || parsed.addressedToMe || parsed.rrr || !(parsed.rr73 || parsed.final73)) return QString();
+    if (parsed.parts.size() != 3 || parsed.text.contains(QLatin1Char(';'))) return QString();
+    const QString last = parsed.parts.at(2);
+    if (last != QStringLiteral("RR73") && last != QStringLiteral("73")) return QString();
+    const QString sender = parsed.senderCall.trimmed().toUpper();
+    if (sender.isEmpty() || !FtDecodedText::isCallsign(sender) || sender != parsed.parts.at(1)) return QString();
+    return sender;
+}
+
 bool isFt8CqMessage(const QString &message)
 {
     return message.trimmed().toUpper().startsWith(QStringLiteral("CQ "));
@@ -4693,7 +4707,8 @@ void MainWindow::queueFtLogbookQueriesForDecode(const Ft8RxDecoder::Decode &deco
                                                      recentHours,
                                                      0);
         queries.push_back(query);
-        if (retryAutoQso && parsed.cq && FtDecodedText::callMatches(call, ft8CqCallsignFromMessage(parsed))) {
+        const QString autoTargetCall = parsed.cq ? ft8CqCallsignFromMessage(parsed) : ft8QsoEndSender(parsed);
+        if (retryAutoQso && !autoTargetCall.isEmpty() && FtDecodedText::callMatches(call, autoTargetCall)) {
             const QString key = query.value(QStringLiteral("cacheKey")).toString();
             if (!key.isEmpty() && cachedFtLogbookStatus(query).isEmpty()) {
                 QVector<Ft8RxDecoder::Decode> &waiting = m_ftPendingAutoQsoByKey[key];
@@ -20005,6 +20020,7 @@ void MainWindow::observeFt8AutoCqActivity(const Ft8RxDecoder::Decode &decode)
     if (!canCollectFt8FullAutoCqs() || decode.slotStartUtcMs <= 0) return;
     const auto parsed = parseFt8MessageText(decode.message, stationCallsign());
     if (parsed.cq || parsed.senderCall.isEmpty()) return;
+    if (!ft8QsoEndSender(parsed).isEmpty()) return;   // ending his QSO frees him, it is no traffic with another station
     const qint64 oldest = QDateTime::currentMSecsSinceEpoch() -
         2 * Ft8Mode::profileForMode(ui->cmbMode->currentText()).slotMs - 1000;
     for (auto it=m_ft8AutoCqBusySlots.begin(); it!=m_ft8AutoCqBusySlots.end();) {
@@ -20101,9 +20117,10 @@ Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate(const Ft8RxDecode
 
     const QString myCall = stationCallsign();
     const ParsedFt8Message parsed = parseFt8MessageText(decode.message, myCall);
-    if (!parsed.cq || logbookStatus.isEmpty()) return candidate;
+    const QString endSender = ft8QsoEndSender(parsed);   // a station ending its QSO with RR73/73
+    if ((!parsed.cq && endSender.isEmpty()) || logbookStatus.isEmpty()) return candidate;
 
-    candidate.call = ft8CqCallsignFromMessage(parsed).trimmed().toUpper();
+    candidate.call = (parsed.cq ? ft8CqCallsignFromMessage(parsed) : endSender).trimmed().toUpper();
     if (candidate.call.isEmpty() || FtDecodedText::callMatches(candidate.call, myCall)) return candidate;
 
     const QString autoFilterReason = ftOperatorBlocked(candidate.call) ? QStringLiteral("cleared by the operator (Clear DX)")
@@ -20113,7 +20130,7 @@ Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate(const Ft8RxDecode
         return candidate;
     }
 
-    const QString directiveSkip = ftCqDirectiveSkipReason(parsed.parts, candidate.call);
+    const QString directiveSkip = parsed.cq ? ftCqDirectiveSkipReason(parsed.parts, candidate.call) : QString();
     if (!directiveSkip.isEmpty()) {
         candidate.priorityText = directiveSkip;
         return candidate;
@@ -20200,6 +20217,7 @@ Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate(const Ft8RxDecode
     if (!candidate.country.isEmpty()) flags << candidate.country;
     if (candidate.distanceKm >= 0.0) flags << QStringLiteral("%1 km").arg(QString::number(candidate.distanceKm, 'f', 0));
     if (flags.isEmpty()) flags << (candidate.workedCall ? QStringLiteral("worked before") : QStringLiteral("new call"));
+    if (!parsed.cq) flags << QStringLiteral("after %1").arg(parsed.parts.at(2));   // same rank as a CQ, only marked
     candidate.priorityText = flags.join(QStringLiteral(", "));
     candidate.valid = true;
     return candidate;
@@ -20392,8 +20410,8 @@ bool MainWindow::tryStartFt8FullAutoQso(const Ft8RxDecoder::Decode &decode, cons
     // sequence from ordinary directed traffic, reports, 73/RR73, or stations
     // that are already working somebody else.
     const ParsedFt8Message parsed = parseFt8MessageText(decode.message, stationCallsign());
-    if (!parsed.cq) {
-        return false;
+    if (!parsed.cq && ft8QsoEndSender(parsed).isEmpty()) {
+        return false;   // a station ending its QSO with RR73/73 is answered like a CQ
     }
     return queueFt8FullAutoCqCandidate(decode, logbookStatus);
 }
@@ -23257,6 +23275,7 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
         handleFt8LateFinal(decode, parsed.senderCall);
     }
     const bool cqMessage = parsed.cq;
+    const bool autoTargetMessage = cqMessage || !ft8QsoEndSender(parsed).isEmpty();   // CQ or end of a QSO (RR73/73)
     QString workedCall = parsed.senderCall;
     if (cqMessage) {
         const QString cqCall = ft8CqCallsignFromMessage(parsed);
@@ -23349,10 +23368,10 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
 
     if (!presentationOnly) considerFt8CallerForQueue(decode, autoExcluded);
 
-    if (!presentationOnly && autoExcluded && cqMessage && canCollectFt8FullAutoCqs())
+    if (!presentationOnly && autoExcluded && autoTargetMessage && canCollectFt8FullAutoCqs())
         traceFtAutomation("candidate.reject",autoFilterReason,{{"candidate_call",workedCall},{"rx_message",decode.message},{"rx_slot_utc_ms",decode.slotStartUtcMs}},true);
     bool fullAutoStartedFromThisDecode = false;
-    if (!presentationOnly && !autoExcluded && cqMessage) {
+    if (!presentationOnly && !autoExcluded && autoTargetMessage) {
         if (!primaryStatus.isEmpty()) {
             fullAutoStartedFromThisDecode = tryStartFt8FullAutoQso(decode, primaryStatus);
         } else {
