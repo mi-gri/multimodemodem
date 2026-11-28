@@ -4215,6 +4215,25 @@ QString MainWindow::extractCallsignFromText(const QString &text) const
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event != nullptr && m_tableFt8Rx != nullptr && watched == m_tableFt8Rx->viewport() &&
+        (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::ContextMenu)) {
+        // Ctrl + right click on a decode line: put its station in the queue, without opening the queue window.
+        const bool ctrl = QApplication::keyboardModifiers() & Qt::ControlModifier;
+        if (event->type() == QEvent::ContextMenu && ctrl) return true;
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (event->type() == QEvent::MouseButtonPress && mouse->button() == Qt::RightButton && (mouse->modifiers() & Qt::ControlModifier)) {
+            const int row = m_tableFt8Rx->rowAt(mouse->pos().y());
+            QTableWidgetItem *line = row >= 0 ? m_tableFt8Rx->item(row, 4) : nullptr;
+            const bool added = line != nullptr && addFtDecodeToCqWorkList(line, false);
+            const QString addedCall = added ? FtDecodedText::parse(line->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().message, stationCallsign()).senderCall
+                                            : QString();
+            const QString cqCall = added ? FtDecodedText::cqersCall(line->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().message) : QString();
+            appendLog(added ? uiText("ft_queue_added_one_log", "FT queue: %1 added; %2 entries.").arg(cqCall.isEmpty() ? addedCall : cqCall).arg(m_workQueue.size())
+                            : uiText("ft_queue_add_refused_log", "FT queue: this line has no station to add (own TX, hash, blocked, my call or already a caller)."));
+            if (added) { refreshFtCqWorkListUi(); updateFt8SessionQueueUi(); }
+            return true;
+        }
+    }
     if (event != nullptr && event->type() == QEvent::MouseButtonPress && m_tableFt8TxMessages != nullptr &&
         watched == m_tableFt8TxMessages->viewport()) {
         auto *mouse = static_cast<QMouseEvent *>(event);
@@ -9807,6 +9826,7 @@ void MainWindow::setupFt8Page()
     rxLayout->addLayout(rxToolsLayout);
 
     m_tableFt8Rx = new QTableWidget(0, 9, rxGroup);
+    m_tableFt8Rx->viewport()->installEventFilter(this);   // Ctrl + right click: add the station to the queue
     m_tableFt8Rx->setHorizontalHeaderLabels(QStringList()
         << "UTC" << uiText("db", "dB") << uiText("dt", "DT") << QStringLiteral("Hz")
         << uiText("message", "Message") << uiText("callsign", "Call")
@@ -10106,14 +10126,14 @@ void MainWindow::setupFt8Page()
     controlGrid->addWidget(m_btnFt8CallerList, 3, 3, 1, 3);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
-    m_btnFtCqAdd = new QPushButton(uiText("ft_cq_list_add", "Add selected CQs"), controlGroup);
+    m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
     m_btnFtCqAdd->setObjectName(QStringLiteral("ftCqWorkListAdd"));
-    m_btnFtCqAdd->setToolTip(uiText("ft_cq_list_selection_help", "Select several CQ rows with Ctrl/Shift, then add them. Open the CQ list and press Start to work them one at a time."));
+    m_btnFtCqAdd->setToolTip(uiText("ft_queue_add_call_tip", "Adds the sending stations of the lines selected in the decode table, whatever they sent; a station is called as soon as it calls CQ or ends a QSO. Ctrl + right click on a line adds its station directly."));
     m_btnFtCqList = new QPushButton(controlGroup);
     m_btnFtCqList->setObjectName(QStringLiteral("ftCqWorkListOpen"));
     m_chkFtCqQueue = new QCheckBox(uiText("ft_cq_queue_enable", "Manage CQ queue"), controlGroup);
     m_chkFtCqQueue->setObjectName(QStringLiteral("ftCqQueueEnable"));
-    m_chkFtCqQueue->setToolTip(uiText("ft_cq_queue_tooltip", "Opens the CQ work queue. Use Add selected CQs to queue stations. A double-click always selects a station for immediate TX."));
+    m_chkFtCqQueue->setToolTip(uiText("ft_queue_open_tip", "Opens the FT queue. \"Add call\" or Ctrl + right click on a decode line queues a station. A double-click always selects a station for immediate TX."));
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();

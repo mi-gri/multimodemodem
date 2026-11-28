@@ -5,6 +5,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- FT queue: "Add selected CQs" is now "Add call" and adds the sending station of any selected line, whatever it sent; the station is
+  called as soon as it calls CQ or ends a QSO (RR73/73). Ctrl + right click on a decode line adds its station without opening the queue.
 - Tx2 can be skipped (as "Skip Tx1" in JTDX): Ctrl + left click on the Tx2 row of the Tx1-Tx6 table switches it off (row greyed) and on
   again; answers then start with the report (Tx3) instead of the locator, for a double-click and in Auto mode. The setting is kept.
 - Auto stage 4 keeps listening while it calls CQ: a station to answer (CQ or end of a QSO with RR73/73) ends the CQ series; a CQ that is

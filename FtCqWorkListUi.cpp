@@ -51,7 +51,7 @@ bool MainWindow::addFtDecodeToCqWorkList(QTableWidgetItem *selected, bool cqOnly
     if(decode.message.isEmpty())return false; // TX/history rows are never queued.
     const auto parsed=FtDecodedText::parse(decode.message,stationCallsign());
     const auto call=(parsed.cq?FtDecodedText::cqersCall(decode.message):parsed.senderCall).trimmed().toUpper();
-    if((cqOnly&&!parsed.cq)||call.isEmpty()||isFtCallBlacklisted(call)||FtDecodedText::callMatches(call,stationCallsign()))return false;
+    if((cqOnly&&!parsed.cq)||call.isEmpty()||!FtDecodedText::isCallsign(call)||isFtCallBlacklisted(call)||FtDecodedText::callMatches(call,stationCallsign()))return false;
     if(m_ftSession.qsoActive&&FtDecodedText::callMatches(call,m_ftSession.dxCall))return false;
     M3::FtQueueEntry entry;
     entry.source=M3::QueueSource::Manual;
@@ -74,8 +74,9 @@ void MainWindow::addSelectedFtCqsToWorkList()
     auto selected=m_tableFt8Rx->selectionModel()->selectedRows();
     std::sort(selected.begin(),selected.end(),[](const auto&a,const auto&b){return a.row()<b.row();});
     int added=0;
-    for(const auto &index:selected)if(addFtDecodeToCqWorkList(m_tableFt8Rx->item(index.row(),4),true))++added;
-    appendLog(uiText("ft_queue_added_log","FT queue: %1 selected CQ(s) added; %2 entries. Adding does not start TX.").arg(added).arg(m_workQueue.size()));
+    // Any sending station, whatever its line says: it is called as soon as it calls CQ or ends a QSO (RR73/73).
+    for(const auto &index:selected)if(addFtDecodeToCqWorkList(m_tableFt8Rx->item(index.row(),4),false))++added;
+    appendLog(uiText("ft_queue_added_calls_log","FT queue: %1 station(s) added; %2 entries. Adding does not start TX.").arg(added).arg(m_workQueue.size()));
     refreshFtCqWorkListUi();showFtCqWorkList();
 }
 void MainWindow::showFtCqWorkList()
@@ -97,8 +98,8 @@ void MainWindow::showFtCqWorkList()
         next->setToolTip(uiText("ft_queue_next_tip","Marks the selected station as the next one to work (again: removes the mark)."));
         auto *remove=new QPushButton(uiText("ft_cq_list_remove","Remove selected"),m_ftCqDialog);remove->setObjectName(QStringLiteral("ftCqRemove"));
         auto *clear=new QPushButton(uiText("ft_cq_list_clear","Clear list"),m_ftCqDialog);clear->setObjectName(QStringLiteral("ftCqClear"));
-        auto *add=new QPushButton(uiText("ft_cq_list_add","Add selected CQs"),m_ftCqDialog);add->setObjectName(QStringLiteral("ftQueueAdd"));
-        add->setToolTip(uiText("ft_queue_add_tip","Adds the CQ lines selected in the decode table to this queue."));
+        auto *add=new QPushButton(uiText("ft_queue_add_call","Add call"),m_ftCqDialog);add->setObjectName(QStringLiteral("ftQueueAdd"));
+        add->setToolTip(uiText("ft_queue_add_call_tip","Adds the sending stations of the lines selected in the decode table, whatever they sent; a station is called as soon as it calls CQ or ends a QSO. Ctrl + right click on a line adds its station directly."));
         auto *close=new QPushButton(uiText("automodes_close","Close"),m_ftCqDialog);
         buttons->addWidget(next);buttons->addWidget(remove);buttons->addWidget(clear);buttons->addWidget(add);buttons->addStretch();buttons->addWidget(close);layout->addLayout(buttons);
         connect(close,&QPushButton::clicked,m_ftCqDialog,&QDialog::hide);
@@ -145,7 +146,7 @@ void MainWindow::showFtCqWorkList()
 void MainWindow::refreshFtCqWorkListUi()
 {
     if(m_btnFt8CallerList)m_btnFt8CallerList->setText(uiText("ft_queue_button","Queue (%1)").arg(m_workQueue.size()));
-    if(m_btnFtCqAdd)m_btnFtCqAdd->setText(uiText("ft_cq_list_add","Add selected CQs"));
+    if(m_btnFtCqAdd)m_btnFtCqAdd->setText(uiText("ft_queue_add_call","Add call"));
     if(!m_ftCqTable)return;
     const QStringList headers{QStringLiteral("#"),uiText("ft_queue_col_source","Source"),uiText("callsign","Callsign"),uiText("locator","Locator"),QStringLiteral("Hz"),QStringLiteral("dB"),QStringLiteral("km"),uiText("ft_queue_col_why","Why"),uiText("ft_queue_col_age","Age"),uiText("status","Status")};
     m_ftCqTable->setHorizontalHeaderLabels(headers);
