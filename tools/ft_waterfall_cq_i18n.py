@@ -1892,3 +1892,9 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_auto_stay_answer_log':('Auto stage %1: %2 from the queue is waiting; answering goes on instead of CQ.','Auto fase %1: %2 dalla coda è in attesa; si continua a rispondere invece di chiamare CQ.','Auto étape %1 : %2 de la file attend ; les réponses continuent au lieu du CQ.','Auto-Stufe %1: %2 aus der Queue wartet; es wird weiter geantwortet statt CQ gerufen.','Auto trinn %1: %2 fra køen venter; svarene fortsetter i stedet for CQ.','Auto stupeň %1: %2 z fronty čeká; pokračuje se v odpovídání místo CQ.'),
 }.items()})
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'ft_band_change_clear_dx_log':('Band change: DX %1 cleared, Tx1-Tx6 reset.','Cambio banda: DX %1 cancellato, Tx1-Tx6 azzerati.','Changement de bande : DX %1 effacé, Tx1-Tx6 réinitialisés.','Bandwechsel: DX %1 gelöscht, Tx1–Tx6 zurückgesetzt.','Båndbytte: DX %1 slettet, Tx1–Tx6 tilbakestilt.','Změna pásma: DX %1 smazáno, Tx1–Tx6 obnoveny.'),
+}.items()})
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'ft_tx_placeholder_refused':('FT TX refused: no DX call set ("%1"). Choose a station or select the CQ (Tx6).','TX FT rifiutata: nessun nominativo DX impostato ("%1"). Scegli una stazione o seleziona il CQ (Tx6).','TX FT refusée : aucun indicatif DX défini (« %1 »). Choisissez une station ou sélectionnez le CQ (Tx6).','FT-TX abgelehnt: kein DX-Rufzeichen gesetzt („%1“). Station wählen oder das CQ (Tx6) auswählen.','FT TX avvist: ingen DX-kallesignal satt («%1»). Velg en stasjon eller velg CQ (Tx6).','FT TX odmítnuto: není nastavena značka DX („%1“). Vyberte stanici nebo zvolte CQ (Tx6).'),
+}.items()})

@@ -5,6 +5,10 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- A band change clears the FT DX call and grid and resets Tx1-Tx6, as "Clear DX" does, but without blocking that station for 15 minutes
+  and without serving the next caller (the Auto stage is paused by the band change anyway).
+- FT: a message with the placeholder DXCALL (empty DX field) is never transmitted; after Clear DX or a band change the CQ (Tx6) is the
+  selected message. Before, a TX press after a given-up QSO and a band change sent the old report to the station of the old band.
 - Auto stages 3/4: changing from answering to CQ no longer empties the queue; the CQs heard stay (refreshed when the station calls again,
   gone after 5 minutes). STOP, a pause or Auto off still clear them. A station you queued or marked "Next" in the last two minutes keeps
   the stage answering instead of starting a CQ series.

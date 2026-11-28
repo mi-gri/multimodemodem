@@ -784,6 +784,7 @@ private slots:
     int ft8AnswerStartRow() const;
     void fitFt8TxTableHeight();
     void keepAnsweringForOperatorPick();
+    void clearFt8DxForBandChange();
 
     /**
      * @brief Updates the FT4/FT8 UTC slot status label from the scheduler clock.
