@@ -1185,6 +1185,10 @@ private:
     QString maybeDoubleMessage(const QString &rr73Message, const Ft8RxDecoder::Decode &decode);
     void finishDoubleMessage();
     void dropDoubleMessage(bool restorePartner);
+    bool planReverseDoubleMessage(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode);
+    QString applyReverseDoubleMessage(const QString &txMessage);
+    void finishReverseDoubleMessage();
+    void dropReverseDoubleMessage(bool restorePausedQso);
     void markQueueNoReply(const QString &dx);
     bool activateQueuedCaller(const M3::FtQueueEntry &queued);
 
@@ -2642,6 +2646,20 @@ private:
         QString report;               // the report B gets, "-12"
         QString plainReportMessage;   // "B MYCALL -12": what is repeated if B does not answer
     } m_doubleTx;
+    // The other direction: my QSO with B is at the report and A (a paused QSO that has my report) sends R-report:
+    // "A RR73; B <MYCALL> -nn" finishes A and keeps B going (see planReverseDoubleMessage).
+    struct ReverseDoubleTx
+    {
+        bool valid = false;
+        qint64 createdMs = 0;
+        QString callA;                // the station that gets RR73 (finished with it)
+        QString callB;                // my current partner, who gets his report again
+        QString plainReportMessage;   // "B MYCALL -13": the transmission that is replaced
+        QString combined;             // "A RR73; B <MYCALL> -14"
+        QString reportReceivedA;      // A's R-report, for the log
+        QString modeName;
+        QString band;
+    } m_reverseDoubleTx;
     M3::FtWorkQueue m_workQueue;                 // callers, Auto CQs and the operator's picks: one queue
     M3::FtQueueEntry m_activeQueueEntry;          // the entry the running QSO was started from (no-reply handling)
     bool m_haveActiveQueueEntry = false;
@@ -2676,6 +2694,7 @@ private:
         bool autoTx = false;   // was Auto mode transmitting for it? (a manual QSO may resume without Auto mode)
     };
     QHash<QString, Ft8PausedQso> m_ft8PausedQsos;   // by normalized call
+    Ft8PausedQso m_reverseDoublePausedA;   // A's paused QSO, given back when the transmission does not happen
     QPushButton *m_btnFt8CallerList = nullptr;
     QCheckBox *m_chkFtCqQueue = nullptr;
     QTimer m_ftCqWorkListTimer;

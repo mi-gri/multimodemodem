@@ -5,6 +5,10 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- Double message in the other direction: while my QSO with B is at the report, a station A whose QSO I had left with my report (paused,
+  e.g. after a double-click to B) and who now sends his R-report gets RR73 in the next report to B: "A RR73; B <MYCALL> -nn". A is
+  complete and logged, B goes on. Same conditions as the double message (switch on, FT8, standard calls) and those of a resumed QSO;
+  before, A waited in the caller queue until B was done and was usually gone by then.
 - A band change clears the FT DX call and grid and resets Tx1-Tx6, as "Clear DX" does, but without blocking that station for 15 minutes
   and without serving the next caller (the Auto stage is paused by the band change anyway).
 - FT: a message with the placeholder DXCALL (empty DX field) is never transmitted; after Clear DX or a band change the CQ (Tx6) is the

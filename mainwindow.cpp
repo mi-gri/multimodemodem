@@ -19343,7 +19343,7 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
         return;
     }
     if (allowManualLatePartial) m_ft8TxStartFailureCount = 0;
-    const QString txMessage = message.trimmed().toUpper();
+    const QString txMessage = applyReverseDoubleMessage(message.trimmed().toUpper());
     const QString txTag = tag.trimmed().isEmpty() ? QStringLiteral("TX") : tag.trimmed().toUpper();
     if (txMessage.isEmpty()) {
         appendLog("FT8 sequencer: empty message not scheduled.");
@@ -20748,6 +20748,7 @@ void MainWindow::stopFt8Sequencer(const QString &reason)
 {
     ++m_ftCqResumeGen;
     dropDoubleMessage(true);   // a double message that was not sent: the second station goes back to the queue
+    dropReverseDoubleMessage(true);   // a planned RR73 to a paused QSO that was not sent: that QSO stays paused
     traceFtAutomation("sequencer.stop",reason);
     if (m_ft8OperatorStopLatched) { refreshFtCqWorkListUi(); }
     m_ftSession.resetAll();
@@ -20908,6 +20909,9 @@ void MainWindow::considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, b
     const QString call = parsed.senderCall.trimmed().toUpper();
     if (call.isEmpty() || FtDecodedText::callMatches(call, myCall)) {
         return;
+    }
+    if (m_reverseDoubleTx.valid && FtDecodedText::callMatches(call, m_reverseDoubleTx.callA)) {
+        return;   // his R-report is answered by the planned double message, not later from the queue
     }
     if (!ftCqTargetSkipReason(call).isEmpty()) {
         return;
@@ -21248,6 +21252,124 @@ QString MainWindow::maybeDoubleMessage(const QString &rr73Message, const Ft8RxDe
     return rr73Message;
 }
 
+// ---------------------------------------------------------------------------
+// Reverse double message: my QSO with B is at the report (B gets "B MYCALL -nn") and A, whose QSO I had left with my
+// report (paused: double-click to another station, no-reply limit), answers with his R-report. Instead of making A
+// wait until B is done, the next report to B carries A's RR73: "A RR73; B <MYCALL> -nn". A is complete and logged,
+// B continues unchanged. Same conditions as the double message (switch on, FT8, standard calls) and the gates of a
+// resumed QSO; A must have sent in the slot parity of B (both listen when I transmit).
+// ---------------------------------------------------------------------------
+bool MainWindow::planReverseDoubleMessage(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode)
+{
+    if (!m_settings.ftDoubleMessage || m_ft8OperatorStopLatched || m_offlineAnalysisActive || m_shutdownInProgress) return false;
+    if (decode.apDecode || !parsed.rReport || m_doubleTx.valid || m_reverseDoubleTx.valid) return false;
+    if (!m_ftSession.qsoActive) return false;
+    using State = FtQsoSession::State;
+    if (m_ftSession.state != State::SendingReport && m_ftSession.state != State::WaitingRReport) return false;
+    const QString modeName = ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString();
+    const Ft8Mode::Profile profile = Ft8Mode::profileForMode(modeName);
+    if (profile.shortLabel.compare(QStringLiteral("FT8"), Qt::CaseInsensitive) != 0) return false;
+    const QString callA = parsed.senderCall.trimmed().toUpper();
+    const QString callB = m_ftSession.dxCall.trimmed().toUpper();
+    const QString myCall = stationCallsign();
+    if (myCall.isEmpty() || FtDecodedText::callMatches(callA, callB) ||
+        !M3::FtDoubleMessage::isStandardCall(callA) || !M3::FtDoubleMessage::isStandardCall(callB)) return false;
+    auto it = m_ft8PausedQsos.find(AdifLogbook::normalizeCallsign(callA));
+    if (it == m_ft8PausedQsos.end() || it->reportSent.trimmed().isEmpty()) return false;   // A must have my report
+    if (it->pausedUtc.secsTo(QDateTime::currentDateTimeUtc()) > 15 * 60) return false;
+    // Gates of a resumed QSO.
+    if (!txBandPermitted(false) || isFtCallBlacklisted(callA) || ftOperatorBlocked(callA)) return false;
+    if (it->autoTx && !(autoStageActive() && autoTxPermitted() && m_autoPlanner.stage() != 0 && ftAutoQsoFilterReason(callA).isEmpty() &&
+                        !waitOnlyBlocks(callA))) return false;
+    // A transmitted in the slot parity opposite to mine, so he listens when I transmit.
+    const bool txFirst = (m_radioFt8TxFirst != nullptr) ? m_radioFt8TxFirst->isChecked() : true;
+    const int myParity = txFirst ? 0 : 1;
+    if (profile.slotMs <= 0 || decode.slotStartUtcMs <= 0 || (decode.slotStartUtcMs / profile.slotMs) % 2 == myParity) return false;
+    // B gets the report he is getting anyway.
+    const QString reportB = m_ftSession.reportSent.trimmed().isEmpty() ? QStringLiteral("-10") : cleanFt8Report(m_ftSession.reportSent);
+    bool ok = false;
+    const int reportDb = reportB.toInt(&ok);
+    const QString combined = M3::FtDoubleMessage::build(callA, callB, myCall, ok ? reportDb : -10);
+    if (combined.isEmpty()) return false;
+    m_reverseDoubleTx = ReverseDoubleTx();
+    m_reverseDoubleTx.valid = true;
+    m_reverseDoubleTx.createdMs = QDateTime::currentMSecsSinceEpoch();
+    m_reverseDoubleTx.callA = callA;
+    m_reverseDoubleTx.callB = callB;
+    m_reverseDoubleTx.plainReportMessage = m_ftStandardMessages.message(FtStandardMessageSet::Tx3Report);
+    m_reverseDoubleTx.combined = combined;
+    m_reverseDoubleTx.reportReceivedA = cleanFt8Report(parsed.report);
+    m_reverseDoubleTx.modeName = modeName;
+    m_reverseDoubleTx.band = m_cmbFt8Band ? m_cmbFt8Band->currentText().trimmed().toLower() : m_settings.ft8Band;
+    m_reverseDoublePausedA = it.value();
+    m_ft8PausedQsos.erase(it);
+    removeFt8QueuedCaller(callA);   // he is served by this transmission, not later from the queue
+    appendLog(uiText("ft_reverse_double_log", "Double message: %1 sent R-report; RR73 to %1 goes with the report for %2 in one transmission.")
+                  .arg(callA, callB));
+    traceFtAutomation("tx.double_message", "rr73_to_paused_plus_report", {{"candidate_call", callA}, {"tx_message", combined}});
+    // A plan for B that is armed but not keyed yet carries it now; otherwise the next report to B does.
+    if (m_ft8PendingTxArmed && !m_pendingFt8PttKeyed && !m_txRunning && !m_ftTxWorkerRunning &&
+        m_pendingFt8TxPlan.message.trimmed().toUpper() == m_reverseDoubleTx.plainReportMessage) {
+        m_ftTxOriginHint = uiText("ft_origin_reverse_double", "RR73 to %1 (his late R-report) with the report for %2 (double message)").arg(callA, callB);
+        scheduleFt8SequencerMessage(m_reverseDoubleTx.plainReportMessage, m_pendingFt8TxPlan.tag.isEmpty() ? QStringLiteral("SEQ") : m_pendingFt8TxPlan.tag);
+    }
+    return true;
+}
+
+// The report to B becomes the double message while one is planned (and recent).
+QString MainWindow::applyReverseDoubleMessage(const QString &txMessage)
+{
+    if (!m_reverseDoubleTx.valid) return txMessage;
+    if (QDateTime::currentMSecsSinceEpoch() - m_reverseDoubleTx.createdMs > 45000) {
+        dropReverseDoubleMessage(true);
+        return txMessage;
+    }
+    const QString modeName = ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString();
+    const QString band = m_cmbFt8Band ? m_cmbFt8Band->currentText().trimmed().toLower() : m_settings.ft8Band;
+    if (modeName != m_reverseDoubleTx.modeName || band != m_reverseDoubleTx.band ||
+        !FtDecodedText::callMatches(m_ftSession.dxCall, m_reverseDoubleTx.callB)) {
+        dropReverseDoubleMessage(true);
+        return txMessage;
+    }
+    return txMessage.trimmed().toUpper() == m_reverseDoubleTx.plainReportMessage ? m_reverseDoubleTx.combined : txMessage;
+}
+
+// After the combined transmission: A's QSO is complete and logged; B's QSO goes on as after a plain report.
+void MainWindow::finishReverseDoubleMessage()
+{
+    if (!m_reverseDoubleTx.valid) return;
+    if (m_ftSession.lastTxPlan.message.trimmed().toUpper() != m_reverseDoubleTx.combined.trimmed().toUpper()) return;
+    const ReverseDoubleTx tx = m_reverseDoubleTx;
+    const Ft8PausedQso a = m_reverseDoublePausedA;
+    m_reverseDoubleTx = ReverseDoubleTx();
+    FtQsoSession sessionA;
+    sessionA.dxCall = a.call;
+    sessionA.dxGrid = a.grid;
+    sessionA.audioFreqHz = a.audioHz;
+    sessionA.reportSent = a.reportSent;
+    sessionA.reportReceived = tx.reportReceivedA;
+    sessionA.qsoStartUtc = a.startUtc;
+    sessionA.lastTxPlan = m_ftSession.lastTxPlan;
+    sessionA.lastTxPlan.dxCall = a.call;   // this transmission went to A as well: its dial counts for the log
+    sessionA.lastTxDialHz = m_ftSession.lastTxDialHz;
+    sessionA.autoLogDone = false;
+    autoLogFt8QsoFor(sessionA, QStringLiteral("RR73 sent (double message)"));
+    m_lastCompletedFt8Call = a.call;
+    m_lastCompletedFt8Utc = QDateTime::currentDateTimeUtc();
+    appendLog(uiText("ft_reverse_double_done_log", "QSO with %1 complete (RR73 in the double message); the QSO with %2 goes on.").arg(a.call, tx.callB));
+    traceFtAutomation("qso.complete", "reverse_double_message", {{"candidate_call", a.call}});
+}
+
+// The combined transmission did not happen: A's QSO stays paused (his next message may still continue it).
+void MainWindow::dropReverseDoubleMessage(bool restorePausedQso)
+{
+    if (!m_reverseDoubleTx.valid) return;
+    m_reverseDoubleTx = ReverseDoubleTx();
+    if (restorePausedQso && !m_reverseDoublePausedA.call.isEmpty())
+        m_ft8PausedQsos.insert(AdifLogbook::normalizeCallsign(m_reverseDoublePausedA.call), m_reverseDoublePausedA);
+    m_reverseDoublePausedA = Ft8PausedQso();
+}
+
 // After the transmission: A is complete (the caller did that); B continues as if his plain report had just been sent.
 void MainWindow::finishDoubleMessage()
 {
@@ -21469,6 +21591,13 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
 
     // The idle time is checked before a decode may start anything.
     if (!m_ftSession.qsoActive) enforceAutoIdle();
+
+    // During my QSO with another station: a paused QSO's R-report goes out with the next report (double message).
+    if (m_ftSession.qsoActive && parsed.addressedToMe && !parsed.senderCall.isEmpty() &&
+        !FtDecodedText::callMatches(parsed.senderCall, m_ftSession.dxCall) && planReverseDoubleMessage(parsed, decode)) {
+        updateFt8SequencerUi();
+        return;
+    }
 
     // A late message of a station whose QSO was given up without a reply continues that QSO.
     if (!m_ftSession.qsoActive && parsed.addressedToMe && !parsed.senderCall.isEmpty() &&
@@ -21748,6 +21877,7 @@ void MainWindow::handleFt8TxCompleted()
     if (m_ftSession.lastTxPlan.tune) {
         return;
     }
+    finishReverseDoubleMessage();   // A's QSO completed by the combined transmission (B goes on below)
 
     const QString completedTag = m_ftSession.lastTxPlan.tag.trimmed().toUpper();
     const QDateTime now = QDateTime::currentDateTimeUtc();
