@@ -1889,3 +1889,6 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_cq_target_help_tx6':('Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone.','Destinazione CQ salvata per il CQ FT8/FT4 (Tx6) e la ripetizione CQ. Scegli CQ generale per chiamare tutti.','Destination CQ enregistrée pour le CQ FT8/FT4 (Tx6) et la répétition CQ. Choisissez CQ général pour appeler tout le monde.','Gespeichertes CQ-Ziel für das FT8/FT4-CQ (Tx6) und die CQ-Wiederholung. Allgemeiner CQ ruft alle.','Lagret CQ-mål for FT8/FT4-CQ (Tx6) og CQ-repetisjon. Velg generell CQ for å kalle alle.','Uložený cíl CQ pro CQ FT8/FT4 (Tx6) a opakování CQ. Obecné CQ volá všechny.'),
 }.items()})
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'ft_auto_stay_answer_log':('Auto stage %1: %2 from the queue is waiting; answering goes on instead of CQ.','Auto fase %1: %2 dalla coda è in attesa; si continua a rispondere invece di chiamare CQ.','Auto étape %1 : %2 de la file attend ; les réponses continuent au lieu du CQ.','Auto-Stufe %1: %2 aus der Queue wartet; es wird weiter geantwortet statt CQ gerufen.','Auto trinn %1: %2 fra køen venter; svarene fortsetter i stedet for CQ.','Auto stupeň %1: %2 z fronty čeká; pokračuje se v odpovídání místo CQ.'),
+}.items()})

@@ -5,6 +5,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- Auto stages 3/4: changing from answering to CQ no longer empties the queue; the CQs heard stay (refreshed when the station calls again,
+  gone after 5 minutes). STOP, a pause or Auto off still clear them. A station you queued or marked "Next" in the last two minutes keeps
+  the stage answering instead of starting a CQ series.
 - Tx1-Tx6 table fits again without scrolling (its height followed the header's size hint, not the header as laid out).
 - RX focus: the QSO activity table on the right now also shows every decode within 10 Hz of the RX marker, as the Rx Frequency window of
   WSJT-X (before, only lines to me and my own transmissions). In the decode table these lines are never hidden by a view filter (CQ/RR73/73

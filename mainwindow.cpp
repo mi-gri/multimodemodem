@@ -19766,6 +19766,9 @@ void MainWindow::applyAutoPhase()
 {
     if (m_applyingAutoPhase || m_chkFt8FullAutoQso == nullptr || m_chkFt8CqRepeat == nullptr) return;
     QScopedValueRollback<bool> guard(m_applyingAutoPhase, true);
+    // A phase change of the running stage keeps the CQs heard so far in the queue (they expire after 5 minutes or are
+    // refreshed when the station calls again); STOP, a pause or Auto off still clear them.
+    QScopedValueRollback<bool> keep(m_keepAutoCqEntriesOnStop, m_keepAutoCqEntriesOnStop || autoStageActive());
     bool wantAnswer = false;
     bool wantCq = false;
     if (autoStageActive() && autoTxPermitted() && m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::None) {
@@ -19907,12 +19910,19 @@ void MainWindow::autoStageSlotTick()
                       m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_txPreparationPending;
     bool target = false;
     const QDateTime tickNow = QDateTime::currentDateTimeUtc();
-    for (const auto &entry : std::as_const(m_workQueue.entries))
-        if (!entry.noReply(tickNow) && (entry.source == M3::QueueSource::Caller
-                ? ftQueuedCallerRefusal(entry.decode, entry.call, entry.calledDuringActivity).isEmpty() : entry.cq)) target = true;
+    // A CQ counts as a target only while it could still be answered (heard in the last two slots, as the dispatcher wants).
+    const qint64 tickMs = tickNow.toMSecsSinceEpoch();
+    const qint64 tickSlotMs = (ui != nullptr && ui->cmbMode != nullptr) ? Ft8Mode::profileForMode(ui->cmbMode->currentText()).slotMs : 15000;
+    for (const auto &entry : std::as_const(m_workQueue.entries)) {
+        if (entry.noReply(tickNow)) continue;
+        const bool freshCq = entry.cq && entry.decode.slotStartUtcMs > 0 && tickMs - entry.decode.slotStartUtcMs <= 2 * tickSlotMs + 1000;
+        if (entry.source == M3::QueueSource::Caller ? ftQueuedCallerRefusal(entry.decode, entry.call, entry.calledDuringActivity).isEmpty()
+                                                    : freshCq) target = true;
+    }
     if (m_autoLeaveCqPending) leaveAutoCqPhaseForTarget(m_autoLeaveCqCall, true);
     const auto before = m_autoPlanner.phase();
     m_autoPlanner.slotPassed(target, busy);
+    keepAnsweringForOperatorPick();
     if (m_autoPlanner.phase() != before)
         appendLog(uiText("ft_auto_phase_log", "Auto stage %1: now %2.").arg(m_autoPlanner.stage())
                       .arg(m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::Cq
@@ -19923,11 +19933,28 @@ void MainWindow::autoStageSlotTick()
     updateAutoStageStatus();
 }
 
+// Stage 3/4 is about to call CQ while a station the operator put in the queue (or marked "Next") in the last two minutes
+// waits: answering goes on, so the pick is worked as soon as it calls. An old, forgotten entry does not block CQ.
+void MainWindow::keepAnsweringForOperatorPick()
+{
+    if (m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq || (m_autoPlanner.stage() != 3 && m_autoPlanner.stage() != 4)) return;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    for (const auto &entry : std::as_const(m_workQueue.entries)) {
+        if (entry.source != M3::QueueSource::Manual && !entry.pinned) continue;
+        if (entry.noReply(now) || !entry.lastSeenUtc.isValid() || entry.lastSeenUtc.secsTo(now) > 120) continue;
+        if (m_autoPlanner.targetHeard())
+            appendLog(uiText("ft_auto_stay_answer_log", "Auto stage %1: %2 from the queue is waiting; answering goes on instead of CQ.")
+                          .arg(m_autoPlanner.stage()).arg(entry.call));
+        return;
+    }
+}
+
 void MainWindow::autoStageQsoCompleted()
 {
     if (!autoStageActive()) return;
     const auto before = m_autoPlanner.phase();
     m_autoPlanner.qsoCompleted();
+    keepAnsweringForOperatorPick();
     if (m_autoPlanner.phase() != before)
         appendLog(uiText("ft_auto_phase_log", "Auto stage %1: now %2.").arg(m_autoPlanner.stage())
                       .arg(m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::Cq
@@ -20047,7 +20074,7 @@ void MainWindow::handleFt8FullAutoQsoToggled(bool enabled)
                                    ? uiText("ft_auto_qso_paused_plan", "the QSY plan is on (no automatic TX while it runs).")
                                    : txBandRefusalReason()));
     } else {
-        m_workQueue.removeSource(M3::QueueSource::AutoCq);
+        if (!m_keepAutoCqEntriesOnStop) m_workQueue.removeSource(M3::QueueSource::AutoCq);   // a stage's CQ phase keeps them
         m_ft8FullAutoCqSelectionTimer.stop();
         appendLog("FT Auto QSO disabled: no new CQ will be answered automatically.");
     }
@@ -20744,7 +20771,7 @@ void MainWindow::stopFt8Sequencer(const QString &reason)
     m_deferredFt8TxPlan.tag.clear();
     m_deferredFt8TxPlan = FtTxPlan();
     m_ftSession.deferredState = Ft8SequencerState::Idle;
-    if (!m_keepAutoCqEntriesOnStop && (m_ft8OperatorStopLatched || !canCollectFt8FullAutoCqs())) {
+    if (m_ft8OperatorStopLatched || (!m_keepAutoCqEntriesOnStop && !canCollectFt8FullAutoCqs())) {
         m_workQueue.removeSource(M3::QueueSource::AutoCq);
         m_ft8AutoCqBusySlots.clear();
     }
