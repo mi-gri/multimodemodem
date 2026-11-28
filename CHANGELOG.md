@@ -91,6 +91,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 
 ## m³ 0.26.11
 
+- FT: a band change clears the DX call and grid and resets Tx1-Tx6 (as Clear DX, without blocking the station); a message with the
+  placeholder DXCALL is never transmitted; after Clear DX or a band change the CQ is the selected message. Before, a TX press after a
+  given-up QSO and a band change sent the old report to the station of the old band.
 - FT decode table: after a logged QSO with "Hide worked stations" on, all rows vanished for a moment while the logbook was asked again,
   so the table jumped to the top and back. A row now keeps its last logbook answer until the new one is there.
 - Logging: automatic FT8/FT4 log entries carry the frequency (ADIF FREQ: dial plus TX audio frequency, as in WSJT-X). It was missing in the
