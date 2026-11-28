@@ -5,6 +5,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- FT decode table: lines within 10 Hz of the RX marker (the RX focus) are never hidden by a view filter (CQ/RR73/73 only, countries,
+  continents, worked stations); moving the marker shows the lines at the new place. Automatic answers keep their own checks.
 - FT queue: "Add selected CQs" is now "Add call" and adds the sending station of any selected line, whatever it sent; the station is
   called as soon as it calls CQ or ends a QSO (RR73/73). Ctrl + right click on a decode line adds its station without opening the queue.
 - FT8/FT4 Tx1-Tx6 numbered and ordered as in WSJT-X and JTDX: Tx1 locator, Tx2 report, Tx3 R-report, Tx4 RR73, Tx5 73, Tx6 CQ at the

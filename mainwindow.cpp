@@ -477,6 +477,7 @@ constexpr int kFtContinentRole = Qt::UserRole + 437;       // cty.dat continent 
 // is pending, so it does not flash up and vanish again; after this time it is
 // shown anyway (logbook slow or unavailable).
 constexpr qint64 kFtLogPendingHideMs = 2500;
+constexpr int kFtRxFocusHz = 10;   // lines within this distance of the RX marker pass every view filter (WSJT-X Rx window)
 
 class FtDecodeRowDelegate final : public QStyledItemDelegate
 {
@@ -12827,7 +12828,14 @@ void MainWindow::setupUiConnections()
     }
     if (m_spinFt8RxFreq != nullptr) {
         connect(m_spinFt8RxFreq, QOverload<int>::of(&QSpinBox::valueChanged),
-                this, [this](int) { applyFt8Settings(); });
+                this, [this](int) {
+                    applyFt8Settings();
+                    // The rows at the new RX focus pass the view filters (once, after the marker came to rest).
+                    if (!m_ftRxFocusRefilterQueued) {
+                        m_ftRxFocusRefilterQueued = true;
+                        QTimer::singleShot(200, this, [this]() { m_ftRxFocusRefilterQueued = false; applyFt8DecodeFilter(); });
+                    }
+                });
     }
     if (m_spinFt8TxFreq != nullptr) {
         connect(m_spinFt8TxFreq, QOverload<int>::of(&QSpinBox::valueChanged),
@@ -22514,6 +22522,11 @@ bool MainWindow::ft8DecodeRowPassesFilter(int row) const
     dbItem->text().toInt(&numericDb);
     if (!numericDb) {
         return true;   // my own TX line (tag instead of a dB value)
+    }
+    if (m_spinFt8RxFreq != nullptr) {
+        // The RX focus is what the operator listens to: never hidden by a view filter.
+        const int hz = messageItem->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().frequencyHz;
+        if (hz > 0 && qAbs(hz - m_spinFt8RxFreq->value()) <= kFtRxFocusHz) return true;
     }
     QString message = messageItem->data(kFtOriginalMessageRole).toString();
     if (message.isEmpty()) message = messageItem->text();
