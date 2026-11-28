@@ -1125,6 +1125,13 @@ QString ft8QsoEndSender(const ParsedFt8Message &parsed)
     return sender;
 }
 
+// The number of a standard message as WSJT-X/JTDX show it: Tx1 locator, Tx2 report, Tx3 R-report, Tx4 RR73, Tx5 73,
+// Tx6 CQ (m³'s message index 0 is the CQ).
+int ftTxNumber(int messageIndex)
+{
+    return messageIndex == 0 ? 6 : messageIndex;
+}
+
 bool isFt8CqMessage(const QString &message)
 {
     return message.trimmed().toUpper().startsWith(QStringLiteral("CQ "));
@@ -10281,7 +10288,7 @@ void MainWindow::setupFt8Page()
         m_cmbFtCqTarget->addItem(QStringLiteral("CQ %1").arg(target), target);
     m_cmbFtCqTarget->setCurrentIndex(qMax(0, m_cmbFtCqTarget->findData(m_settings.ft8CqTarget)));
     m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
-    m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help", "Saved CQ destination for FT8/FT4 Tx1 and CQ repeat. Select General CQ to call everyone."));
+    m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help_tx6", "Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone."));
     cqTargetRow->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), txGroup));
     cqTargetRow->addWidget(m_cmbFtCqTarget, 1);
     txLayout->addLayout(cqTargetRow);
@@ -10321,7 +10328,7 @@ void MainWindow::setupFt8Page()
         QTableWidgetItem *arrow = new QTableWidgetItem(QString());
         arrow->setTextAlignment(Qt::AlignCenter);
         arrow->setFlags(arrow->flags() & ~Qt::ItemIsEditable);
-        QTableWidgetItem *label = new QTableWidgetItem(QString("Tx %1").arg(i + 1));
+        QTableWidgetItem *label = new QTableWidgetItem(QString("Tx %1").arg(ftTxNumber(i)));
         label->setFlags(label->flags() & ~Qt::ItemIsEditable);
         QTableWidgetItem *message = new QTableWidgetItem(QString());
         m_tableFt8TxMessages->setItem(i, 0, arrow);
@@ -10329,8 +10336,12 @@ void MainWindow::setupFt8Page()
         m_tableFt8TxMessages->setItem(i, 2, message);
     }
     m_tableFt8TxMessages->setToolTip(uiText("ft_tx_arrow_tooltip", "The arrow marks the standard message currently selected or armed by the FT auto-sequencer."));
+    // As WSJT-X/JTDX: Tx1 locator ... Tx5 73, Tx6 CQ at the bottom. Only the view moves the CQ row: every row index in
+    // the code (selection, arrow, sequencer, plans) stays the message index of FtStandardMessageSet.
+    m_tableFt8TxMessages->verticalHeader()->moveSection(m_tableFt8TxMessages->verticalHeader()->visualIndex(FtStandardMessageSet::Tx1Cq),
+                                                        FtStandardMessageSet::RowCount - 1);
     m_tableFt8TxMessages->selectRow(0);
-    m_tableFt8TxMessages->viewport()->installEventFilter(this);   // Ctrl+click on Tx2: skip it
+    m_tableFt8TxMessages->viewport()->installEventFilter(this);   // Ctrl+click on Tx1 (locator): skip it
     updateFt8SkipLocatorRowStyle();
     setFt8ActiveTxRow(0);
     applyDecodeTableVisualSettings(m_tableFt8TxMessages);
@@ -18306,8 +18317,8 @@ void MainWindow::toggleFt8SkipLocatorAnswer()
     savePersistentSettings();
     updateFt8SkipLocatorRowStyle();
     appendLog(m_settings.ft8SkipLocatorAnswer
-        ? uiText("ft_skip_tx2_on", "Tx2 skipped: answers start with the report (Tx3). Ctrl+click on Tx2 switches it on again.")
-        : uiText("ft_skip_tx2_off", "Tx2 on again: answers start with the locator."));
+        ? uiText("ft_skip_tx2_on", "Tx1 skipped: answers start with the report (Tx2). Ctrl+click on Tx1 switches it on again.")
+        : uiText("ft_skip_tx2_off", "Tx1 on again: answers start with the locator."));
 }
 
 void MainWindow::updateFt8SkipLocatorRowStyle()
@@ -18322,8 +18333,8 @@ void MainWindow::updateFt8SkipLocatorRowStyle()
         QFont font = item->font();
         font.setItalic(skip);
         item->setFont(font);
-        item->setToolTip(skip ? uiText("ft_skip_tx2_tip", "Tx2 is skipped: answers start with the report (Tx3). Ctrl+click switches Tx2 on again.")
-                              : uiText("ft_skip_tx2_tip_off", "Ctrl+click: skip Tx2 and answer directly with the report (Tx3)."));
+        item->setToolTip(skip ? uiText("ft_skip_tx2_tip", "Tx1 is skipped: answers start with the report (Tx2). Ctrl+click switches Tx1 on again.")
+                              : uiText("ft_skip_tx2_tip_off", "Ctrl+click: skip Tx1 and answer directly with the report (Tx2)."));
     }
 }
 
@@ -22339,7 +22350,7 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
                   .arg(Ft8Mode::profileForMode(ui->cmbMode->currentText()).shortLabel,
                        call.isEmpty() ? QString("--") : call,
                        grid.isEmpty() ? QString("--") : grid)
-                  .arg(preferredTxRow + 1)
+                  .arg(ftTxNumber(preferredTxRow))
                   .arg(m_ft8SelectionOnly ? QStringLiteral("selected; press TX") : QStringLiteral("queued")) + txPeriodNote);
 
     if (m_ft8SelectionOnly) {
