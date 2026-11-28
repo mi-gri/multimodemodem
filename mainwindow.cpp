@@ -4232,10 +4232,11 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         if (event->type() == QEvent::MouseButtonPress && mouse->button() == Qt::RightButton && (mouse->modifiers() & Qt::ControlModifier)) {
             const int row = m_tableFt8Rx->rowAt(mouse->pos().y());
             QTableWidgetItem *line = row >= 0 ? m_tableFt8Rx->item(row, 4) : nullptr;
+            // Copied first: adding can end a CQ series and refresh the table under the item.
+            const QString lineMessage = line != nullptr ? line->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().message : QString();
             const bool added = line != nullptr && addFtDecodeToCqWorkList(line, false);
-            const QString addedCall = added ? FtDecodedText::parse(line->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().message, stationCallsign()).senderCall
-                                            : QString();
-            const QString cqCall = added ? FtDecodedText::cqersCall(line->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().message) : QString();
+            const QString addedCall = added ? FtDecodedText::parse(lineMessage, stationCallsign()).senderCall : QString();
+            const QString cqCall = added ? FtDecodedText::cqersCall(lineMessage) : QString();
             appendLog(added ? uiText("ft_queue_added_one_log", "FT queue: %1 added; %2 entries.").arg(cqCall.isEmpty() ? addedCall : cqCall).arg(m_workQueue.size())
                             : uiText("ft_queue_add_refused_log", "FT queue: this line has no station to add (own TX, hash, blocked, my call or already a caller)."));
             if (added) { refreshFtCqWorkListUi(); updateFt8SessionQueueUi(); }
@@ -10343,6 +10344,9 @@ void MainWindow::setupFt8Page()
                                                         FtStandardMessageSet::RowCount - 1);
     m_tableFt8TxMessages->selectRow(0);
     m_tableFt8TxMessages->viewport()->installEventFilter(this);   // Ctrl+click on Tx1 (locator): skip it
+    connect(m_tableFt8TxMessages->horizontalHeader(), &QHeaderView::geometriesChanged, this, [this]() {
+        QTimer::singleShot(0, this, [this]() { fitFt8TxTableHeight(); });
+    });
     updateFt8SkipLocatorRowStyle();
     setFt8ActiveTxRow(0);
     applyDecodeTableVisualSettings(m_tableFt8TxMessages);
@@ -13498,11 +13502,20 @@ void MainWindow::applyDecodeTableVisualSettings(QTableWidget *table)
             item->setFont(cellFont); // Preserve CQ bold / worked strikeout.
         }
     }
-    if (table == m_tableFt8TxMessages) {
-        int height = table->horizontalHeader()->sizeHint().height() + 2 * table->frameWidth();
-        for (int r = 0; r < table->rowCount(); ++r) height += table->rowHeight(r);
-        table->setFixedHeight(height);
-    }
+    if (table == m_tableFt8TxMessages) fitFt8TxTableHeight();
+}
+
+// All six rows visible without scrolling: the header as it is laid out (it can be taller than its size hint, e.g. with
+// the theme's header font), so the fixed height is measured again once the window is shown.
+void MainWindow::fitFt8TxTableHeight()
+{
+    QTableWidget *table = m_tableFt8TxMessages;
+    if (table == nullptr) return;
+    const int header = qMax(table->horizontalHeader()->sizeHint().height(), table->horizontalHeader()->isVisible() ? table->horizontalHeader()->height() : 0);
+    int height = header + 2 * table->frameWidth();
+    for (int r = 0; r < table->rowCount(); ++r) height += table->rowHeight(r);
+    if (table->height() != height) table->setFixedHeight(height);
+    table->verticalScrollBar()->setValue(0);
 }
 
 void MainWindow::applyDecodeTableVisualSettings()
@@ -19768,6 +19781,7 @@ void MainWindow::applyAutoPhase()
 
 void MainWindow::rearmAutoStage()
 {
+    m_autoLeaveCqPending = false;
     if (m_cmbAutoStage == nullptr) return;
     m_settings.save();
     // Choosing the stage is the explicit operator action that ends a pause (STOP, mode or band change).
@@ -19785,6 +19799,7 @@ void MainWindow::rearmAutoStage()
 
 void MainWindow::pauseAutoStage(const QString &reason)
 {
+    m_autoLeaveCqPending = false;
     if (m_ft8AutoModeEnabled && !m_autoStagePaused) {
         m_autoStagePaused = true;
         appendLog(uiText("ft_auto_stage_paused_log", "Auto stage paused (%1): select the stage again to continue.").arg(reason));
@@ -20112,10 +20127,14 @@ bool MainWindow::autoStageListensDuringCq() const
 // (the slot tick comes back); one that is only armed is withdrawn. @p operatorPick: the operator's queue entry.
 void MainWindow::leaveAutoCqPhaseForTarget(const QString &call, bool operatorPick)
 {
-    if (!autoStageActive() || m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq) return;
-    if (!operatorPick && m_autoPlanner.stage() != 4) return;
-    if (m_ftSession.qsoActive) return;   // somebody answered my CQ: that QSO goes first
-    if (m_txRunning || m_ftTxWorkerRunning || m_pendingFt8PttKeyed) {
+    if (!autoStageActive() || m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq ||
+        (!operatorPick && m_autoPlanner.stage() != 4) || m_ftSession.qsoActive) {   // a QSO with a caller goes first
+        m_autoLeaveCqPending = false;   // an old wish must never end a later CQ series
+        return;
+    }
+    // On air or about to be (PTT lead, CAT preparation, audio running): finish it, the slot tick comes back.
+    if (m_txRunning || m_ftTxWorkerRunning || m_pendingFt8PttKeyed || m_pendingFt8PttPrearmed || m_txPreparationPending ||
+        (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
         m_autoLeaveCqPending = true;
         m_autoLeaveCqCall = call;
         return;
@@ -22326,10 +22345,11 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
 
     QString autoTxMessage;
     if (m_tableFt8TxMessages != nullptr) {
-        if (preferredTxRow == FtStandardMessageSet::Tx2Locator) {
-            preferredTxRow = ft8AnswerStartRow();   // Tx2 skipped: start with the report
-            if (preferredTxRow == FtStandardMessageSet::Tx3Report) {   // his SNR of this line, never a report of an earlier QSO
-                m_ftSession.reportSent = formatFt8SignalReport(m_ftSession.haveLastSnr ? m_ftSession.lastSnrDb : -10, false);
+        // Tx1 skipped: start with the report - only with this line's own SNR (an own TX line has none: locator).
+        if (preferredTxRow == FtStandardMessageSet::Tx2Locator && snrOk) {
+            preferredTxRow = ft8AnswerStartRow();
+            if (preferredTxRow == FtStandardMessageSet::Tx3Report) {
+                m_ftSession.reportSent = formatFt8SignalReport(selectedSnr, false);
                 refreshFt8StandardMessages();
             }
         }
@@ -23684,6 +23704,13 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
                                m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white),
                                FtDecodeColours::readable(mmColourFromSetting(m_settings.ftHighlightMyCallForeground, QColor(255, 0, 0)),
                                                          m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white)));
+    } else if (m_spinFt8RxFreq != nullptr && decode.frequencyHz > 0 &&
+               qAbs(decode.frequencyHz - m_spinFt8RxFreq->value()) <= kFtRxFocusHz) {
+        // As the Rx Frequency window of WSJT-X: every line on my RX frequency, in the normal text colour.
+        const QColor base = m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white);
+        const QColor text = m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Text) : QColor(Qt::black);
+        appendFt8QsoHistoryRow(decode.utc, QStringLiteral("RX"), QString::number(decode.snrDb), QString::number(decode.dt, 'f', 1),
+                               decode.frequencyHz, decode.message, base, text);
     }
     while (m_tableFt8Rx->rowCount() > 600) {
         m_tableFt8Rx->removeRow(0);

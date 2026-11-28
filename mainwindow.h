@@ -782,6 +782,7 @@ private slots:
     void toggleFt8SkipLocatorAnswer();
     void updateFt8SkipLocatorRowStyle();
     int ft8AnswerStartRow() const;
+    void fitFt8TxTableHeight();
 
     /**
      * @brief Updates the FT4/FT8 UTC slot status label from the scheduler clock.
