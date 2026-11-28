@@ -19050,6 +19050,11 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
 {
     if (m_ft8OperatorStopLatched || m_shutdownInProgress || m_runtimeShutdownComplete ||
         !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) return;
+    if (message.trimmed().toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts).contains(QStringLiteral("DXCALL"))) {
+        // The placeholder of an empty DX field (after Clear DX or a band change) is never transmitted.
+        appendLog(uiText("ft_tx_placeholder_refused", "FT TX refused: no DX call set (\"%1\"). Choose a station or select the CQ.").arg(message.trimmed().toUpper()));
+        return;
+    }
     if (!confirmTxBand(ui->cmbMode->currentText())) {
         m_ft8OperatorStopLatched = true;
         stopFt8Sequencer(txBandRefusalReason());
@@ -20095,6 +20100,7 @@ void MainWindow::clearFt8Dx()
     if (m_editFt8DxGrid != nullptr) m_editFt8DxGrid->clear();
     applyFt8Settings();
     refreshFt8StandardMessages();
+    if (!m_ft8PendingTxArmed && !m_txRunning) setFt8ActiveTxRow(FtStandardMessageSet::Tx1Cq);   // no report to nobody
     appendLog(uiText("ft_clear_dx_log", "Clear DX: QSO ended, messages reset."));
 
     // Serve the next caller once the transmitter is really free (a stopped

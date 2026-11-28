@@ -1681,6 +1681,7 @@ private:
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
     void stopCwSerialForShutdown();
+    void clearFt8DxForBandChange();
     void releasePttForShutdown();
     void releaseTransmitterNow();   // serial lines and CAT PTT, waiting (bounded) for the CAT thread
 

@@ -261,7 +261,7 @@ void MainWindow::abortTxForBandChange(const QString &from, const QString &to)
     const bool wsprOn = m_chkWsprTx != nullptr && m_chkWsprTx->isChecked();
     const bool active = m_txRunning || m_txPreparationPending || m_lastRigPttOn || ftActive ||
                         m_nativeWeakSignalTxPending || !m_js8TxQueue.isEmpty() || wsprOn || m_cwSerialActive;
-    if (!active) return;
+    if (!active) { clearFt8DxForBandChange(); return; }
     const QString fromText = from.isEmpty() ? QStringLiteral("?") : from;
     const QString toText = to.isEmpty() ? QStringLiteral("?") : to;
     appendLog(uiText("tx_band_change_abort_log", "Band change %1 → %2 during TX: transmission stopped, nothing continues on the new band.")
@@ -275,7 +275,27 @@ void MainWindow::abortTxForBandChange(const QString &from, const QString &to)
         stopFt8Sequencer(QString());
     }
     if (m_txRunning || m_txPreparationPending || m_cwSerialActive) stopImageTx();
+    clearFt8DxForBandChange();
     updateTxControlState();
+}
+
+// As "Clear DX" on a band change: DX call, grid and Tx1-Tx6 start empty on the new band. Unlike the button nobody is
+// blocked for 15 minutes (the station was not refused) and no caller is served.
+void MainWindow::clearFt8DxForBandChange()
+{
+    const QString dx = m_editFt8DxCall != nullptr ? m_editFt8DxCall->text().trimmed().toUpper() : QString();
+    if (dx.isEmpty() && m_ftSession.dxCall.isEmpty()) return;
+    if (m_ftSession.qsoActive || !m_ftSession.dxCall.isEmpty()) m_ftSession.clearQso();
+    m_ftSession.reportSent.clear();
+    m_ftSession.reportReceived.clear();
+    m_ftSession.haveLastSnr = false;
+    if (m_editFt8DxCall != nullptr) m_editFt8DxCall->clear();
+    if (m_editFt8DxGrid != nullptr) m_editFt8DxGrid->clear();
+    applyFt8Settings();
+    refreshFt8StandardMessages();
+    setFt8ActiveTxRow(FtStandardMessageSet::Tx1Cq);   // TX now offers the CQ, never a report to nobody
+    updateFt8SequencerUi();
+    appendLog(uiText("ft_band_change_clear_dx_log", "Band change: DX %1 cleared, Tx1-Tx6 reset.").arg(dx.isEmpty() ? QStringLiteral("--") : dx));
 }
 
 void MainWindow::setManualDialFrequency(double hz, const QString &source)
