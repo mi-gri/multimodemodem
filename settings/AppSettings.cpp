@@ -600,6 +600,7 @@ void AppSettings::load(const QString &path)
     ft8AutoLog = settings.value("FT8/autoLog", ft8AutoLog).toBool();
     ft8QueueCallers = settings.value("FT8/queueCallers", ft8QueueCallers).toBool();
     ft8HoldTxFrequency = settings.value("FT8/holdTxFrequency", ft8HoldTxFrequency).toBool();
+    ft8SkipLocatorAnswer = settings.value("FT8/skipLocatorAnswer", ft8SkipLocatorAnswer).toBool();
     ft8TxFrequencyStrategy = settings.value("FT8/txFrequencyStrategy",
                                             ft8HoldTxFrequency ? QStringLiteral("fixed") : ft8TxFrequencyStrategy)
                                .toString().trimmed().toLower();
@@ -1117,6 +1118,7 @@ bool AppSettings::save(const QString &targetPath) const
     settings.setValue("FT8/autoLog", ft8AutoLog);
     settings.setValue("FT8/queueCallers", ft8QueueCallers);
     settings.setValue("FT8/holdTxFrequency", ft8HoldTxFrequency);
+    settings.setValue("FT8/skipLocatorAnswer", ft8SkipLocatorAnswer);
     settings.setValue("FT8/holdTxFrequencyDefaultMigrated194", true);   // what is saved is migrated (a copy loads unchanged)
     settings.setValue("FT8/txFrequencyStrategy", ft8TxFrequencyStrategy);
     settings.setValue("FT8/txGuardHz", ft8TxGuardHz);

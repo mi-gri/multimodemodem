@@ -261,6 +261,7 @@ public:
     // are kept in a passive FIFO. Only one QSO is ever active/transmitted at a time.
     bool ft8QueueCallers = false;
     bool ft8HoldTxFrequency = false;
+    bool ft8SkipLocatorAnswer = false;   // Tx2 skipped: answer a station directly with the report (Tx3), JTDX "Skip Tx1"
     // fixed = manual TX marker / Hold TX, auto_free = choose a clear slot, follow_rx = follow correspondent RX.
     QString ft8TxFrequencyStrategy = "auto_free";
     int ft8TxGuardHz = 110;

@@ -4215,6 +4215,15 @@ QString MainWindow::extractCallsignFromText(const QString &text) const
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event != nullptr && event->type() == QEvent::MouseButtonPress && m_tableFt8TxMessages != nullptr &&
+        watched == m_tableFt8TxMessages->viewport()) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() == Qt::LeftButton && (mouse->modifiers() & Qt::ControlModifier) &&
+            m_tableFt8TxMessages->rowAt(mouse->pos().y()) == FtStandardMessageSet::Tx2Locator) {
+            toggleFt8SkipLocatorAnswer();
+            return true;   // no selection change: Ctrl+click only switches Tx2
+        }
+    }
     if (event != nullptr && m_scrollHellRaster != nullptr && watched == m_scrollHellRaster->viewport() &&
         (event->type() == QEvent::Resize || event->type() == QEvent::Show)) {
         m_hellPaperWidthTimer.start();
@@ -10301,6 +10310,8 @@ void MainWindow::setupFt8Page()
     }
     m_tableFt8TxMessages->setToolTip(uiText("ft_tx_arrow_tooltip", "The arrow marks the standard message currently selected or armed by the FT auto-sequencer."));
     m_tableFt8TxMessages->selectRow(0);
+    m_tableFt8TxMessages->viewport()->installEventFilter(this);   // Ctrl+click on Tx2: skip it
+    updateFt8SkipLocatorRowStyle();
     setFt8ActiveTxRow(0);
     applyDecodeTableVisualSettings(m_tableFt8TxMessages);
     txLayout->addWidget(m_tableFt8TxMessages);
@@ -18265,6 +18276,41 @@ void MainWindow::refreshFt8StandardMessages()
         }
         item->setText(m_ftStandardMessages.message(row));
     }
+    updateFt8SkipLocatorRowStyle();
+}
+
+// Ctrl + left click on Tx2 switches it off/on: answers then start with the report (Tx3), as JTDX "Skip Tx1".
+void MainWindow::toggleFt8SkipLocatorAnswer()
+{
+    m_settings.ft8SkipLocatorAnswer = !m_settings.ft8SkipLocatorAnswer;
+    savePersistentSettings();
+    updateFt8SkipLocatorRowStyle();
+    appendLog(m_settings.ft8SkipLocatorAnswer
+        ? uiText("ft_skip_tx2_on", "Tx2 skipped: answers start with the report (Tx3). Ctrl+click on Tx2 switches it on again.")
+        : uiText("ft_skip_tx2_off", "Tx2 on again: answers start with the locator."));
+}
+
+void MainWindow::updateFt8SkipLocatorRowStyle()
+{
+    if (m_tableFt8TxMessages == nullptr || m_tableFt8TxMessages->rowCount() <= FtStandardMessageSet::Tx2Locator) return;
+    const bool skip = m_settings.ft8SkipLocatorAnswer;
+    const QColor grey = m_tableFt8TxMessages->palette().color(QPalette::Disabled, QPalette::Text);
+    for (int col = 0; col < m_tableFt8TxMessages->columnCount(); ++col) {
+        QTableWidgetItem *item = m_tableFt8TxMessages->item(FtStandardMessageSet::Tx2Locator, col);
+        if (item == nullptr) continue;
+        if (skip) item->setForeground(QBrush(grey)); else item->setData(Qt::ForegroundRole, QVariant());
+        QFont font = item->font();
+        font.setItalic(skip);
+        item->setFont(font);
+        item->setToolTip(skip ? uiText("ft_skip_tx2_tip", "Tx2 is skipped: answers start with the report (Tx3). Ctrl+click switches Tx2 on again.")
+                              : uiText("ft_skip_tx2_tip_off", "Ctrl+click: skip Tx2 and answer directly with the report (Tx3)."));
+    }
+}
+
+// The first message of an answer to a station: Tx2 (locator), or Tx3 (report) when Tx2 is skipped.
+int MainWindow::ft8AnswerStartRow() const
+{
+    return m_settings.ft8SkipLocatorAnswer ? int(FtStandardMessageSet::Tx3Report) : int(FtStandardMessageSet::Tx2Locator);
 }
 
 void MainWindow::updateFtUtcClockVisibility(const QString &modeName)
@@ -19810,6 +19856,7 @@ void MainWindow::autoStageSlotTick()
     for (const auto &entry : std::as_const(m_workQueue.entries))
         if (!entry.noReply(tickNow) && (entry.source == M3::QueueSource::Caller
                 ? ftQueuedCallerRefusal(entry.decode, entry.call, entry.calledDuringActivity).isEmpty() : entry.cq)) target = true;
+    if (m_autoLeaveCqPending) leaveAutoCqPhaseForTarget(m_autoLeaveCqCall, true);
     const auto before = m_autoPlanner.phase();
     m_autoPlanner.slotPassed(target, busy);
     if (m_autoPlanner.phase() != before)
@@ -19917,9 +19964,10 @@ void MainWindow::handleFt8FullAutoQsoToggled(bool enabled)
         return;
     }
 
-    m_ft8AutoCqBusySlots.clear();
+    // Leaving the CQ phase of stage 4 for a target heard there keeps what was heard (the target is answered next).
+    if (!m_keepAutoCqEntriesOnStop) m_ft8AutoCqBusySlots.clear();
     if (enabled) {
-        m_workQueue.removeSource(M3::QueueSource::AutoCq);
+        if (!m_keepAutoCqEntriesOnStop) m_workQueue.removeSource(M3::QueueSource::AutoCq);
         m_ft8FullAutoCqSelectionTimer.stop();
         if (m_chkFt8CqRepeat != nullptr && m_chkFt8CqRepeat->isChecked()) {
             const QSignalBlocker blockAutoCq(m_chkFt8CqRepeat);
@@ -20009,10 +20057,40 @@ void MainWindow::selectFt8OppositePeriodFromDecode(const Ft8RxDecoder::Decode &d
 
 bool MainWindow::canCollectFt8FullAutoCqs() const
 {
+    // Stage 4 also listens in its CQ phase: a target heard there ends the phase ("CQ only while nobody is there").
     return !m_ft8OperatorStopLatched && !m_shutdownInProgress && !m_runtimeShutdownComplete &&
         !m_offlineAnalysisActive && autoTxPermitted() && m_chkFt8FullAutoQso &&
-        m_chkFt8FullAutoQso->isChecked() && ui && ui->cmbMode &&
+        (m_chkFt8FullAutoQso->isChecked() || autoStageListensDuringCq()) && ui && ui->cmbMode &&
         Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
+}
+
+bool MainWindow::autoStageListensDuringCq() const
+{
+    return autoStageActive() && m_autoPlanner.stage() == 4 && m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::Cq;
+}
+
+// A target appeared while the stage calls CQ: end the CQ phase and answer. A CQ already on air is finished first
+// (the slot tick comes back); one that is only armed is withdrawn. @p operatorPick: the operator's queue entry.
+void MainWindow::leaveAutoCqPhaseForTarget(const QString &call, bool operatorPick)
+{
+    if (!autoStageActive() || m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq) return;
+    if (!operatorPick && m_autoPlanner.stage() != 4) return;
+    if (m_ftSession.qsoActive) return;   // somebody answered my CQ: that QSO goes first
+    if (m_txRunning || m_ftTxWorkerRunning || m_pendingFt8PttKeyed) {
+        m_autoLeaveCqPending = true;
+        m_autoLeaveCqCall = call;
+        return;
+    }
+    m_autoLeaveCqPending = false;
+    if (!m_autoPlanner.targetHeard()) return;
+    appendLog(uiText("ft_auto_leave_cq_log", "Auto stage %1: %2 is there to be answered; the CQ series ends.")
+                  .arg(m_autoPlanner.stage()).arg(call));
+    traceFtAutomation("cq.leave", operatorPick ? "operator_pick" : "target_heard", {{"candidate_call", call}}, true);
+    {
+        const QScopedValueRollback<bool> keep(m_keepAutoCqEntriesOnStop, true);   // the target stays in the queue
+        applyAutoPhase();
+    }
+    QTimer::singleShot(0, this, [this]() { processWorkQueue(); });
 }
 
 void MainWindow::observeFt8AutoCqActivity(const Ft8RxDecoder::Decode &decode)
@@ -20043,8 +20121,8 @@ void MainWindow::observeFt8AutoCqActivity(const Ft8RxDecoder::Decode &decode)
 
 bool MainWindow::canStartFt8FullAutoQsoNow() const
 {
-    if (!canCollectFt8FullAutoCqs()) {
-        return false;
+    if (!canCollectFt8FullAutoCqs() || m_chkFt8FullAutoQso == nullptr || !m_chkFt8FullAutoQso->isChecked()) {
+        return false;   // listening in the CQ phase of stage 4 does not start answers
     }
     if (m_offlineAnalysisActive || ui == nullptr || ui->cmbMode == nullptr ||
         !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
@@ -20264,6 +20342,7 @@ bool MainWindow::queueFt8FullAutoCqCandidate(const Ft8RxDecoder::Decode &decode,
     ranked.insert("new_grid",candidate.newGrid);ranked.insert("new_band",candidate.newBand);ranked.insert("new_mode",candidate.newMode);
     ranked.insert("distance_km",candidate.distanceKm);
     traceFtAutomation(replaced ? "candidate.refresh" : "candidate.enqueue","ranked_cq",ranked,true);
+    leaveAutoCqPhaseForTarget(candidate.call, false);   // stage 4 in its CQ phase: answer instead
     const auto profile=Ft8Mode::profileForMode(ui->cmbMode->currentText());
     if (!m_ft8FullAutoCqSelectionTimer.isActive()) m_ft8FullAutoCqSelectionTimer.start(profile.slotMs<=8000?280:420);
     if (!m_ft8UiBatchApplying) refreshFtCqWorkListUi();
@@ -20474,13 +20553,16 @@ bool MainWindow::startFt8FullAutoQsoFromCandidate(const Ft8FullAutoCqCandidate &
         QMetaObject::invokeMethod(m_ft8RxDecoder, "setQsoDeadlineActive", Qt::QueuedConnection, Q_ARG(bool, true));
     }
     updateCatRotatorQsoTarget(QStringLiteral("AutoQSO selected CQ from %1").arg(call));
-    m_ftSession.state = Ft8SequencerState::SendingLocator;
+    const int answerRow = ft8AnswerStartRow();   // Tx2, or Tx3 with Tx2 skipped
+    m_ftSession.state = answerRow == FtStandardMessageSet::Tx3Report ? Ft8SequencerState::SendingReport
+                                                                      : Ft8SequencerState::SendingLocator;
     m_ftSession.haveLastSnr = true;
     m_ftSession.lastSnrDb = candidate.decode.snrDb;
     m_ftSession.lastSnrMessage = candidate.decode.message.trimmed().toUpper();
+    if (answerRow == FtStandardMessageSet::Tx3Report) m_ftSession.reportSent = formatFt8SignalReport(candidate.decode.snrDb, false);
 
     refreshFt8StandardMessages();
-    const QString answer = selectFt8TxRow(1);
+    const QString answer = selectFt8TxRow(answerRow);
     if (answer.trimmed().isEmpty()) {
         appendLog("FT FULL AUTO QSO: CQ selected but no Tx2 answer could be generated; check My Call/My Locator.");
         m_ftSession.clearQso();
@@ -20604,7 +20686,7 @@ void MainWindow::stopFt8Sequencer(const QString &reason)
     m_deferredFt8TxPlan.tag.clear();
     m_deferredFt8TxPlan = FtTxPlan();
     m_ftSession.deferredState = Ft8SequencerState::Idle;
-    if (m_ft8OperatorStopLatched || !canCollectFt8FullAutoCqs()) {
+    if (!m_keepAutoCqEntriesOnStop && (m_ft8OperatorStopLatched || !canCollectFt8FullAutoCqs())) {
         m_workQueue.removeSource(M3::QueueSource::AutoCq);
         m_ft8AutoCqBusySlots.clear();
     }
@@ -22205,6 +22287,13 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
 
     QString autoTxMessage;
     if (m_tableFt8TxMessages != nullptr) {
+        if (preferredTxRow == FtStandardMessageSet::Tx2Locator) {
+            preferredTxRow = ft8AnswerStartRow();   // Tx2 skipped: start with the report
+            if (preferredTxRow == FtStandardMessageSet::Tx3Report) {   // his SNR of this line, never a report of an earlier QSO
+                m_ftSession.reportSent = formatFt8SignalReport(m_ftSession.haveLastSnr ? m_ftSession.lastSnrDb : -10, false);
+                refreshFt8StandardMessages();
+            }
+        }
         preferredTxRow = qBound(0, preferredTxRow, m_tableFt8TxMessages->rowCount() - 1);
         autoTxMessage = selectFt8TxRow(preferredTxRow);
 

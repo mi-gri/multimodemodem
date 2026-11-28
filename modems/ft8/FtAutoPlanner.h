@@ -77,6 +77,14 @@ public:
         return false;
     }
 
+    // A target to answer appeared during the CQ phase of stage 3/4 (stage 4: a CQ or a station ending a QSO;
+    // 3 and 4: a station the operator put in the queue). Returns true when the phase changed to answering.
+    bool targetHeard()
+    {
+        if (m_phase != Phase::Cq || (m_config.stage != 3 && m_config.stage != 4)) return false;
+        return enter(Phase::Answer);
+    }
+
     // One RX slot passed while idle. targetWaiting: a CQ or caller could be
     // answered; busy: a QSO or transmission is running (does not count).
     bool slotPassed(bool targetWaiting, bool busy)

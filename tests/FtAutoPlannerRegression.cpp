@@ -75,6 +75,23 @@ int main()
         CHECK(p.phase() == Phase::Answer);
         CHECK(!p.slotPassed(true, false));
     }
+    { // a target heard in the CQ phase: stages 3/4 answer, the others do not change
+        FtAutoPlanner p;
+        p.configure({4, 3, 2});
+        CHECK(!p.targetHeard());                 // answering already
+        CHECK(!p.slotPassed(false, false));
+        CHECK(p.slotPassed(false, false));       // two idle slots: CQ phase
+        CHECK(p.phase() == Phase::Cq);
+        CHECK(p.targetHeard());
+        CHECK(p.phase() == Phase::Answer);
+        p.configure({3, 3, 2});
+        p.slotPassed(false, false); p.slotPassed(false, false);
+        CHECK(p.phase() == Phase::Cq && p.targetHeard() && p.phase() == Phase::Answer);
+        p.configure({2, 3, 2});
+        CHECK(p.phase() == Phase::Cq && !p.targetHeard() && p.phase() == Phase::Cq);
+        p.configure({1, 3, 2});
+        CHECK(!p.targetHeard() && p.phase() == Phase::Answer);
+    }
     { // limits
         FtAutoPlanner p;
         p.configure({9, 0, 99});

@@ -587,6 +587,8 @@ private slots:
     void applyDeferredSettingsWhenIdle();
     AppSettings mergeChangedSettings(const AppSettings &opened, const AppSettings &accepted) const;
     void restoreRigAfterSettingsTest();
+    bool autoStageListensDuringCq() const;
+    void leaveAutoCqPhaseForTarget(const QString &call, bool operatorPick);
     void releaseSettingsTestPtt();
     void applyAcceptedSettings(const AppSettings &accepted, const QList<ScheduledQsyEntry> &schedulerEntriesAccepted,
                                const QString &selectedLogbookPath, const QString &oldLogbookPath);
@@ -777,6 +779,9 @@ private slots:
      * @brief Refreshes FT8 standard message preview from current calls/grid fields.
      */
     void refreshFt8StandardMessages();
+    void toggleFt8SkipLocatorAnswer();
+    void updateFt8SkipLocatorRowStyle();
+    int ft8AnswerStartRow() const;
 
     /**
      * @brief Updates the FT4/FT8 UTC slot status label from the scheduler clock.
@@ -1959,6 +1964,9 @@ private:
         QString oldLogbookPath;
     };
     std::optional<DeferredSettings> m_deferredSettings;
+    bool m_autoLeaveCqPending = false;   // a target came while my CQ was on air: leave the CQ phase after it
+    QString m_autoLeaveCqCall;
+    bool m_keepAutoCqEntriesOnStop = false;
     bool m_deferredRigRestore = false;     // Cancel after a CAT/PTT test during TX: restore the rig after it
     bool m_settingsRigTestActive = false;  // the rig controller runs a test configuration from Settings
     bool m_settingsTestPttOn = false;      // a PTT ON test ran (until the restore)

@@ -5,6 +5,11 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- Tx2 can be skipped (as "Skip Tx1" in JTDX): Ctrl + left click on the Tx2 row of the Tx1-Tx6 table switches it off (row greyed) and on
+  again; answers then start with the report (Tx3) instead of the locator, for a double-click and in Auto mode. The setting is kept.
+- Auto stage 4 keeps listening while it calls CQ: a station to answer (CQ or end of a QSO with RR73/73) ends the CQ series; a CQ that is
+  only armed is withdrawn, one on air is finished first. In stages 3 and 4 a station you add to the queue or mark "Next" also ends a CQ
+  series. Before, the stage answered nobody until its CQ series was over.
 - Auto mode answers stations that end a QSO with RR73 or 73 ("X Y RR73": Y is called in the next slot), in every stage that answers (1, 3,
   4), as the stage names always said. Same checks and the same rank as a CQ (CQ target of my CQ, worked, blocked, Clear DX, pause after no
   reply, plausible call, no AP decode); a station that goes on working somebody else is not called. Before, only CQs were answered, so a

@@ -65,6 +65,7 @@ bool MainWindow::addFtDecodeToCqWorkList(QTableWidgetItem *selected, bool cqOnly
     releaseFtOperatorBlock(call);   // added by the operator
     if(!m_workQueue.upsert(entry,QDateTime::currentDateTimeUtc()))return false;
     queueFtLogbookQueriesForDecode(decode,true);   // ranking follows as soon as the logbook answers
+    leaveAutoCqPhaseForTarget(call,true);           // the operator's pick ends a CQ phase of stage 3/4
     return true;
 }
 void MainWindow::addSelectedFtCqsToWorkList()
@@ -110,7 +111,7 @@ void MainWindow::showFtCqWorkList()
             m_workQueue.togglePinned(call);
             const int idx=m_workQueue.indexOf(call);
             const bool pinned=idx>=0&&m_workQueue.entries.at(idx).pinned;
-            if(pinned)releaseFtOperatorBlock(call);
+            if(pinned){releaseFtOperatorBlock(call);leaveAutoCqPhaseForTarget(call,true);}
             appendLog(pinned?uiText("ft_queue_next_log","FT queue: %1 is the next station to work.").arg(call):uiText("ft_queue_next_off_log","FT queue: %1 is no longer marked as next.").arg(call));
             refreshFtCqWorkListUi();processWorkQueue();
         });
