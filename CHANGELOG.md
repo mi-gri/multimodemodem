@@ -13,6 +13,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   (WSJT-X may append to the same file meanwhile), stops writing to that logbook and keeps the QSO; a file that ends with an incomplete
   record is not written to either. After the repair, Refresh in the logbook window reloads the file and saves the kept QSOs, unless they
   are already in it.
+- Serial PTT: while an unconfirmed release blocks TX, the log says so once; moving PTT to another port or method (and Stop) ends the
+  block with a warning. A QSO is not appended behind a record another program has not finished. After Refresh a kept QSO is also
+  recognised by call, band and mode within 10 min. The PTT test in Settings checks the dial of the new configuration before keying.
 - Safety: switching Auto mode off ends at once what the automation started (QSO, restarted CQ series, armed or running transmission);
   a QSO or CQ started by hand (TX button, double-click, CQ retry box) goes on. Before, the running automatic QSO kept transmitting
   until it ended or got no reply.
