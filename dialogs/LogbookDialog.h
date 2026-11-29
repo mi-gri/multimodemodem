@@ -154,6 +154,7 @@ private:
     QVector<LogbookEntry> m_displayedRecords;
     QStringList m_adifExtraColumns;
     QStringList m_visibleColumnKeys;
+    QStringList m_sortedColumnKeys;   // columns for which the default sort (newest first) has been set
     std::function<QString(const QString &)> m_textTranslator;
 };
 

@@ -627,6 +627,12 @@ void LogbookDialog::refreshTable()
                                 .arg(m_logbook->count())
                                 .arg(L("QSOs shown")));
     }
+    // Newest QSO on top until the operator sorts by another column (and again when the columns change).
+    const int utcColumn = m_visibleColumnKeys.indexOf(QStringLiteral("UTC"));
+    if (utcColumn >= 0 && m_sortedColumnKeys != m_visibleColumnKeys) {
+        m_sortedColumnKeys = m_visibleColumnKeys;
+        m_table->horizontalHeader()->setSortIndicator(utcColumn, Qt::DescendingOrder);
+    }
     m_table->setSortingEnabled(true);
     updateStatusBar();
     updateSelectionActions();

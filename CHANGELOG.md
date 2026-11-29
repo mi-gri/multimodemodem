@@ -5,6 +5,7 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.26.12 (beta, branch main)
 
 - New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
+- Logbook window: sorted by UTC with the newest QSO on top by default (clicking a column header sorts as before).
 - Double message in the other direction: while my QSO with B is at the report, a station A whose QSO I had left with my report (paused,
   e.g. after a double-click to B) and who now sends his R-report gets RR73 in the next report to B: "A RR73; B <MYCALL> -nn". A is
   complete and logged, B goes on. Same conditions as the double message (switch on, FT8, standard calls) and those of a resumed QSO;
