@@ -562,7 +562,8 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
     const qint64 written = file.write(record);
     if (written != record.size() || !file.flush()) {
         const QString error = file.errorString();
-        if (written > 0 && file.size() == currentSize + written) file.resize(currentSize);
+        // never leave half a record behind (buffered writes may have reached the disk only in part)
+        if (file.size() > currentSize) file.resize(currentSize);
         if (errorMessage) *errorMessage = error;
         return false;
     }

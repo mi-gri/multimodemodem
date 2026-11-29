@@ -441,16 +441,40 @@ bool HamlibController::isConnected() const
 double HamlibController::freshTxDialHz() const
 {
     const QMutexLocker lock(&m_txDialMutex);
-    return isConnected() && std::chrono::steady_clock::now() < m_txDialValidUntil ? m_txDialHz : 0.0;
+    if (!isConnected() || m_txDialHz <= 0.0) return 0.0;
+    // While PTT or the FT split is active the frequency is not polled (the dial may show the temporary TX frequency):
+    // the value checked before keying stays the reference until the readback after the transmission.
+    return m_txDialHold || std::chrono::steady_clock::now() < m_txDialValidUntil ? m_txDialHz : 0.0;
+}
+
+std::chrono::milliseconds HamlibController::txDialValidity() const
+{
+    return std::chrono::milliseconds(qMax(2500, 3 * m_config.pollIntervalMs));
 }
 
 void HamlibController::setTxDialReading(double frequencyHz)
 {
     const QMutexLocker lock(&m_txDialMutex);
     m_txDialHz = frequencyHz;
-    m_txDialValidUntil = frequencyHz > 0.0
-        ? std::chrono::steady_clock::now() + std::chrono::milliseconds(qMax(2500, 3 * m_config.pollIntervalMs))
-        : std::chrono::steady_clock::time_point{};
+    m_txDialValidUntil = frequencyHz > 0.0 ? std::chrono::steady_clock::now() + txDialValidity()
+                                           : std::chrono::steady_clock::time_point{};
+}
+
+void HamlibController::syncTxDialHold()
+{
+    const bool hold = m_lastPtt || m_ftSplitTxActive;
+    const QMutexLocker lock(&m_txDialMutex);
+    // End of a transmission: the held value counts for one more validity window; the readback that follows replaces it.
+    if (m_txDialHold && !hold && m_txDialHz > 0.0) m_txDialValidUntil = std::chrono::steady_clock::now() + txDialValidity();
+    m_txDialHold = hold;
+}
+
+void HamlibController::readBackAfterPttOff()
+{
+    if (!m_config.catEnabled || m_ftSplitTxActive) return;   // the split restoration reads back itself
+    QTimer::singleShot(0, this, [this] {
+        if (isConnected() && !m_lastPtt && !m_ftSplitTxActive) pollNow();
+    });
 }
 
 bool HamlibController::suspendSerialPortForCw(const QString& port)
@@ -683,8 +707,10 @@ bool HamlibController::disconnectRig()
     // to the UI merely because the transport handle has been closed.
     if (pttOffConfirmed) {
         m_lastPtt = false;
+        syncTxDialHold();
     } else if (backendWasConnected) {
         m_lastPtt = true;
+        syncTxDialHold();
     }
     txMeteringChanged();
 #ifdef M3_WITH_HAMLIB
@@ -700,6 +726,7 @@ bool HamlibController::disconnectRig()
     m_ftSplitPreviousTxFrequencyHz = 0.0;
 #endif
     m_ftSplitTxActive = false;
+    syncTxDialHold();
     m_ftSplitTxOperation.clear();
     m_ftSplitRxFrequencyHz = 0.0;
     m_ftSplitTxFrequencyHz = 0.0;
@@ -1216,6 +1243,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
         m_ftSplitRxFrequencyHz = rxHz;
         m_ftSplitTxFrequencyHz = txHz;
         m_ftSplitTxActive = true;
+        syncTxDialHold();
         setStatus(QStringLiteral("CAT connected / FT Fake It TX prepared"));
         return true;
     }
@@ -1271,6 +1299,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
         m_ftSplitRxVfo = static_cast<qint64>(RIG_VFO_CURR);
         m_ftSplitTxVfo = static_cast<qint64>(RIG_VFO_CURR);
         m_ftSplitTxActive = true;
+        syncTxDialHold();
         setStatus(QStringLiteral("CAT connected / FT Fake It TX prepared"));
         return true;
     }
@@ -1365,6 +1394,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     m_ftSplitPreviousTxVfo = static_cast<qint64>(previousTxVfo);
     m_ftSplitPreviousTxFrequencyHz = static_cast<double>(previousTxFrequency);
     m_ftSplitTxActive = true;
+    syncTxDialHold();
     setStatus(QStringLiteral("CAT connected / FT Rig split TX prepared"));
     return true;
 #endif
@@ -1375,7 +1405,6 @@ bool HamlibController::endFtSplitTx()
     SessionDiagnostics::instance().record("cat.endFtSplitTx",{});
     if (!m_ftSplitTxActive) return true;
 
-    setTxDialReading(0.0);
     const QString op = m_ftSplitTxOperation;
     bool ok = true;
 
@@ -1395,6 +1424,7 @@ bool HamlibController::endFtSplitTx()
             return false;
         }
         m_ftSplitTxActive = false;
+        syncTxDialHold();
         m_ftSplitTxOperation.clear();
         m_ftSplitTxFrequencyHz = 0.0;
         m_lastFrequencyHz = 0.0;
@@ -1407,6 +1437,7 @@ bool HamlibController::endFtSplitTx()
 
 #ifndef M3_WITH_HAMLIB
     m_ftSplitTxActive = false;
+    syncTxDialHold();
     m_ftSplitTxOperation.clear();
     m_ftSplitRxFrequencyHz = 0.0;
     m_ftSplitTxFrequencyHz = 0.0;
@@ -1474,6 +1505,8 @@ bool HamlibController::endFtSplitTx()
     }
 
     m_ftSplitTxActive = false;
+
+    syncTxDialHold();
     m_ftSplitTxOperation.clear();
     m_ftSplitRxFrequencyHz = 0.0;
     m_ftSplitTxFrequencyHz = 0.0;
@@ -1632,6 +1665,7 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
 
     if (m_lastPtt != enabled) {
         m_lastPtt = enabled;
+        syncTxDialHold();
         emit pttChanged(enabled);
         txMeteringChanged();
     }
@@ -1640,6 +1674,7 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
     } else {
         restorePreTxMode();
         setStatus(QStringLiteral("CAT connected"));
+        readBackAfterPttOff();
     }
     return true;
 #endif
@@ -2134,10 +2169,12 @@ bool HamlibController::setHrdPtt(bool enabled)
 
     if (m_lastPtt != enabled) {
         m_lastPtt = enabled;
+        syncTxDialHold();
         emit pttChanged(enabled);
         txMeteringChanged();
     }
     setStatus(enabled ? QStringLiteral("HRD CAT connected / PTT ON") : QStringLiteral("HRD CAT connected"));
+    if (!enabled) readBackAfterPttOff();
     return true;
 }
 

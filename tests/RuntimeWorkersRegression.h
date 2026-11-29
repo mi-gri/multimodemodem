@@ -31,6 +31,8 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         // Hamlib treats bare names as network hosts, even with the dummy backend.
         cat.rigPath = QStringLiteral("/m3-hamlib-dummy");
         cat.pollIntervalMs = 250;
+        cat.pttEnabled = true;   // the dummy rig only; nothing leaves the process
+        cat.pttMethod = QStringLiteral("cat_hamlib");
         QObject::connect(&dummy, &HamlibController::errorOccurred, &dummy, [](const QString &message) {
             QTextStream(stderr) << "Hamlib dummy: " << message << '\n';
         });
@@ -41,8 +43,16 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         check(dummy.freshTxDialHz() == 0.0, "stale CAT reading cannot authorize TX");
         dummy.pollNow();
         check(dummy.freshTxDialHz() == receiveDial, "successful unchanged readback refreshes the TX dial");
+        check(dummy.setPtt(true), "dummy CAT PTT on");
+        QThread::msleep(2600); // no polling while keyed
+        check(dummy.freshTxDialHz() == receiveDial, "the dial checked before keying stays valid while PTT is on");
+        check(dummy.setPtt(false) && dummy.freshTxDialHz() == receiveDial, "and right after PTT off, until the readback");
+        app.processEvents();   // the readback queued by PTT off
+        check(dummy.freshTxDialHz() == receiveDial, "readback after PTT off refreshes the dial");
         const bool prepared = dummy.beginFtSplitTx(QStringLiteral("fake_it"), 100);
         check(prepared && dummy.freshTxDialHz() == receiveDial, "prepared split keeps the RX dial for TX checks");
+        QThread::msleep(2600);
+        check(dummy.freshTxDialHz() == receiveDial, "a long split transmission keeps the RX dial valid");
         check(dummy.endFtSplitTx() && dummy.freshTxDialHz() == receiveDial, "split restoration verifies the RX dial");
         check(dummy.disconnectRig() && !dummy.isConnected() && dummy.freshTxDialHz() == 0.0,
               "CAT disconnect invalidates the TX dial");
