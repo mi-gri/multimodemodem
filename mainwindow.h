@@ -995,7 +995,7 @@ private slots:
      */
     void clearFt8Dx();
     void organizeSidePanel();
-    void stopFt8ShellImpl(bool keepAutomation);   // STOP (false) or Clear DX TX cancel (true)
+    void stopFt8ShellImpl(bool keepAutomation, const char *keepReason = "Clear DX");   // STOP (false) or Clear DX TX cancel (true)
 
     /**
      * @brief Schedules one FT8 message for the next selected TX period.
