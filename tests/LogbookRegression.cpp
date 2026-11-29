@@ -42,6 +42,21 @@ int main(int argc, char **argv) {
     {QFile f(path); f.open(QIODevice::WriteOnly); f.write(QByteArray(full).replace("DL1AAA", "DL1AAB"));}
     entry.callsign = "OK1ABC";
     check(!first.append(entry, &error) && error.contains("externally"), "rewritten file still rejected");
+    const QString largePath = dir.filePath("large.adi");
+    const QByteArray largePrefix = QByteArray("<CALL:6>G0JEIX <MODE:3>FT8 <EOR>\n").repeated(4096);
+    {
+        QFile file(largePath);
+        check(file.open(QIODevice::WriteOnly) && file.write(largePrefix) == largePrefix.size(),
+              "create ADIF spanning multiple hash blocks");
+    }
+    AdifLogbook large(largePath);
+    check(large.load() && large.append(entry) && large.append(entry) && large.count() == 4098,
+          "successive appends retain a valid streaming digest");
+    {
+        QFile file(largePath);
+        check(file.open(QIODevice::ReadOnly) && file.read(largePrefix.size()) == largePrefix,
+              "streamed append preserves the entire prefix");
+    }
     const auto legacyFields = AdifLogbook::parseAdif("<CALL:6>IZ6NNH <APP_MADMODEM_QSO_ID:3>abc <EOR>");   // m3-compat
     check(legacyFields.size() == 1 && legacyFields[0].adifFields.value("APP_M3_QSO_ID") == "abc" &&
           !legacyFields[0].adifFields.contains("APP_MADMODEM_QSO_ID"), "fields written before the rename are read as APP_M3_*");   // m3-compat

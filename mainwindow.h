@@ -1706,10 +1706,13 @@ private:
     M3TxBand::Span txAudioSpan() const;       // audio frequencies of the next transmission in the active mode
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
+    bool txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride = QString()) const;
     void stopCwSerialForShutdown();
     void endAutomaticFtActivity();
     void releasePttForShutdown();
-    void releaseTransmitterNow();   // serial lines and CAT PTT, waiting (bounded) for the CAT thread
+    enum class PttReleaseResult { Released, Failed, Unconfirmed };
+    PttReleaseResult releaseTransmitterNow();
+    bool releaseDirectPtt();
 
     /**
      * @brief Releases the RTS PTT line after image TX.
@@ -1768,6 +1771,7 @@ private:
     double txReferenceDialHz() const;
     QString currentTxBand() const;
     bool txBandPermitted(bool automatic) const;
+    bool txBandPermittedAt(double dial, bool automatic) const;
     static QString txBandKey(double hz);
     bool ftOperatorEngaged() const;
     bool ftOwnActivityRecent() const;   // a QSO or CQ of mine runs, or I transmitted within the last minute
@@ -2973,7 +2977,7 @@ private:
     AsyncCatCommand *m_catCommand = nullptr;
     bool m_txPreparationPending = false;
     quint64 m_txRequestGeneration = 0;
-    void requestRigPtt(bool enabled,std::function<void(bool)> completion);
+    void requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial = 0.0);
     RxDecoderWorker *m_rxDecoderWorker = nullptr;
     QThread *m_rxDecoderThread = nullptr;
     bool m_rxConfigPending = false;
@@ -2997,6 +3001,8 @@ private:
     bool m_mfskPendingRxLineBreak = false;
 
     QSerialPort m_pttSerial;
+    bool m_directPttUsesDtr = false;
+    bool m_directPttReleaseFailed = false;
     QTimer m_pttTestTimer;
     QTimer m_terminalHighlightTimer;
     QSet<QPlainTextEdit *> m_pendingTerminalHighlights;

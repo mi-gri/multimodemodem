@@ -7,6 +7,9 @@
 #include <QStringList>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QMutex>
+#include <atomic>
+#include <chrono>
 #include "Ts890FilterQuery.h"
 
 class AppSettings;
@@ -69,10 +72,12 @@ public:
     Config config() const { return m_config; }
 
     bool isConnected() const;
+    double freshTxDialHz() const;
     double lastFrequencyHz() const { return m_lastFrequencyHz; }
     QString lastModeName() const { return m_lastModeName; }
     QString lastStatus() const { return m_lastStatus; }
     bool lastPttOn() const { return m_lastPtt; }
+    bool pttOffConfirmed() const { return m_pttOffConfirmed; } // CAT thread only
 
 public slots:
     bool suspendSerialPortForCw(const QString& port);
@@ -134,6 +139,7 @@ private:
     bool connectHrd();
     void disconnectHrd();
     bool pollHrd();
+    void setTxDialReading(double frequencyHz);
     bool setHrdPtt(bool enabled);
     QString hrdEndpoint() const;
     bool hrdSendCommand(const QString &command,
@@ -150,6 +156,10 @@ private:
     Config m_config;
     QTimer *m_pollTimer = nullptr;
     double m_lastFrequencyHz = 0.0;
+    std::atomic_bool m_backendConnected{false};
+    mutable QMutex m_txDialMutex;
+    double m_txDialHz = 0.0;
+    std::chrono::steady_clock::time_point m_txDialValidUntil;
     QString m_lastModeName;
     Ts890FilterQuery m_ts890Filter;
     QString m_filterContext;
@@ -161,6 +171,7 @@ private:
     double m_pendingQsyHz = 0.0;
     void applyPendingQsy();
     bool m_lastPtt = false;
+    bool m_pttOffConfirmed = true;
     QString m_lastStatus;
     bool m_externalTransmit = false;
     bool m_txMetering = false;

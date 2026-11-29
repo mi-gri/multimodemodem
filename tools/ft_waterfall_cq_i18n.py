@@ -1186,12 +1186,33 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 }.items()})
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'tx_band_no_cat_frequency':(
-  'CAT reports no dial frequency (rig not connected). Without a known frequency m³ does not transmit.',
-  'Il CAT non riporta la frequenza (rig non collegato). Senza una frequenza nota m³ non trasmette.',
-  "Le CAT n'indique aucune fréquence (rig non connecté). Sans fréquence connue, m³ n'émet pas.",
-  'CAT meldet keine Frequenz (Funkgerät nicht verbunden). Ohne bekannte Frequenz sendet m³ nicht.',
-  'CAT melder ingen frekvens (riggen er ikke tilkoblet). Uten kjent frekvens sender ikke m³.',
-  'CAT nehlásí kmitočet (rig není připojen). Bez známého kmitočtu m³ nevysílá.'),
+  'CAT reports no current dial frequency. Without a known frequency m³ does not transmit.',
+  'Il CAT non riporta una frequenza attuale. Senza una frequenza nota m³ non trasmette.',
+  "Le CAT n'indique aucune fréquence actuelle. Sans fréquence connue, m³ n'émet pas.",
+  'CAT meldet keine aktuelle Frequenz. Ohne bekannte Frequenz sendet m³ nicht.',
+  'CAT melder ingen gjeldende frekvens. Uten kjent frekvens sender ikke m³.',
+  'CAT nehlásí aktuální kmitočet. Bez známého kmitočtu m³ nevysílá.'),
+ 'ptt_session_release_failed':(
+  'The desktop session is ending. PTT release failed. Check the transmitter.',
+  'La sessione desktop sta terminando. Disattivazione del PTT non riuscita. Controlla il trasmettitore.',
+  'La session se termine. La désactivation du PTT a échoué. Vérifiez l’émetteur.',
+  'Die Desktop-Sitzung endet. Die PTT konnte nicht abgeschaltet werden. Prüfe den Sender.',
+  'Skrivebordsøkten avsluttes. PTT kunne ikke slås av. Kontroller senderen.',
+  'Relace plochy končí. Vypnutí PTT selhalo. Zkontrolujte vysílač.'),
+ 'ptt_session_release_unconfirmed':(
+  'The desktop session is ending. PTT release is unconfirmed. Check the transmitter.',
+  'La sessione desktop sta terminando. Disattivazione del PTT non confermata. Controlla il trasmettitore.',
+  'La session se termine. La désactivation du PTT reste à confirmer. Vérifiez l’émetteur.',
+  'Die Desktop-Sitzung endet. Das Abschalten der PTT ist unbestätigt. Prüfe den Sender.',
+  'Skrivebordsøkten avsluttes. Det er ikke bekreftet at PTT er slått av. Kontroller senderen.',
+  'Relace plochy končí. Vypnutí PTT nebylo potvrzeno. Zkontrolujte vysílač.'),
+ 'ptt_serial_release_failed':(
+  'Serial PTT release failed. Further TX is blocked. Press Stop to retry.',
+  'Disattivazione del PTT seriale non riuscita. TX bloccato. Premi Stop per riprovare.',
+  'La désactivation du PTT série a échoué. TX est bloqué. Appuyez sur Stop pour réessayer.',
+  'Die serielle PTT konnte nicht abgeschaltet werden. TX ist gesperrt. Drücke Stop für einen weiteren Versuch.',
+  'Seriell PTT kunne ikke slås av. TX er blokkert. Trykk på Stop for å prøve igjen.',
+  'Vypnutí sériového PTT selhalo. TX je zablokováno. Stisknutím tlačítka Stop pokus zopakujete.'),
  'tx_band_no_manual_frequency':(
   'Without CAT, enter the dial frequency first (field \\"Frequency\\" above the tabs). Without a known frequency m³ does not transmit.',
   'Senza CAT inserire prima la frequenza (campo \\"Frequenza\\" sopra le schede). Senza una frequenza nota m³ non trasmette.',

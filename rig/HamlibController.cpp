@@ -11,6 +11,7 @@
 #include <QThread>
 #include <QtGlobal>
 
+#include <cmath>
 #include <cstdint>
 
 #ifdef M3_WITH_HAMLIB
@@ -435,14 +436,22 @@ void HamlibController::configureFromSettings(const AppSettings &settings)
 
 bool HamlibController::isConnected() const
 {
-    if (isHamRadioDeluxeModel(m_config.rigModel)) {
-        return m_hrdSocket != nullptr && m_hrdSocket->state() == QTcpSocket::ConnectedState;
-    }
-#ifdef M3_WITH_HAMLIB
-    return m_rig != nullptr;
-#else
-    return false;
-#endif
+    return m_backendConnected.load();
+}
+
+double HamlibController::freshTxDialHz() const
+{
+    const QMutexLocker lock(&m_txDialMutex);
+    return isConnected() && std::chrono::steady_clock::now() < m_txDialValidUntil ? m_txDialHz : 0.0;
+}
+
+void HamlibController::setTxDialReading(double frequencyHz)
+{
+    const QMutexLocker lock(&m_txDialMutex);
+    m_txDialHz = frequencyHz;
+    m_txDialValidUntil = frequencyHz > 0.0
+        ? std::chrono::steady_clock::now() + std::chrono::milliseconds(qMax(2500, 3 * m_config.pollIntervalMs))
+        : std::chrono::steady_clock::time_point{};
 }
 
 bool HamlibController::suspendSerialPortForCw(const QString& port)
@@ -608,6 +617,7 @@ bool HamlibController::connectRig()
     }
 
     m_rig = rig;
+    m_backendConnected.store(true);
 #ifdef HAMLIB_CACHE_ALWAYS
     // Hamlib answers rig_get_freq() from its cache for a while after
     // rig_set_freq(): with the CAT port on the wrong device (ttyS4 instead of
@@ -630,6 +640,7 @@ bool HamlibController::connectRig()
 bool HamlibController::disconnectRig()
 {
     SessionDiagnostics::instance().record("cat.disconnectRig",{});
+    setTxDialReading(0.0);
     if (m_pollTimer != nullptr) {
         m_pollTimer->stop();
     }
@@ -637,7 +648,7 @@ bool HamlibController::disconnectRig()
     // Fail safe before releasing either backend.  Never rely on closing the
     // serial/TCP handle to imply PTT OFF: several radios latch TX state.
     const bool backendWasConnected = isConnected();
-    const bool pttOffConfirmed = !backendWasConnected || setPtt(false);
+    const bool pttOffConfirmed = backendWasConnected ? setPtt(false) : m_pttOffConfirmed;
     if (!pttOffConfirmed) {
         emitError(QStringLiteral("CAT disconnect: the radio did not confirm PTT OFF; transmitter state remains unknown after closing the backend"));
     }
@@ -647,6 +658,8 @@ bool HamlibController::disconnectRig()
         emitError(QStringLiteral("CAT disconnect: FT split restore was not attempted because PTT OFF was not confirmed; inspect the radio manually."));
     }
     disconnectHrd();
+    m_backendConnected.store(false);
+    setTxDialReading(0.0);
 #ifdef M3_WITH_HAMLIB
     if (m_rig != nullptr) {
         RIG *rig = static_cast<RIG *>(m_rig);
@@ -751,14 +764,18 @@ void HamlibController::pollNow()
 
     if (freqRet == RIG_OK && freq > 0.0) {
         const double hz = static_cast<double>(freq);
+        setTxDialReading(hz);
         if (qAbs(hz - m_lastFrequencyHz) >= 1.0) {
             m_lastFrequencyHz = hz;
             emit frequencyChanged(hz);
         }
         setStatus(QStringLiteral("CAT connected"));
-    } else if (freqRet != RIG_OK) {
-        emitError(QStringLiteral("Hamlib get frequency failed: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(freqRet))));
+    } else {
+        setTxDialReading(0.0);
+        if (freqRet != RIG_OK) {
+            emitError(QStringLiteral("Hamlib get frequency failed: %1")
+                          .arg(QString::fromLocal8Bit(rigerror(freqRet))));
+        }
         setStatus(QStringLiteral("CAT frequency error"));
     }
 
@@ -1080,6 +1097,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
         return false;
     }
     m_pendingQsyHz = 0.0;
+    setTxDialReading(0.0);
 
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
         if (m_hrdSocket == nullptr || m_hrdSocket->state() != QTcpSocket::ConnectedState) {
@@ -1088,6 +1106,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
             }
         }
         QString error;
+        setTxDialReading(0.0);
         const QString command = QStringLiteral("set frequency %1").arg(QString::number(frequencyHz, 'f', 0));
         if (!hrdSendSimpleCommand(command, &error)) {
             emitError(QStringLiteral("HRD set frequency failed: %1").arg(error));
@@ -1126,6 +1145,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
         activeVfo = RIG_VFO_CURR;
     }
 
+    setTxDialReading(0.0);
     int ret = rig_set_freq(rig, activeVfo, static_cast<freq_t>(frequencyHz));
     if (ret != RIG_OK && activeVfo != RIG_VFO_CURR) {
         ret = rig_set_freq(rig, RIG_VFO_CURR, static_cast<freq_t>(frequencyHz));
@@ -1177,7 +1197,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
         if (m_hrdSocket == nullptr || m_hrdSocket->state() != QTcpSocket::ConnectedState) {
             if (!connectHrd()) return false;
         }
-        if (m_lastFrequencyHz <= 0.0 && !pollHrd()) {
+        if (!pollHrd()) {
             emitError(QStringLiteral("FT Fake It could not read the current HRD frequency before TX."));
             return false;
         }
@@ -1223,6 +1243,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
 
     freq_t rxFrequency = 0.0;
     int ret = rig_get_freq(rig, RIG_VFO_CURR, &rxFrequency);
+    setTxDialReading(ret == RIG_OK && rxFrequency > 0.0 ? static_cast<double>(rxFrequency) : 0.0);
     if (ret != RIG_OK || rxFrequency <= 0.0) {
         emitError(QStringLiteral("FT split TX could not read the current RX frequency: %1")
                       .arg(QString::fromLocal8Bit(rigerror(ret))));
@@ -1355,6 +1376,7 @@ bool HamlibController::endFtSplitTx()
     SessionDiagnostics::instance().record("cat.endFtSplitTx",{});
     if (!m_ftSplitTxActive) return true;
 
+    setTxDialReading(0.0);
     const QString op = m_ftSplitTxOperation;
     bool ok = true;
 
@@ -1598,6 +1620,7 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
     RIG *rig = static_cast<RIG *>(m_rig);
     const ptt_t requested = enabled ? static_cast<ptt_t>(onMode) : RIG_PTT_OFF;
     const int ret = rig_set_ptt(rig, RIG_VFO_CURR, requested);
+    m_pttOffConfirmed = !enabled && ret == RIG_OK;
     if (ret != RIG_OK) {
         if (reportErrors) {
             emitError(QStringLiteral("Hamlib %1 %2 failed: %3")
@@ -1922,6 +1945,12 @@ bool HamlibController::connectHrd()
 
     if (m_hrdSocket == nullptr) {
         m_hrdSocket = new QTcpSocket(this);
+        connect(m_hrdSocket, &QTcpSocket::stateChanged, this, [this](QAbstractSocket::SocketState state) {
+            if (state != QAbstractSocket::ConnectedState) {
+                m_backendConnected.store(false);
+                setTxDialReading(0.0);
+            }
+        });
     }
 
     QString endpoint = hrdEndpoint();
@@ -1968,6 +1997,7 @@ bool HamlibController::connectHrd()
             !hrdSendCommand(QStringLiteral("get context"), &reply, false, &error)) {
             emitError(QStringLiteral("HRD CAT protocol handshake failed at %1:%2: %3")
                           .arg(host).arg(port).arg(error.isEmpty() ? m_hrdSocket->errorString() : error));
+            m_hrdSocket->abort();
             setStatus(QStringLiteral("HRD CAT handshake failed"));
             return false;
         }
@@ -2006,6 +2036,7 @@ bool HamlibController::connectHrd()
         m_hrdAltPttButton = hrdFindButton(QStringList() << QStringLiteral("TX~Data") << QStringLiteral("TX~Alt"));
     }
 
+    m_backendConnected.store(true);
     setStatus(QStringLiteral("HRD CAT connected"));
 
     if (m_config.catEnabled) {
@@ -2043,6 +2074,7 @@ bool HamlibController::pollHrd()
     QString reply;
     QString error;
     if (!hrdSendCommand(QStringLiteral("get frequency"), &reply, true, &error)) {
+        setTxDialReading(0.0);
         emitError(QStringLiteral("HRD get frequency failed: %1").arg(error));
         setStatus(QStringLiteral("HRD CAT frequency error"));
         return false;
@@ -2050,7 +2082,8 @@ bool HamlibController::pollHrd()
 
     bool ok = false;
     const double hz = reply.trimmed().toDouble(&ok);
-    if (ok && hz > 0.0) {
+    if (ok && std::isfinite(hz) && hz > 0.0) {
+        setTxDialReading(hz);
         if (qAbs(hz - m_lastFrequencyHz) >= 1.0) {
             m_lastFrequencyHz = hz;
             emit frequencyChanged(hz);
@@ -2059,6 +2092,7 @@ bool HamlibController::pollHrd()
         return true;
     }
 
+    setTxDialReading(0.0);
     emitError(QStringLiteral("HRD get frequency returned an invalid value: '%1'").arg(reply.trimmed()));
     setStatus(QStringLiteral("HRD CAT frequency error"));
     return false;
@@ -2091,7 +2125,9 @@ bool HamlibController::setHrdPtt(bool enabled)
     QString error;
     const QString command = QStringLiteral("set button-select %1 %2")
                                 .arg(m_hrdButtons.value(button), enabled ? QStringLiteral("1") : QStringLiteral("0"));
-    if (!hrdSendSimpleCommand(command, &error)) {
+    const bool accepted = hrdSendSimpleCommand(command, &error);
+    m_pttOffConfirmed = !enabled && accepted;
+    if (!accepted) {
         emitError(QStringLiteral("HRD CAT PTT %1 failed: %2")
                       .arg(enabled ? QStringLiteral("ON") : QStringLiteral("OFF"), error));
         return false;
