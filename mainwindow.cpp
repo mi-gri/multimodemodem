@@ -2178,9 +2178,17 @@ bool MainWindow::releaseDirectPtt()
 {
     // A failed release is retried (Stop, next TX attempt) on a fresh handle of the same port.
     if (!m_pttSerial.isOpen() && m_directPttReleaseFailed && !m_directPttPortName.isEmpty()) {
+        // Only a saved change counts (never the port combo, which a device refresh can change), and the same device
+        // under another name (/dev/serial/by-id/...) is the same port.
         const QString method = m_settings.pttMethod.trimmed().toLower();
+        const QString configured = m_settings.pttPortName.trimmed();
+        const auto samePort = [](const QString &a, const QString &b) {
+            if (a == b) return true;
+            const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
+            return !ca.isEmpty() && ca == cb;
+        };
         if ((method != QStringLiteral("serial_rts") && method != QStringLiteral("serial_dtr")) ||
-            selectedPttPort().trimmed() != m_directPttPortName) {
+            (!configured.isEmpty() && !samePort(configured, m_directPttPortName))) {
             // The operator moved PTT away from that port: its release stays unconfirmed (said here), TX no longer waits for it.
             appendLog(uiText("ptt_serial_release_given_up", "Serial PTT on %1 is no longer configured; its release was never confirmed. Check the transmitter.")
                           .arg(m_directPttPortName));
@@ -27133,6 +27141,20 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
             return;
         }
         if (enabled && m_txBlockedForShutdown) return;
+        // The same locks as every other keying: no test on top of a transmission or over an unconfirmed release.
+        if (enabled && (m_txPreparationPending || m_txRunning || m_ftTxWorkerRunning ||
+                        (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning()) || m_directPttReleaseFailed ||
+                        m_cwKeyReleaseFailed || m_ftSplitRestoreFailed || m_catCommand->faulted() || m_catCommand->busy())) {
+            if (dialogPtr) dialogPtr->setExternalCatTestStatus(
+                QStringLiteral("PTT TEST blocked — TX/PTT is active, CAT is busy or a PTT release is unconfirmed"), false);
+            return;
+        }
+        // CAT switched on only in the dialog: no dial of that rig was ever read and checked against the bands.
+        if (enabled && cfg.catEnabled && !m_settings.hamlibCatEnabled) {
+            if (dialogPtr) dialogPtr->setExternalCatTestStatus(
+                QStringLiteral("PTT TEST FAILED — CAT is not running yet (save the settings, then retry)"), false);
+            return;
+        }
         // The band check above used the dial of the running connection; key only if the (possibly new) configuration
         // reads back that same dial right now.
         const double authorizedDial = m_settings.hamlibCatEnabled ? txReferenceDialHz() : -1.0;

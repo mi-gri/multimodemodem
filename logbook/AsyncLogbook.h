@@ -26,13 +26,20 @@ public:
 
     void append(const LogbookEntry &entry, Completion done, bool recentFtDuplicate = false) {
         const quint64 request = ++m_sequence;
-        const quint64 loadedAtSubmit = m_reloads.load();
-        Operation operation = [this, entry, recentFtDuplicate, loadedAtSubmit](AdifLogbook &store, QString &error) {
+        // Reload count at the first attempt (worker side): a later attempt after a reload may meet a hand-repaired record.
+        const auto firstAttemptReloads = std::make_shared<quint64>(~quint64{0});
+        Operation operation = [this, entry, recentFtDuplicate, firstAttemptReloads](AdifLogbook &store, QString &error) {
             ensureIndexes(store);
             const auto id = entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"));
             if (!id.isEmpty() && m_recordIds.contains(id)) return 0;
-            // Retried after a reload (the file was repaired by hand, maybe without our id): the same QSO within 10 min counts.
-            if (recentFtDuplicate || m_reloads.load() != loadedAtSubmit) {
+            if (*firstAttemptReloads == ~quint64{0}) *firstAttemptReloads = m_reloads;
+            else if (m_reloads != *firstAttemptReloads) {
+                // Retried after a reload: a record completed by hand carries no m³ id. Only such records count, and only
+                // the same call, band and mode within 2 min (an own record of a second QSO has its own id).
+                for (const auto &date : m_noIdDates.value(ftKey(entry)))
+                    if (date.isValid() && qAbs(date.secsTo(entry.utc)) <= 120) return 0;
+            }
+            if (recentFtDuplicate) {
                 const auto dates = m_ftDates.value(ftKey(entry));
                 for (const auto &date : dates)
                     if (date.isValid() && qAbs(date.secsTo(entry.utc)) < 600) return 0;
@@ -60,8 +67,8 @@ public:
         }, std::move(done), false, true);
     }
     void reload(const QString &path, Completion done) {
-        ++m_reloads;
         submit(++m_sequence, [this, path](AdifLogbook &store, QString &error) {
+            ++m_reloads;
             AdifLogbook next(path);
             if (!next.load(&error)) return -1;
             store = std::move(next);
@@ -125,15 +132,17 @@ private:
     void indexEntry(const LogbookEntry &entry) {
         const auto id = entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"));
         if (!id.isEmpty()) m_recordIds.insert(id);
+        else m_noIdDates[ftKey(entry)].append(entry.utc);
         m_ftDates[ftKey(entry)].append(entry.utc);
     }
     void ensureIndexes(const AdifLogbook &store) {
         if (m_indexesValid) return;
-        m_recordIds.clear(); m_ftDates.clear();
+        m_recordIds.clear(); m_ftDates.clear(); m_noIdDates.clear();
         for (const auto &entry : store.records()) indexEntry(entry);
         m_indexesValid = true;
     }
-    std::atomic<quint64> m_reloads{0};   // counted at submit (GUI), read by queued appends
+    quint64 m_reloads = 0;   // worker-only: counted by the reload operation itself
+    QHash<QString, QVector<QDateTime>> m_noIdDates;   // worker-only: records without APP_M3_QSO_ID
     bool m_indexesValid = false; // worker-only, including indexes below
     QSet<QString> m_recordIds;
     QHash<QString, QVector<QDateTime>> m_ftDates;
