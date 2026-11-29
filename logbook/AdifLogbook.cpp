@@ -11,8 +11,13 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStorageInfo>
 #include <QTextStream>
 #include <QTime>
+#ifdef Q_OS_LINUX
+#include <cerrno>
+#include <fcntl.h>
+#endif
 
 // Compiled once instead of on every call (several run per decode).
 namespace {
@@ -563,6 +568,21 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
 
     QByteArray record = entryToAdif(normalized).toUtf8() + '\n';
     if (lastByte != '\n') record.prepend('\n');
+    // A short write (full disk) leaves half a record, and cutting it again has a window in which WSJT-X may append.
+    // So the space must be there before the first byte is written: free space with a margin, and on Linux the blocks
+    // reserved beyond the end of the file (the size stays; an append mode write uses them).
+    const auto noSpace = [&] {
+        if (errorMessage) *errorMessage = QStringLiteral("Not enough free disk space for the logbook; the QSO was not written.");
+        return false;
+    };
+    constexpr qint64 kFreeSpaceMargin = 1024 * 1024;
+    const QStorageInfo storage(QFileInfo(m_fileName).absolutePath());
+    if (storage.isValid() && storage.isReady() && storage.bytesAvailable() >= 0 &&
+        storage.bytesAvailable() < record.size() + kFreeSpaceMargin) return noSpace();
+#ifdef Q_OS_LINUX
+    if (::fallocate(file.handle(), FALLOC_FL_KEEP_SIZE, currentSize, record.size()) != 0 &&
+        (errno == ENOSPC || errno == EDQUOT)) return noSpace();
+#endif
     const qint64 written = file.write(record);
     if (written != record.size()) {
         const QString error = file.errorString();
