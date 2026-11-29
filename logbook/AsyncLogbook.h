@@ -101,6 +101,8 @@ private:
                 // from a modal error box nested inside that callback.
                 if (reset && result >= 0 && m_resetHandler) m_resetHandler();
                 if (done) done(result, error);
+                // After a reload the pending QSOs are saved again; one already in the file (same APP_M3_QSO_ID) is skipped.
+                if (reset && result >= 0 && !m_failed.isEmpty()) retryFailed();
                 --m_pending;
                 notifyIdle();
             }, Qt::QueuedConnection);
