@@ -324,6 +324,9 @@ void HamlibController::configure(const Config &config)
                                (m_config.transmitAudioSource != config.transmitAudioSource) ||
                                (oldHrd != newHrd);
 
+    // Release the old transport with its own PTT configuration before replacing it.
+    if (needReconnect) disconnectRig();
+
     m_config = config;
     m_config.rigModel = qMax(1, m_config.rigModel);
     m_config.baudRate = qMax(300, m_config.baudRate);
@@ -377,13 +380,9 @@ void HamlibController::configure(const Config &config)
     m_pollTimer->setInterval(m_config.pollIntervalMs);
 
     if (!m_config.catEnabled && !m_config.pttEnabled) {
-        disconnectRig();
+        if (!needReconnect) disconnectRig();
         setStatus(QStringLiteral("CAT disabled"));
         return;
-    }
-
-    if (needReconnect) {
-        disconnectRig();
     }
 
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
