@@ -11896,14 +11896,13 @@ void MainWindow::endAutomaticFtActivity()
     if (m_shutdownInProgress || m_runtimeShutdownComplete || ui == nullptr || ui->cmbMode == nullptr ||
         !Ft8Mode::isFamilyMode(ui->cmbMode->currentText()) || m_ftSession.operatorStarted) return;
     const bool txActive = m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning());
-    const bool pending = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_pendingFt8PttKeyed;
+    const bool pending = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_pendingFt8PttKeyed || m_txPreparationPending;
     if (m_pendingFt8TxPlan.tune || (txActive && m_ftSession.lastTxPlan.tune)) return;   // Tune is the operator's
     if (!m_ftSession.qsoActive && !m_ftSession.cqRepeatActive && !pending && !txActive) return;
     const QString dx = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed().toUpper() : QString();
     appendLog(uiText("ft_auto_off_end_log", "Auto mode off: the automatic transmit sequence ends (%1).")
                   .arg(dx.isEmpty() ? QStringLiteral("CQ") : dx));
-    if (txActive) stopFt8ShellImpl(true);
-    else stopFt8Sequencer(QStringLiteral("Auto mode off"));
+    stopFt8ShellImpl(true, "Auto mode off");   // armed, being prepared or on air
 }
 
 void MainWindow::setAutoModeEnabledFromUi(bool on)
@@ -19764,7 +19763,7 @@ bool MainWindow::startFt8CqRepeatIfIdle(const QString &reason)
         : uiText("ft_origin_cq_started", "CQ series started (%1)").arg(reason);
     startFt8CqRepeat();
     m_ftTxOriginHint.clear();
-    if (reason == QStringLiteral("CQ retry enabled")) m_ftSession.operatorStarted = true;   // the operator's box
+    if (reason == QStringLiteral("CQ retry enabled")) m_ftSession.operatorStarted = m_ftSession.cqRepeatActive;   // the operator's box
     return true;
 }
 
@@ -21085,6 +21084,11 @@ bool MainWindow::activateNextFt8LateFinal()
                           .arg(pending.session.dxCall));
             continue;
         }
+        if (!pending.session.operatorStarted && !autoTxPermitted()) {
+            appendLog(QStringLiteral("FT late final: no 73 to %1, automatic transmissions are off (QSO is logged).")
+                          .arg(pending.session.dxCall));
+            continue;
+        }
         // Restore the given-up QSO in its "waiting for RR73" state and hand the
         // RR73 to the normal sequencer: it sends the 73 in the right period and
         // completes the QSO (already logged, so no second log entry).
@@ -21095,6 +21099,7 @@ bool MainWindow::activateNextFt8LateFinal()
         m_ftSession.reportSent = pending.session.reportSent;
         m_ftSession.reportReceived = pending.session.reportReceived;
         m_ftSession.autoLogDone = true;
+        m_ftSession.operatorStarted = pending.session.operatorStarted;
         m_ftSession.state = Ft8SequencerState::WaitingFinal73;
         m_ft8AutoNoResponseCooldown.remove(pending.session.dxCall.trimmed().toUpper());
         appendLog(QStringLiteral("FT late final: sending 73 to %1.").arg(pending.session.dxCall));
@@ -21804,6 +21809,8 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
     }
 
     const bool wasQsoActive = m_ftSession.qsoActive;
+    // The operator's CQ or call counts only while a reply can still be expected (not an old, finished one).
+    const bool answerToOperatorCq = m_ftSession.operatorStarted && !wasQsoActive && ftOperatorEngaged();
     if (decision.startsQso && !wasQsoActive) {
         // A decoded reply has turned an unanswered CQ into a real QSO.
         // Stop CQ-repeat state here; after the QSO MM must remain in RX and
@@ -21813,7 +21820,6 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         m_ftSession.cqRepeatActive = false;
         m_ftSession.resumeCqAfterQso = false;
     }
-    const bool answerToOperatorCq = m_ftSession.operatorStarted && !wasQsoActive;
     m_ftSession.applyDecision(decision);
     traceFtAutomation("qso.advance","decoded_reply",{{"rx_message",decode.message},{"decision_action",static_cast<int>(decision.action)}});
     if (!decision.startsQso && m_ftSession.dxCall.isEmpty()) {
@@ -22026,6 +22032,7 @@ void MainWindow::completeFt8Qso(const QString &reason)
     }
 
     m_ftSession.qsoActive = false;
+    m_ftSession.operatorStarted = false;   // what comes next is not the operator's any more
     if (m_ft8RxDecoder != nullptr) {
         QMetaObject::invokeMethod(m_ft8RxDecoder, "setQsoDeadlineActive", Qt::QueuedConnection, Q_ARG(bool, false));
     }
@@ -24117,7 +24124,7 @@ void MainWindow::startFt8TxShell()
     const bool repeatCq = (m_chkFt8CqRepeat != nullptr) && m_chkFt8CqRepeat->isChecked() && isFt8CqMessage(message);
     if (repeatCq) {
         startFt8CqRepeat();
-        m_ftSession.operatorStarted = true;
+        m_ftSession.operatorStarted = m_ftSession.cqRepeatActive;
         return;
     }
 
@@ -24262,7 +24269,7 @@ void MainWindow::stopFt8Shell()
     stopFt8ShellImpl(false);
 }
 
-void MainWindow::stopFt8ShellImpl(bool keepAutomation)
+void MainWindow::stopFt8ShellImpl(bool keepAutomation, const char *keepReason)
 {
     ++m_ftCqResumeGen;
     setTxLevelTune(false);
@@ -24357,7 +24364,7 @@ void MainWindow::stopFt8ShellImpl(bool keepAutomation)
         m_chkFt8CqRepeat->setChecked(false);
     }
 
-    stopFt8Sequencer(keepAutomation ? QStringLiteral("Clear DX") : QStringLiteral("STOP requested"));
+    stopFt8Sequencer(keepAutomation ? QString::fromLatin1(keepReason) : QStringLiteral("STOP requested"));
     updateStopLatchIndicator();
     setReceiverRunning(m_rxRunning && !m_txRunning);
     updateTxControlState();

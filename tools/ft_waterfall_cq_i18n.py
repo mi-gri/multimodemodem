@@ -1906,3 +1906,12 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_auto_off_end_log':('Auto mode off: the automatic transmit sequence ends (%1).','Modalità Auto disattivata: la sequenza di trasmissione automatica termina (%1).','Mode Auto désactivé : la séquence d\'émission automatique se termine (%1).','Auto-Modus aus: Die automatische Sendefolge endet (%1).','Auto-modus av: den automatiske sendesekvensen avsluttes (%1).','Režim Auto vypnut: automatická vysílací sekvence končí (%1).'),
 }.items()})
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'log.ft_late_final_no_73_to_1_automatic_transmissions_are_off_qso_is_logged':(
+  'FT late final: no 73 to %1, automatic transmissions are off (QSO is logged).',
+  'FT conferma tardiva: nessun 73 a %1, le trasmissioni automatiche sono disattivate (QSO registrato).',
+  'FT confirmation tardive : pas de 73 à %1, les émissions automatiques sont désactivées (QSO enregistré).',
+  'FT verspätetes Ende: kein 73 an %1, automatische Aussendungen sind aus (QSO ist geloggt).',
+  'FT sen avslutning: ingen 73 til %1, automatiske sendinger er av (QSO er logget).',
+  'FT opožděné ukončení: žádné 73 pro %1, automatické vysílání je vypnuto (spojení je zapsáno).'),
+}.items()})
