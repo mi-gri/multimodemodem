@@ -514,8 +514,10 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         return false;
     }
     QFile file(m_fileName);
+    // Append: every write lands at the current end of the file, also when another program (WSJT-X appends to the
+    // same file without the m³ lock) wrote in the meantime; nothing of it is overwritten.
     // Unbuffered: write() returns what reached the file, and closing cannot write a failed rest later.
-    if (!file.open(QIODevice::ReadWrite | QIODevice::Unbuffered)) {
+    if (!file.open(QIODevice::ReadWrite | QIODevice::Append | QIODevice::Unbuffered) || !file.seek(0)) {
         if (errorMessage) *errorMessage = file.errorString();
         return false;
     }
@@ -526,17 +528,23 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
     };
     if (m_fileSize <= 0 || currentSize < m_fileSize) return changedExternally();
 
+    constexpr qint64 blockSize = 64 * 1024;
+    // Feeds bytes [from, to) into the digest; false on a read error.
+    const auto hashRange = [&](QCryptographicHash &digest, qint64 from, qint64 to, char *lastByte) {
+        if (!file.seek(from)) return false;
+        while (file.pos() < to) {
+            const QByteArray block = file.read(qMin(blockSize, to - file.pos()));
+            if (block.isEmpty()) return false;
+            digest.addData(block);
+            if (lastByte != nullptr) *lastByte = block.back();
+        }
+        return true;
+    };
     QCryptographicHash digest(QCryptographicHash::Sha256);
     char lastByte = '\0';
-    constexpr qint64 blockSize = 64 * 1024;
-    while (file.pos() < m_fileSize) {
-        const QByteArray block = file.read(qMin(blockSize, m_fileSize - file.pos()));
-        if (block.isEmpty()) {
-            if (errorMessage) *errorMessage = file.errorString();
-            return false;
-        }
-        digest.addData(block);
-        lastByte = block.back();
+    if (!hashRange(digest, 0, m_fileSize, &lastByte)) {
+        if (errorMessage) *errorMessage = file.errorString();
+        return false;
     }
     if (digest.result() != m_fileDigest) return changedExternally();
 
@@ -552,34 +560,52 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         lastByte = appended.back();
         external = parseAdifBytes(appended);
     }
-    if (file.size() != currentSize) return changedExternally();
 
     QByteArray record = entryToAdif(normalized).toUtf8() + '\n';
     if (lastByte != '\n') record.prepend('\n');
-    if (!file.seek(currentSize)) {
-        if (errorMessage) *errorMessage = file.errorString();
-        return false;
-    }
     const qint64 written = file.write(record);
-    if (written != record.size() || !file.flush()) {
+    if (written != record.size()) {
         const QString error = file.errorString();
-        // Never leave half a record behind, but cut only bytes that are ours: WSJT-X appends to the same file without
-        // the m³ lock, and a QSO it wrote in the meantime must stay.
+        // Never leave half a record behind, but cut only bytes that are ours: a QSO another program wrote in the
+        // meantime must stay. (The check and the cut are two calls; a foreign append exactly between them cannot be
+        // excluded without a lock that WSJT-X honours.)
         bool partialLeft = false;
-        if (file.size() > currentSize && file.seek(currentSize)) {
-            const QByteArray tail = file.read(file.size() - currentSize);
-            if (!tail.isEmpty() && record.startsWith(tail)) file.resize(currentSize);
-            else partialLeft = written > 0;   // part of ours followed by a foreign QSO: nothing is cut
+        const qint64 sizeNow = file.size();
+        if (sizeNow > currentSize && file.seek(currentSize)) {
+            const QByteArray tail = file.read(sizeNow - currentSize);
+            if (!tail.isEmpty() && record.startsWith(tail) && file.size() == sizeNow) file.resize(currentSize);
+            else partialLeft = written > 0;   // part of ours next to a foreign QSO: nothing is cut
         }
         if (errorMessage) *errorMessage = partialLeft
             ? error + QStringLiteral(" The logbook may end with an incomplete record (another program wrote after it); check the file.")
             : error;
         return false;
     }
+    const qint64 finalSize = file.size();
+    if (finalSize != currentSize + record.size()) {
+        // Another program appended between the check and this write: take over everything after the checked part
+        // (its QSOs and ours, as they are in the file) and hash the whole file once.
+        QCryptographicHash full(QCryptographicHash::Sha256);
+        if (!hashRange(full, 0, finalSize, nullptr) || !file.seek(currentSize)) {
+            // The QSO is in the file; the next append asks for a reload instead of guessing.
+            m_fileSize = 0;
+            external.append(normalized);
+        } else {
+            external += parseAdifBytes(file.read(finalSize - currentSize));
+            m_fileDigest = full.result();
+            m_fileSize = finalSize;
+        }
+        file.close();
+        for (const LogbookEntry &entry : external) {
+            m_records.append(entry);
+            m_callsignIndex.insert(normalizeCallsign(entry.callsign));
+        }
+        return true;
+    }
     file.close();
     digest.addData(record);
     m_fileDigest = digest.result();
-    m_fileSize = currentSize + record.size();
+    m_fileSize = finalSize;
     for (const LogbookEntry &entry : external) {
         m_records.append(entry);
         m_callsignIndex.insert(normalizeCallsign(entry.callsign));
