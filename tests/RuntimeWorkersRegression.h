@@ -28,8 +28,12 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         HamlibController::Config cat;
         cat.catEnabled = true;
         cat.rigModel = RIG_MODEL_DUMMY;
-        cat.rigPath = QStringLiteral("dummy");
+        // Hamlib treats bare names as network hosts, even with the dummy backend.
+        cat.rigPath = QStringLiteral("/m3-hamlib-dummy");
         cat.pollIntervalMs = 250;
+        QObject::connect(&dummy, &HamlibController::errorOccurred, &dummy, [](const QString &message) {
+            QTextStream(stderr) << "Hamlib dummy: " << message << '\n';
+        });
         dummy.configure(cat);
         const double receiveDial = dummy.freshTxDialHz();
         check(dummy.isConnected() && receiveDial > 0.0, "fresh CAT reading authorizes its dial");
