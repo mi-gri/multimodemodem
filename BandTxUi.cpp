@@ -55,8 +55,7 @@ QString MainWindow::txBandKey(double hz)
 double MainWindow::txReferenceDialHz() const
 {
     if (m_settings.hamlibCatEnabled) {
-        if (m_rigController == nullptr || !m_rigController->isConnected() || m_lastRigFrequencyHz <= 0.0) return 0.0;
-        return m_lastRxDialHz > 0.0 ? m_lastRxDialHz : m_lastRigFrequencyHz;
+        return m_rigController != nullptr ? m_rigController->freshTxDialHz() : 0.0;
     }
     return m_manualDialHz;
 }
@@ -68,7 +67,11 @@ QString MainWindow::currentTxBand() const
 
 bool MainWindow::txBandPermitted(bool automatic) const
 {
-    const double hz = txReferenceDialHz();
+    return txBandPermittedAt(txReferenceDialHz(), automatic);
+}
+
+bool MainWindow::txBandPermittedAt(double hz, bool automatic) const
+{
     if (hz <= 0.0) return false;
     const QString band = M3StandardFrequencies::bandOf(hz);
     if (M3BandPolicy::txAllowedOn(m_settings.bandsConfigured, m_settings.txBands, band)) return true;
@@ -81,7 +84,7 @@ QString MainWindow::txBandRefusalReason() const
     const double hz = txReferenceDialHz();
     if (hz <= 0.0) {
         return m_settings.hamlibCatEnabled
-            ? uiText("tx_band_no_cat_frequency", "CAT reports no dial frequency (rig not connected). Without a known frequency m³ does not transmit.")
+            ? uiText("tx_band_no_cat_frequency", "CAT reports no current dial frequency. Without a known frequency m³ does not transmit.")
             : uiText("tx_band_no_manual_frequency", "Without CAT, enter the dial frequency first (field \"Frequency\" above the tabs). Without a known frequency m³ does not transmit.");
     }
     const QString band = M3StandardFrequencies::bandOf(hz);
@@ -157,7 +160,11 @@ M3TxBand::Span MainWindow::txAudioSpan() const
 
 bool MainWindow::txSignalInsideBand(QString *refusal, const QString &rigModeOverride) const
 {
-    const double dial = txReferenceDialHz();
+    return txSignalInsideBandAt(txReferenceDialHz(), refusal, rigModeOverride);
+}
+
+bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride) const
+{
     const QString rigMode = !rigModeOverride.isEmpty() ? rigModeOverride
                             : m_settings.hamlibCatEnabled ? m_lastRigModeName : QString();
     const M3TxBand::Span span = txAudioSpan();

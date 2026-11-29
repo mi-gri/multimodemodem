@@ -2145,38 +2145,57 @@ void MainWindow::releasePttForShutdown()
     releaseTransmitterNow();
 }
 
-void MainWindow::releaseTransmitterNow()
+bool MainWindow::releaseDirectPtt()
 {
     if (m_pttSerial.isOpen()) {
-        m_pttSerial.setRequestToSend(false);
-        m_pttSerial.setDataTerminalReady(false);
-        m_pttSerial.close();
+        const bool released = m_directPttUsesDtr ? m_pttSerial.setDataTerminalReady(false)
+                                                 : m_pttSerial.setRequestToSend(false);
+        m_directPttReleaseFailed = !released;
+        if (released) m_pttSerial.close();
     }
-    if (m_catCommand != nullptr) m_catCommand->cancel();   // revokes a pending key-up; its rollback keys down
-    if (m_rigController == nullptr) return;
+    return !m_directPttReleaseFailed;
+}
+
+MainWindow::PttReleaseResult MainWindow::releaseTransmitterNow()
+{
+    const bool directReleased = releaseDirectPtt();
+    if (!directReleased) shutdownLog(QStringLiteral("Serial PTT OFF failed; check the transmitter"));
+    if (m_catCommand != nullptr) m_catCommand->cancel();
+    if (m_rigController == nullptr)
+        return directReleased ? PttReleaseResult::Released : PttReleaseResult::Failed;
+
     constexpr int kPttReleaseTimeoutMs = 2000;
     const auto done = std::make_shared<QSemaphore>(0);
-    const auto released = std::make_shared<std::atomic_bool>(false);
+    const auto result = std::make_shared<std::atomic<PttReleaseResult>>(PttReleaseResult::Unconfirmed);
     HamlibController *controller = m_rigController;
-    // Not connected: there is nothing to release, and asking for PTT must not open a connection now.
-    const auto release = [controller, done, released] {
-        released->store(!controller->isConnected() || controller->setPtt(false));
+    const auto release = [controller, done, result] {
+        if (controller->isConnected()) {
+            *result = controller->setPtt(false) ? PttReleaseResult::Released : PttReleaseResult::Failed;
+        } else if (controller->pttOffConfirmed()) {
+            *result = PttReleaseResult::Released;
+        }
         done->release();
     };
     if (controller->thread() == QThread::currentThread()) {
         release();
-    } else if (controller->thread() == nullptr || !controller->thread()->isRunning()) {
-        return;
-    } else {
-        QMetaObject::invokeMethod(controller, release, Qt::QueuedConnection);
+    } else if (controller->thread() == nullptr || !controller->thread()->isRunning() ||
+               !QMetaObject::invokeMethod(controller, release, Qt::QueuedConnection)) {
+        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"));
+        return directReleased ? PttReleaseResult::Unconfirmed : PttReleaseResult::Failed;
     }
     if (!done->tryAcquire(1, kPttReleaseTimeoutMs)) {
         shutdownLog(QStringLiteral("CAT PTT OFF not confirmed within %1 ms; check the transmitter").arg(kPttReleaseTimeoutMs));
-    } else if (!released->load()) {
+        return directReleased ? PttReleaseResult::Unconfirmed : PttReleaseResult::Failed;
+    }
+    const PttReleaseResult catResult = result->load();
+    if (catResult == PttReleaseResult::Failed) {
         shutdownLog(QStringLiteral("CAT PTT OFF failed; check the transmitter"));
-    } else {
+    } else if (catResult == PttReleaseResult::Unconfirmed) {
+        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"));
+    } else if (directReleased) {
         shutdownLog(QStringLiteral("PTT released"));
     }
+    return directReleased ? catResult : PttReleaseResult::Failed;
 }
 
 void MainWindow::endForSystem(const char *reason)
@@ -2219,8 +2238,14 @@ void MainWindow::releaseTransmitterForSessionEnd()
     else stopImageTx();
     m_ft8OperatorStopLatched = true;   // nothing keys again by itself while the session ends
     if (m_txAudioEngine != nullptr) m_txAudioEngine->stopOutput();   // at once: a VOX transmitter drops
-    releaseTransmitterNow();           // and wait for PTT off: the session may end right now
-    appendLog(QStringLiteral("The desktop session is ending: transmission stopped, PTT released and Auto mode off."));
+    const PttReleaseResult release = releaseTransmitterNow();
+    if (release == PttReleaseResult::Failed) {
+        appendLog(uiText("ptt_session_release_failed", "The desktop session is ending. PTT release failed. Check the transmitter."));
+    } else if (release == PttReleaseResult::Unconfirmed || m_cwSerialActive || m_cwKeyReleaseFailed) {
+        appendLog(uiText("ptt_session_release_unconfirmed", "The desktop session is ending. PTT release is unconfirmed. Check the transmitter."));
+    } else {
+        appendLog(QStringLiteral("The desktop session is ending: transmission stopped, PTT released and Auto mode off."));
+    }
 }
 
 void MainWindow::shutdownRuntime(const char *reason)
@@ -13037,11 +13062,15 @@ void MainWindow::invokeRigConfigureFromSettings()
                   : QStringLiteral("CAT: saved configuration queued; CAT disabled in settings."));
 }
 
-void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completion)
+void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial)
 {
     if(m_shutdownInProgress || m_runtimeShutdownComplete || (enabled && m_txBlockedForShutdown)){completion(false);return;}
     auto *controller=m_rigController;
-    m_catCommand->request(controller,[controller,enabled](){return controller->setPtt(enabled);},
+    const bool verifyCatDial = enabled && m_settings.hamlibCatEnabled;
+    m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial] {
+        if (verifyCatDial && (authorizedDial <= 0.0 || controller->freshTxDialHz() != authorizedDial)) return false;
+        return controller->setPtt(enabled);
+    },
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},std::move(completion),3000,!enabled);
 }
 
@@ -22682,19 +22711,21 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
     // or the second subtraction pass.
     // A dense preview may contain more than 80 rows. Search the bounded
     // table (at most 600 rows), so the final batch updates every preview.
+    const QString normalizedMessage = decode.message.trimmed().toUpper();
     for (int row = 0; row < m_tableFt8Rx->rowCount(); ++row) {
-        QTableWidgetItem *utcItem = m_tableFt8Rx->item(row, 0);
+        const QTableWidgetItem *utcItem = m_tableFt8Rx->item(row, 0);
+        if (utcItem == nullptr || utcItem->text() != decode.utc) continue;
+
         QTableWidgetItem *snrItem = m_tableFt8Rx->item(row, 1);
         QTableWidgetItem *dtItem = m_tableFt8Rx->item(row, 2);
         QTableWidgetItem *freqItem = m_tableFt8Rx->item(row, 3);
         QTableWidgetItem *msgItem = m_tableFt8Rx->item(row, 4);
-        if (utcItem == nullptr || snrItem == nullptr || dtItem == nullptr || freqItem == nullptr || msgItem == nullptr) {
+        if (snrItem == nullptr || dtItem == nullptr || freqItem == nullptr || msgItem == nullptr) {
             continue;
         }
         const QString storedMessage = msgItem->data(kFtOriginalMessageRole).toString().trimmed().toUpper();
         const QString compareMessage = storedMessage.isEmpty() ? msgItem->text().trimmed().toUpper() : storedMessage;
-        if (utcItem->text() == decode.utc &&
-            compareMessage == decode.message.trimmed().toUpper() &&
+        if (compareMessage == normalizedMessage &&
             qAbs(freqItem->text().toInt() - decode.frequencyHz) <= 12) {
             msgItem->setData(kFtDecodeRole, QVariant::fromValue(decode));
             const bool wasPresentation = msgItem->data(kFtPresentationOnlyRole).toBool();
@@ -27993,7 +28024,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
 {
     // After the program was told to end nothing keys again (a dialog loop may still be unwinding); no completion.
     if (m_txBlockedForShutdown || m_shutdownInProgress || m_runtimeShutdownComplete) return;
-    if (m_cwKeyReleaseFailed) { completion(false); return; }
+    if (m_cwKeyReleaseFailed || m_directPttReleaseFailed) { completion(false); return; }
     if(m_catCommand->faulted() || m_ftSplitRestoreFailed){completion(false);return;}
     if (!ensureStationIdentityForTx(QStringLiteral("TX/PTT"))) {
         completion(false); return;
@@ -28001,15 +28032,20 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     // Last line of defence for every keyed path: a known frequency on a band
     // with TX permission (or one the operator confirmed).  Never asks here -
     // this runs on slot timing; the entry points ask beforehand.
-    if (!txBandPermitted(false)) {
+    const double authorizedDial = txReferenceDialHz();
+    if (!txBandPermittedAt(authorizedDial, false)) {
         appendLog(QStringLiteral("TX/PTT refused: ") + txBandRefusalReason());
         SessionDiagnostics::instance().record("tx.band.ptt_refused", {{"band", currentTxBand()}, {"frequency_hz", txReferenceDialHz()}});
         completion(false); return;
     }
     QString edgeRefusal;
-    if (carriesSignal && !txSignalInsideBand(&edgeRefusal)) {
+    if (carriesSignal && !txSignalInsideBandAt(authorizedDial, &edgeRefusal)) {
         appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal);
         completion(false); return;
+    }
+    if (txReferenceDialHz() != authorizedDial) {
+        completion(false);
+        return;
     }
 
     const QString pttMethod = m_settings.pttMethod.trimmed().toLower();
@@ -28033,7 +28069,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                     appendLog(QStringLiteral("CAT PTT ON failed, cancelled or timed out; audio TX blocked."));
             }
             completion(ok);
-        });
+        }, authorizedDial);
         return;
     }
     const bool keyed=[&]() -> bool {
@@ -28057,10 +28093,9 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         return false;
     }
 
-    if (m_pttSerial.isOpen()) {
-        m_pttSerial.setRequestToSend(false);
-        m_pttSerial.setDataTerminalReady(false);
-        m_pttSerial.close();
+    if (!releaseDirectPtt()) {
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+        return false;
     }
 
     m_pttSerial.setPortName(portName);
@@ -28081,6 +28116,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         return false;
     }
 
+    m_directPttUsesDtr = useDtr;
     pauseQsoSignalPeakForTransmit();
     const bool ok = useDtr ? m_pttSerial.setDataTerminalReady(true)
                            : m_pttSerial.setRequestToSend(true);
@@ -28090,11 +28126,12 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                                       "Serial PTT could not assert %1 on %2: %3")
             .arg(useDtr ? QStringLiteral("DTR") : QStringLiteral("RTS"), portName, m_pttSerial.errorString());
         appendLog("TX PTT failed: " + reason);
+        if (!releaseDirectPtt())
+            appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
         showTxBlockedWarning(QStringLiteral("TX/PTT"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
                              uiText("open_audio_ptt_settings", "Open Audio/PTT settings"));
-        m_pttSerial.close();
         return false;
     }
 
@@ -28123,9 +28160,9 @@ void MainWindow::unkeyPttAfterTx()
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);
 
-    if (m_pttSerial.isOpen()) {
-        m_pttSerial.setRequestToSend(false);m_pttSerial.setDataTerminalReady(false);m_pttSerial.close();
-    }
+    const bool directReleased = releaseDirectPtt();
+    if (!directReleased)
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
     if (m_rigController != nullptr) {
         auto *controller = m_rigController;
         QMetaObject::invokeMethod(controller, [controller] { controller->setExternalTransmit(false); },
@@ -28135,9 +28172,17 @@ void MainWindow::unkeyPttAfterTx()
         m_catCommand->cancel(); // In-flight command must unkey/restore before its gate reopens.
         return;
     }
-    auto released=[this](bool ok){
-        if(ok){m_ftSplitRestoreFailed=false;restoreFtSplitAfterTx();resumeQsoSignalPeakAfterTransmit();}
-        else {m_ftSplitRestoreFailed=true;appendLog(QStringLiteral("CAT PTT OFF not confirmed; further TX is blocked."));}
+    auto released = [this, directReleased](bool ok) {
+        if (!ok) {
+            m_ftSplitRestoreFailed = true;
+            appendLog(QStringLiteral("CAT PTT OFF not confirmed; further TX is blocked."));
+            return;
+        }
+        if (directReleased) {
+            m_ftSplitRestoreFailed = false;
+            restoreFtSplitAfterTx();
+            resumeQsoSignalPeakAfterTransmit();
+        }
     };
     if(pttViaRigController)requestRigPtt(false,released);
     else released(true);
@@ -28226,6 +28271,10 @@ void MainWindow::loadTxImage()
 void MainWindow::startImageTx()
 {
     if (m_cwKeyReleaseFailed) { appendLog("TX blocked: CW KEY release was not confirmed. Press Stop to retry release."); return; }
+    if (m_directPttReleaseFailed) {
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+        return;
+    }
     if (m_txPreparationPending) return;
     if (m_catCommand->busy()) {
         appendLog("TX blocked: CAT/PTT recovery is still in progress. Retry after it completes.");
@@ -28942,7 +28991,7 @@ void MainWindow::stopImageTx()
     if (!m_txRunning &&
         !m_ftTxWorkerRunning &&
         (m_txAudioEngine == nullptr || !m_txAudioEngine->isRunning())) {
-        if (m_ftSplitRestoreFailed || m_catCommand->faulted() || m_ftSplitPreparedForTx)
+        if (m_directPttReleaseFailed || m_ftSplitRestoreFailed || m_catCommand->faulted() || m_ftSplitPreparedForTx)
             unkeyPttAfterTx();
         appendLog("TX already stopped.");
         return;

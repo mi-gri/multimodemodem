@@ -518,35 +518,58 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         if (errorMessage) *errorMessage = file.errorString();
         return false;
     }
-    const QByteArray current = file.readAll();
-    if (file.error() != QFile::NoError) {
+    const qint64 currentSize = file.size();
+    const auto changedExternally = [&] {
+        if (errorMessage) *errorMessage = QStringLiteral("Logbook changed externally. Reload it before saving; no data was overwritten.");
+        return false;
+    };
+    if (m_fileSize <= 0 || currentSize < m_fileSize) return changedExternally();
+
+    QCryptographicHash digest(QCryptographicHash::Sha256);
+    char lastByte = '\0';
+    constexpr qint64 blockSize = 64 * 1024;
+    while (file.pos() < m_fileSize) {
+        const QByteArray block = file.read(qMin(blockSize, m_fileSize - file.pos()));
+        if (block.isEmpty()) {
+            if (errorMessage) *errorMessage = file.errorString();
+            return false;
+        }
+        digest.addData(block);
+        lastByte = block.back();
+    }
+    if (digest.result() != m_fileDigest) return changedExternally();
+
+    QVector<LogbookEntry> external;
+    const qint64 appendedSize = currentSize - m_fileSize;
+    if (appendedSize > 0) {
+        const QByteArray appended = file.read(appendedSize);
+        if (appended.size() != appendedSize || file.error() != QFile::NoError) {
+            if (errorMessage) *errorMessage = file.errorString();
+            return false;
+        }
+        digest.addData(appended);
+        lastByte = appended.back();
+        external = parseAdifBytes(appended);
+    }
+    if (file.size() != currentSize) return changedExternally();
+
+    QByteArray record = entryToAdif(normalized).toUtf8() + '\n';
+    if (lastByte != '\n') record.prepend('\n');
+    if (!file.seek(currentSize)) {
         if (errorMessage) *errorMessage = file.errorString();
         return false;
     }
-    QVector<LogbookEntry> external;
-    if (QCryptographicHash::hash(current, QCryptographicHash::Sha256) != m_fileDigest) {
-        // Another program (e.g. WSJT-X sharing this file) may only have
-        // appended QSOs: take them over and append after them. Any other
-        // change still needs an explicit reload.
-        const bool appendedOnly = m_fileSize > 0 && current.size() > m_fileSize &&
-            QCryptographicHash::hash(current.left(int(m_fileSize)), QCryptographicHash::Sha256) == m_fileDigest;
-        if (!appendedOnly) {
-            if (errorMessage) *errorMessage = QStringLiteral("Logbook changed externally. Reload it before saving; no data was overwritten.");
-            return false;
-        }
-        external = parseAdifBytes(current.mid(int(m_fileSize)));
-    }
-    QByteArray record = entryToAdif(normalized).toUtf8() + '\n';
-    if (!current.endsWith('\n')) record.prepend('\n');
-    if (!file.seek(current.size()) || file.write(record) != record.size() || !file.flush()) {
+    const qint64 written = file.write(record);
+    if (written != record.size() || !file.flush()) {
         const QString error = file.errorString();
-        file.resize(current.size());   // never leave half a record behind
+        if (written > 0 && file.size() == currentSize + written) file.resize(currentSize);
         if (errorMessage) *errorMessage = error;
         return false;
     }
     file.close();
-    m_fileDigest = QCryptographicHash::hash(current + record, QCryptographicHash::Sha256);
-    m_fileSize = current.size() + record.size();
+    digest.addData(record);
+    m_fileDigest = digest.result();
+    m_fileSize = currentSize + record.size();
     for (const LogbookEntry &entry : external) {
         m_records.append(entry);
         m_callsignIndex.insert(normalizeCallsign(entry.callsign));

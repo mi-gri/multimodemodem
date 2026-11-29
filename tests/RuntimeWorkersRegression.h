@@ -8,6 +8,10 @@
 #include <thread>
 #include "../modems/ft8/FtSlotScheduler.h"
 #include "../audio/FtTxWorker.h"
+#include "../rig/HamlibController.h"
+#ifdef M3_WITH_HAMLIB
+#include <hamlib/rig.h>
+#endif
 
 inline int runRuntimeWorkersRegression(QApplication &app)
 {
@@ -18,6 +22,28 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         while(!done() && timer.elapsed()<limit){app.processEvents();QThread::msleep(1);}
         return done();
     };
+#ifdef M3_WITH_HAMLIB
+    {
+        HamlibController dummy;
+        HamlibController::Config cat;
+        cat.catEnabled = true;
+        cat.rigModel = RIG_MODEL_DUMMY;
+        cat.rigPath = QStringLiteral("dummy");
+        cat.pollIntervalMs = 250;
+        dummy.configure(cat);
+        const double receiveDial = dummy.freshTxDialHz();
+        check(dummy.isConnected() && receiveDial > 0.0, "fresh CAT reading authorizes its dial");
+        QThread::msleep(2600); // No timer events while the CAT worker is stalled.
+        check(dummy.freshTxDialHz() == 0.0, "stale CAT reading cannot authorize TX");
+        dummy.pollNow();
+        check(dummy.freshTxDialHz() == receiveDial, "successful unchanged readback refreshes the TX dial");
+        const bool prepared = dummy.beginFtSplitTx(QStringLiteral("fake_it"), 100);
+        check(prepared && dummy.freshTxDialHz() == receiveDial, "prepared split keeps the RX dial for TX checks");
+        check(dummy.endFtSplitTx() && dummy.freshTxDialHz() == receiveDial, "split restoration verifies the RX dial");
+        check(dummy.disconnectRig() && !dummy.isConnected() && dummy.freshTxDialHz() == 0.0,
+              "CAT disconnect invalidates the TX dial");
+    }
+#endif
     QThread rxThread;
     auto *rtty=new RttyDecoder;
     auto *hell=new HellschreiberDecoder;
