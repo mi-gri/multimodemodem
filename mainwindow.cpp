@@ -2150,9 +2150,8 @@ bool MainWindow::releaseDirectPtt()
     // A failed release is retried (Stop, next TX attempt) on a fresh handle of the same port.
     if (!m_pttSerial.isOpen() && m_directPttReleaseFailed && !m_pttSerial.portName().isEmpty() &&
         !m_pttSerial.open(QIODevice::ReadWrite)) {
-        // The adapter is gone: nothing drives the PTT line any more.
-        if (m_pttSerial.error() == QSerialPort::DeviceNotFoundError) m_directPttReleaseFailed = false;
-        return !m_directPttReleaseFailed;
+        // Also when the adapter is gone: that only says the port cannot be opened, not that the transmitter is off.
+        return false;
     }
     if (m_pttSerial.isOpen()) {
         // Both lines low, as before; the one that keys decides.
@@ -13077,7 +13076,7 @@ void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completio
     auto *controller=m_rigController;
     const bool verifyCatDial = enabled && m_settings.hamlibCatEnabled;
     m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial] {
-        if (verifyCatDial && (authorizedDial <= 0.0 || controller->freshTxDialHz() != authorizedDial)) return false;
+        if (verifyCatDial && !controller->confirmTxDialForKeying(authorizedDial)) return false;
         return controller->setPtt(enabled);
     },
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},std::move(completion),3000,!enabled);

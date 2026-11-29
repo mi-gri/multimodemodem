@@ -456,6 +456,7 @@ void HamlibController::setTxDialReading(double frequencyHz)
 {
     const QMutexLocker lock(&m_txDialMutex);
     m_txDialHz = frequencyHz;
+    m_txDialNeedsReadback = false;
     m_txDialValidUntil = frequencyHz > 0.0 ? std::chrono::steady_clock::now() + txDialValidity()
                                            : std::chrono::steady_clock::time_point{};
 }
@@ -465,8 +466,28 @@ void HamlibController::syncTxDialHold()
     const bool hold = m_lastPtt || m_ftSplitTxActive;
     const QMutexLocker lock(&m_txDialMutex);
     // End of a transmission: the held value counts for one more validity window; the readback that follows replaces it.
-    if (m_txDialHold && !hold && m_txDialHz > 0.0) m_txDialValidUntil = std::chrono::steady_clock::now() + txDialValidity();
+    // It only completes the transmission that ended: a new keying needs a real readback (confirmTxDialForKeying).
+    if (m_txDialHold && !hold && m_txDialHz > 0.0) {
+        m_txDialValidUntil = std::chrono::steady_clock::now() + txDialValidity();
+        m_txDialNeedsReadback = true;
+    }
     m_txDialHold = hold;
+}
+
+bool HamlibController::confirmTxDialForKeying(double authorizedDial)
+{
+    if (authorizedDial <= 0.0) return false;
+    bool needsReadback = false;
+    {
+        const QMutexLocker lock(&m_txDialMutex);
+        needsReadback = m_txDialNeedsReadback;
+    }
+    // The value held over from the last transmission is not a measurement: read the rig now (worker thread, before PTT).
+    if (needsReadback && !m_lastPtt && !m_ftSplitTxActive && isConnected()) pollNow();
+    const QMutexLocker lock(&m_txDialMutex);
+    if (m_txDialNeedsReadback) return false;
+    if (!isConnected() || m_txDialHz <= 0.0 || m_txDialHz != authorizedDial) return false;
+    return m_txDialHold || std::chrono::steady_clock::now() < m_txDialValidUntil;
 }
 
 void HamlibController::readBackAfterPttOff()
