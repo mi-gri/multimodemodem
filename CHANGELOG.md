@@ -96,6 +96,11 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 
 ## m³ 0.26.11
 
+- Safety (CAT): TX is refused when CAT no longer reports a current dial frequency (failed readback, lost connection, a frequency
+  change not read back yet); the frequency checked before keying stays valid while PTT or the FT split is active and is read back
+  right after PTT off. Serial RTS/DTR PTT: a failed release blocks TX until it succeeds (Stop retries); the end of the desktop
+  session logs whether the release was confirmed. The ADIF logbook is checked in one streaming pass when a QSO is appended, and
+  the FT decode table compares the slot first when merging decodes.
 - Safety: switching Auto mode off ends at once what the automation started (QSO, restarted CQ series, armed or running transmission);
   a QSO or CQ started by hand (TX button, double-click, CQ retry box) goes on. Before, the running automatic QSO kept transmitting
   until it ended or got no reply.

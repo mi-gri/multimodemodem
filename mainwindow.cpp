@@ -2175,11 +2175,20 @@ void MainWindow::releasePttForShutdown()
 
 bool MainWindow::releaseDirectPtt()
 {
+    // A failed release is retried (Stop, next TX attempt) on a fresh handle of the same port.
+    if (!m_pttSerial.isOpen() && m_directPttReleaseFailed && !m_pttSerial.portName().isEmpty() &&
+        !m_pttSerial.open(QIODevice::ReadWrite)) {
+        // The adapter is gone: nothing drives the PTT line any more.
+        if (m_pttSerial.error() == QSerialPort::DeviceNotFoundError) m_directPttReleaseFailed = false;
+        return !m_directPttReleaseFailed;
+    }
     if (m_pttSerial.isOpen()) {
-        const bool released = m_directPttUsesDtr ? m_pttSerial.setDataTerminalReady(false)
-                                                 : m_pttSerial.setRequestToSend(false);
-        m_directPttReleaseFailed = !released;
-        if (released) m_pttSerial.close();
+        // Both lines low, as before; the one that keys decides.
+        const bool rtsLow = m_pttSerial.setRequestToSend(false);
+        const bool dtrLow = m_pttSerial.setDataTerminalReady(false);
+        m_directPttReleaseFailed = !(m_directPttUsesDtr ? dtrLow : rtsLow);
+        // Closed in any case (closing drops the lines on most adapters); TX stays blocked until a release is confirmed.
+        m_pttSerial.close();
     }
     return !m_directPttReleaseFailed;
 }

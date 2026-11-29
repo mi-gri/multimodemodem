@@ -140,6 +140,9 @@ private:
     void disconnectHrd();
     bool pollHrd();
     void setTxDialReading(double frequencyHz);
+    void syncTxDialHold();          // after every change of m_lastPtt or m_ftSplitTxActive
+    void readBackAfterPttOff();
+    std::chrono::milliseconds txDialValidity() const;
     bool setHrdPtt(bool enabled);
     QString hrdEndpoint() const;
     bool hrdSendCommand(const QString &command,
@@ -160,6 +163,7 @@ private:
     mutable QMutex m_txDialMutex;
     double m_txDialHz = 0.0;
     std::chrono::steady_clock::time_point m_txDialValidUntil;
+    bool m_txDialHold = false;      // PTT or FT split active: no polling, the checked dial stays valid (under m_txDialMutex)
     QString m_lastModeName;
     Ts890FilterQuery m_ts890Filter;
     QString m_filterContext;
