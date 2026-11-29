@@ -9,6 +9,10 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   right after PTT off. Serial RTS/DTR PTT: a failed release blocks TX until it succeeds (Stop retries); the end of the desktop
   session logs whether the release was confirmed. The ADIF logbook is checked in one streaming pass when a QSO is appended, and
   the FT decode table compares the slot first when merging decodes.
+- Logbook: free disk space is checked (and reserved on Linux) before a QSO is appended. If a write still ends short, m³ cuts nothing
+  (WSJT-X may append to the same file meanwhile), stops writing to that logbook and keeps the QSO; a file that ends with an incomplete
+  record is not written to either. After the repair, Refresh in the logbook window reloads the file and saves the kept QSOs, unless they
+  are already in it.
 - Safety: switching Auto mode off ends at once what the automation started (QSO, restarted CQ series, armed or running transmission);
   a QSO or CQ started by hand (TX button, double-click, CQ retry box) goes on. Before, the running automatic QSO kept transmitting
   until it ended or got no reply.

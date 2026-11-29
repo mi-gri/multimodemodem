@@ -1591,6 +1591,7 @@ MainWindow::MainWindow(QWidget *parent)
     });
     m_logbookStore->reload(m_logbook.fileName(), [this](int count, const QString &error) {
         if (count < 0) appendLog(QStringLiteral("Logbook load failed: ") + error);
+        else if (!m_logbook.writeBlockReason().isEmpty()) appendLog(m_logbook.writeBlockReason());
     });
 
     // Load language before creating dynamic pages/tooltips.

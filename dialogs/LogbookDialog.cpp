@@ -283,7 +283,21 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
 
     connect(m_actImport, &QAction::triggered, this, &LogbookDialog::importAdif);
     connect(m_actExportAll, &QAction::triggered, this, &LogbookDialog::exportAllAdif);
-    connect(m_actRefresh, &QAction::triggered, this, &LogbookDialog::refreshTable);
+    connect(m_actRefresh, &QAction::triggered, this, [this] {
+        // Reload the file itself: after an external change or a repaired write error m³ may write to it again.
+        if (!m_store || m_logbook == nullptr) { refreshTable(); return; }
+        setEnabled(false);
+        QPointer<LogbookDialog> self(this);
+        m_store->reload(m_logbook->fileName(), [self](int count, const QString &error) {
+            if (!self) return;
+            self->setEnabled(true);
+            if (count < 0) QMessageBox::warning(self, self->windowTitle(), error);
+            else if (!self->m_logbook->writeBlockReason().isEmpty())
+                QMessageBox::warning(self, self->windowTitle(), self->m_logbook->writeBlockReason());
+            self->refreshTable();
+            emit self->logbookChanged();
+        });
+    });
     connect(m_actDelete, &QAction::triggered, this, &LogbookDialog::deleteSelectedRecords);
     connect(m_actPrint, &QAction::triggered, this, &LogbookDialog::printLogbook);
     connect(m_actExportResult, &QAction::triggered, this, &LogbookDialog::exportSearchResultAdif);

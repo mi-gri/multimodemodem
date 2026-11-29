@@ -103,9 +103,13 @@ public:
     static QVector<LogbookEntry> parseAdif(const QString &text);
     static QString recordsToAdif(const QVector<LogbookEntry> &records, const QString &headerText = QString());
     static QString extraFieldSummary(const LogbookEntry &entry, int maxFields = 12);
+    // Non-empty while m³ must not write to the file (a short write or an incomplete last record): the reason.
+    QString writeBlockReason() const { return m_writeBlockReason; }
 
 private:
     void rebuildCallsignIndex();
+    bool refuseWhileBlocked(QString *errorMessage) const;
+    QString m_writeBlockReason;   // cleared only by load() of a file whose end is complete
 
     QString m_fileName;
     mutable QByteArray m_fileDigest;
