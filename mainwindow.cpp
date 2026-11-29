@@ -2177,6 +2177,19 @@ void MainWindow::releasePttForShutdown()
 bool MainWindow::releaseDirectPtt()
 {
     // A failed release is retried (Stop, next TX attempt) on a fresh handle of the same port.
+    if (!m_pttSerial.isOpen() && m_directPttReleaseFailed && !m_directPttPortName.isEmpty()) {
+        const QString method = m_settings.pttMethod.trimmed().toLower();
+        if ((method != QStringLiteral("serial_rts") && method != QStringLiteral("serial_dtr")) ||
+            selectedPttPort().trimmed() != m_directPttPortName) {
+            // The operator moved PTT away from that port: its release stays unconfirmed (said here), TX no longer waits for it.
+            appendLog(uiText("ptt_serial_release_given_up", "Serial PTT on %1 is no longer configured; its release was never confirmed. Check the transmitter.")
+                          .arg(m_directPttPortName));
+            m_directPttReleaseFailed = false;
+            m_directPttBlockLogged = false;
+            m_directPttPortName.clear();
+            return true;
+        }
+    }
     if (!m_pttSerial.isOpen() && m_directPttReleaseFailed && !m_pttSerial.portName().isEmpty() &&
         !m_pttSerial.open(QIODevice::ReadWrite)) {
         // Also when the adapter is gone: that only says the port cannot be opened, not that the transmitter is off.
@@ -2187,6 +2200,7 @@ bool MainWindow::releaseDirectPtt()
         const bool rtsLow = m_pttSerial.setRequestToSend(false);
         const bool dtrLow = m_pttSerial.setDataTerminalReady(false);
         m_directPttReleaseFailed = !(m_directPttUsesDtr ? dtrLow : rtsLow);
+        if (!m_directPttReleaseFailed) m_directPttBlockLogged = false;
         // Closed in any case (closing drops the lines on most adapters); TX stays blocked until a release is confirmed.
         m_pttSerial.close();
     }
@@ -27119,8 +27133,18 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
             return;
         }
         if (enabled && m_txBlockedForShutdown) return;
-        QMetaObject::invokeMethod(m_rigController, [controller = m_rigController, cfg, enabled, dialogPtr]() {
+        // The band check above used the dial of the running connection; key only if the (possibly new) configuration
+        // reads back that same dial right now.
+        const double authorizedDial = m_settings.hamlibCatEnabled ? txReferenceDialHz() : -1.0;
+        QMetaObject::invokeMethod(m_rigController, [controller = m_rigController, cfg, enabled, dialogPtr, authorizedDial]() {
             controller->configure(cfg);
+            if (enabled && authorizedDial >= 0.0 && !controller->confirmTxDialForKeying(authorizedDial)) {
+                QMetaObject::invokeMethod(qApp, [dialogPtr]() {
+                    if (dialogPtr) dialogPtr->setExternalCatTestStatus(
+                        QStringLiteral("PTT TEST FAILED — the rig did not confirm the checked dial frequency (save the settings, then retry)"), false);
+                }, Qt::QueuedConnection);
+                return;
+            }
             const bool ok = controller->setPtt(enabled);
             const QString message = ok
                 ? (enabled ? QStringLiteral("PTT TEST OK — TX requested") : QStringLiteral("PTT TEST OK — RX requested"))
@@ -29289,7 +29313,15 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
 {
     // After the program was told to end nothing keys again (a dialog loop may still be unwinding); no completion.
     if (m_txBlockedForShutdown || m_shutdownInProgress || m_runtimeShutdownComplete) return;
-    if (m_cwKeyReleaseFailed || m_directPttReleaseFailed) { completion(false); return; }
+    if (m_directPttReleaseFailed) {
+        if (!m_directPttBlockLogged) {
+            m_directPttBlockLogged = true;
+            appendLog(uiText("ptt_serial_release_blocked", "TX blocked: the serial PTT release on %1 was not confirmed. Reconnect the adapter and press Stop, or change the PTT settings.")
+                          .arg(m_directPttPortName));
+        }
+        completion(false); return;
+    }
+    if (m_cwKeyReleaseFailed) { completion(false); return; }
     if(m_catCommand->faulted() || m_ftSplitRestoreFailed){completion(false);return;}
     if (m_settingsRigTestActive || m_settingsTxToneActive) {
         // Settings run a CAT/PTT test configuration or the sound card TX tone: no transmission until that is over.
@@ -29314,6 +29346,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         completion(false); return;
     }
     if (txReferenceDialHz() != authorizedDial) {
+        appendLog(uiText("tx_ptt_dial_changed", "TX/PTT refused: the dial frequency changed while the transmission was checked."));
         completion(false);
         return;
     }
@@ -29335,7 +29368,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
             [] { return true; },
             [this, completion, carriesSignal](bool ok) {
                 if (!ok) {
-                    appendLog(QStringLiteral("TX/PTT refused: ") + txBandRefusalReason());
+                    appendLog(uiText("tx_ptt_dial_not_confirmed", "TX/PTT refused: the rig did not confirm the dial frequency right before keying (no answer, CAT busy or a different frequency)."));
                     completion(false);
                     return;
                 }
@@ -29404,6 +29437,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     }
 
     m_directPttUsesDtr = useDtr;
+    m_directPttPortName = portName;
     pauseQsoSignalPeakForTransmit();
     const bool ok = useDtr ? m_pttSerial.setDataTerminalReady(true)
                            : m_pttSerial.setRequestToSend(true);

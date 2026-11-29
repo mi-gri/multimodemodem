@@ -494,8 +494,9 @@ bool AdifLogbook::load(QString *errorMessage)
     m_fileSize = bytes.size();
     if (!adifEndsComplete(bytes))
         m_writeBlockReason = QStringLiteral("The logbook %1 ends with an incomplete record. m³ writes nothing to it until it is repaired: "
-                                            "back up the file, stop WSJT-X, complete or remove the last record, then reload the logbook "
-                                            "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file.")
+                                            "back up the file, stop WSJT-X, remove the incomplete last record, then reload the logbook "
+                                            "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file. "
+                                            "If another program was just writing, Refresh again is enough.")
                                  .arg(QDir::toNativeSeparators(m_fileName));
     m_records = parseAdifBytes(bytes, &m_headerText);
     rebuildCallsignIndex();
@@ -590,6 +591,13 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         }
         digest.addData(appended);
         lastByte = appended.back();
+        // A record another program is still writing (or broke off) would merge with ours: wait for a complete end.
+        if (!adifEndsComplete(appended)) {
+            if (errorMessage) *errorMessage = QStringLiteral("The logbook %1 ends with a record another program has not finished; "
+                                                             "the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
+                                                  .arg(QDir::toNativeSeparators(m_fileName));
+            return false;
+        }
         external = parseAdifBytes(appended);
     }
 
@@ -617,7 +625,7 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         // check and the cut. The file stays as it is, m³ stops writing to it, and the QSO stays pending.
         m_writeBlockReason = QStringLiteral("Writing a QSO to the logbook %1 failed (%2). The file may end with an incomplete record. "
                                             "m³ writes nothing more to it and keeps the QSO: back up the file, stop WSJT-X, check its end "
-                                            "(complete or remove an incomplete last record), then reload the logbook (Logbook window: Refresh). "
+                                            "(remove an incomplete last record), then reload the logbook (Logbook window: Refresh). "
                                             "The QSO is saved then, unless it is already in the file.")
                                  .arg(QDir::toNativeSeparators(m_fileName), error);
         m_fileSize = 0;

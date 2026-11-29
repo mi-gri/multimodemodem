@@ -3003,6 +3003,8 @@ private:
     QSerialPort m_pttSerial;
     bool m_directPttUsesDtr = false;
     bool m_directPttReleaseFailed = false;
+    bool m_directPttBlockLogged = false;
+    QString m_directPttPortName;   // the port keyed last (as configured), for a retried release
     QTimer m_pttTestTimer;
     QTimer m_terminalHighlightTimer;
     QSet<QPlainTextEdit *> m_pendingTerminalHighlights;

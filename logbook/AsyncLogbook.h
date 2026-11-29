@@ -6,6 +6,7 @@
 #include <QEvent>
 #include <QHash>
 #include <QTimer>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -25,11 +26,13 @@ public:
 
     void append(const LogbookEntry &entry, Completion done, bool recentFtDuplicate = false) {
         const quint64 request = ++m_sequence;
-        Operation operation = [this, entry, recentFtDuplicate](AdifLogbook &store, QString &error) {
+        const quint64 loadedAtSubmit = m_reloads.load();
+        Operation operation = [this, entry, recentFtDuplicate, loadedAtSubmit](AdifLogbook &store, QString &error) {
             ensureIndexes(store);
             const auto id = entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"));
             if (!id.isEmpty() && m_recordIds.contains(id)) return 0;
-            if (recentFtDuplicate) {
+            // Retried after a reload (the file was repaired by hand, maybe without our id): the same QSO within 10 min counts.
+            if (recentFtDuplicate || m_reloads.load() != loadedAtSubmit) {
                 const auto dates = m_ftDates.value(ftKey(entry));
                 for (const auto &date : dates)
                     if (date.isValid() && qAbs(date.secsTo(entry.utc)) < 600) return 0;
@@ -57,6 +60,7 @@ public:
         }, std::move(done), false, true);
     }
     void reload(const QString &path, Completion done) {
+        ++m_reloads;
         submit(++m_sequence, [this, path](AdifLogbook &store, QString &error) {
             AdifLogbook next(path);
             if (!next.load(&error)) return -1;
@@ -129,6 +133,7 @@ private:
         for (const auto &entry : store.records()) indexEntry(entry);
         m_indexesValid = true;
     }
+    std::atomic<quint64> m_reloads{0};   // counted at submit (GUI), read by queued appends
     bool m_indexesValid = false; // worker-only, including indexes below
     QSet<QString> m_recordIds;
     QHash<QString, QVector<QDateTime>> m_ftDates;
