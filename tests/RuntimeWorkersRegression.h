@@ -47,6 +47,10 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         QThread::msleep(2600); // no polling while keyed
         check(dummy.freshTxDialHz() == receiveDial, "the dial checked before keying stays valid while PTT is on");
         check(dummy.setPtt(false) && dummy.freshTxDialHz() == receiveDial, "and right after PTT off, until the readback");
+        check(dummy.txDialNeedsReadback(), "the held value is not a readback for a new keying");
+        check(dummy.confirmTxDialForKeying(receiveDial) && !dummy.txDialNeedsReadback(),
+              "the next keying reads the rig first and then accepts the unchanged dial");
+        check(!dummy.confirmTxDialForKeying(receiveDial + 1000.0), "a keying authorized for another dial is refused");
         app.processEvents();   // the readback queued by PTT off
         check(dummy.freshTxDialHz() == receiveDial, "readback after PTT off refreshes the dial");
         const bool prepared = dummy.beginFtSplitTx(QStringLiteral("fake_it"), 100);

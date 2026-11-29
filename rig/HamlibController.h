@@ -73,6 +73,9 @@ public:
 
     bool isConnected() const;
     double freshTxDialHz() const;
+    // CAT thread, right before PTT ON: the dial is a current readback (not only held over a transmission) and unchanged.
+    bool confirmTxDialForKeying(double authorizedDial);
+    bool txDialNeedsReadback() const { const QMutexLocker lock(&m_txDialMutex); return m_txDialNeedsReadback; }
     double lastFrequencyHz() const { return m_lastFrequencyHz; }
     QString lastModeName() const { return m_lastModeName; }
     QString lastStatus() const { return m_lastStatus; }
@@ -163,6 +166,7 @@ private:
     mutable QMutex m_txDialMutex;
     double m_txDialHz = 0.0;
     std::chrono::steady_clock::time_point m_txDialValidUntil;
+    bool m_txDialNeedsReadback = false;   // held value after a transmission, no readback yet (under m_txDialMutex)
     bool m_txDialHold = false;      // PTT or FT split active: no polling, the checked dial stays valid (under m_txDialMutex)
     QString m_lastModeName;
     Ts890FilterQuery m_ts890Filter;

@@ -514,7 +514,8 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         return false;
     }
     QFile file(m_fileName);
-    if (!file.open(QIODevice::ReadWrite)) {
+    // Unbuffered: write() returns what reached the file, and closing cannot write a failed rest later.
+    if (!file.open(QIODevice::ReadWrite | QIODevice::Unbuffered)) {
         if (errorMessage) *errorMessage = file.errorString();
         return false;
     }
@@ -562,9 +563,17 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
     const qint64 written = file.write(record);
     if (written != record.size() || !file.flush()) {
         const QString error = file.errorString();
-        // never leave half a record behind (buffered writes may have reached the disk only in part)
-        if (file.size() > currentSize) file.resize(currentSize);
-        if (errorMessage) *errorMessage = error;
+        // Never leave half a record behind, but cut only bytes that are ours: WSJT-X appends to the same file without
+        // the m³ lock, and a QSO it wrote in the meantime must stay.
+        bool partialLeft = false;
+        if (file.size() > currentSize && file.seek(currentSize)) {
+            const QByteArray tail = file.read(file.size() - currentSize);
+            if (!tail.isEmpty() && record.startsWith(tail)) file.resize(currentSize);
+            else partialLeft = written > 0;   // part of ours followed by a foreign QSO: nothing is cut
+        }
+        if (errorMessage) *errorMessage = partialLeft
+            ? error + QStringLiteral(" The logbook may end with an incomplete record (another program wrote after it); check the file.")
+            : error;
         return false;
     }
     file.close();
