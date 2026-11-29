@@ -1707,6 +1707,7 @@ private:
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
     void stopCwSerialForShutdown();
+    void endAutomaticFtActivity();
     void releasePttForShutdown();
     void releaseTransmitterNow();   // serial lines and CAT PTT, waiting (bounded) for the CAT thread
 
@@ -2692,6 +2693,7 @@ private:
         QDateTime startUtc;
         QDateTime pausedUtc;
         bool autoTx = false;   // was Auto mode transmitting for it? (a manual QSO may resume without Auto mode)
+        bool operatorStarted = false;   // started by hand: it goes on when Auto mode is switched off
     };
     QHash<QString, Ft8PausedQso> m_ft8PausedQsos;   // by normalized call
     Ft8PausedQso m_reverseDoublePausedA;   // A's paused QSO, given back when the transmission does not happen

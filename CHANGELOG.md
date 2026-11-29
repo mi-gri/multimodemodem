@@ -95,6 +95,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 
 ## m³ 0.26.11
 
+- Safety: switching Auto mode off ends at once what the automation started (QSO, restarted CQ series, armed or running transmission);
+  a QSO or CQ started by hand (TX button, double-click, CQ retry box) goes on. Before, the running automatic QSO kept transmitting
+  until it ended or got no reply.
 - FT: a band change clears the DX call and grid and resets Tx1-Tx6 (as Clear DX, without blocking the station); a message with the
   placeholder DXCALL is never transmitted; after Clear DX or a band change the CQ is the selected message. Before, a TX press after a
   given-up QSO and a band change sent the old report to the station of the old band.

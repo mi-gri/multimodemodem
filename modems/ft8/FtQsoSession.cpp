@@ -6,6 +6,7 @@ void FtQsoSession::resetAll()
 {
     state = State::Idle;
     deferredState = State::Idle;
+    operatorStarted = false;
     cqRepeatActive = false;
     qsoActive = false;
     resumeCqAfterQso = false;
@@ -27,6 +28,7 @@ void FtQsoSession::resetAll()
 
 void FtQsoSession::clearQso()
 {
+    operatorStarted = false;
     state = State::Idle;
     qsoActive = false;
     resumeCqAfterQso = false;
@@ -112,6 +114,7 @@ void FtQsoSession::startQso(const QString &call, const QString &grid, int audioF
             reportSent.clear();
             reportReceived.clear();
             autoLogDone = false;
+            operatorStarted = false;
             qsoStartUtc = startUtc.isValid() ? startUtc : QDateTime::currentDateTimeUtc();
         }
         dxCall = normalizedCall;
