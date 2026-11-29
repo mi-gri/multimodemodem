@@ -28064,6 +28064,23 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     const bool pttViaRigController = (pttMethod == QStringLiteral("cat_hamlib")) ||
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);
+    // Serial lines or VOX with CAT on: after a transmission (FT split) the dial is only held over, not read back.
+    // Read the rig first and key with the confirmed value (CAT PTT does the same inside its own request).
+    if (!pttViaRigController && m_settings.hamlibCatEnabled && m_rigController != nullptr &&
+        m_rigController->txDialNeedsReadback()) {
+        auto *controller = m_rigController;
+        m_catCommand->request(controller, [controller, authorizedDial] { return controller->confirmTxDialForKeying(authorizedDial); },
+            [] { return true; },
+            [this, completion, carriesSignal](bool ok) {
+                if (!ok) {
+                    appendLog(QStringLiteral("TX/PTT refused: ") + txBandRefusalReason());
+                    completion(false);
+                    return;
+                }
+                keyPttForTx(completion, carriesSignal);   // now with the value just read back
+            });
+        return;
+    }
     if (pttViaRigController) {
         pauseQsoSignalPeakForTransmit();
         const auto requestGeneration = m_txRequestGeneration;
