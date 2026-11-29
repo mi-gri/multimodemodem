@@ -52,6 +52,9 @@ public:
 
     int activeTxRow = -1;
     FtTxPlan lastTxPlan; // Updated only after the audio backend acknowledges progress.
+    // Started by the operator's own action (TX button, double-click, CQ retry box); false for everything the
+    // automation starts - that ends when Auto mode is switched off. Every new QSO starts as false.
+    bool operatorStarted = false;
     double lastTxDialHz = 0.0; // receive dial of that transmission (for the log; 0 = unknown)
 
     bool haveLastSnr = false;

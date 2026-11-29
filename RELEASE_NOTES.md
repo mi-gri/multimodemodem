@@ -24,6 +24,9 @@ License: GPL-3.0-or-later (see LICENSE.md).
   transmitter afterwards; the end of the desktop session switches Auto mode off.
 - The TX band permission checks the whole signal (dial plus audio range, sideband from
   CAT) and also covers serial CW keying. No transmission without a known frequency.
+- Switching Auto mode off ends at once what the automation started; a QSO or CQ started
+  by hand goes on.
+- A band change clears the FT DX call; the placeholder DXCALL is never transmitted.
 - Bands can be set to receive only. A band change during a transmission or a running
   sequence stops it.
 - A transmission (not Tune) is stopped when the radio reports a high SWR twice in a row
@@ -68,6 +71,8 @@ License: GPL-3.0-or-later (see LICENSE.md).
   running; WEFAX crash after 3000 free-running lines.
 - Timing recovery after lost audio samples; a short audio underrun no longer aborts a
   transmission.
+- Automatic FT log entries carry the frequency (also to logging programs over UDP and to
+  Wavelog); the decode table no longer jumps after a logged QSO.
 - Fake It split is retried when the radio rejects the command; Auto mode no longer stays
   blocked by an empty QSO from the caller queue.
 - Yaesu FTX-1: receive width and DATA SHIFT are set directly (Hamlib releases send a
