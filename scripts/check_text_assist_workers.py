@@ -65,8 +65,14 @@ require('void lookupFt(' in idx_h and 'void LogbookIndexWorker::lookupFt' in idx
 require('m_byDxcc' in idx_h and 'm_byGrid4' in idx_h and
         'm_latestByCall' in idx_h and 'm_latestByCallBandMode' in idx_h,
         'FT worked/new-country/grid/recent metadata is not indexed in the worker')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from m3_sources import function_body
+# Moved to FtDecodeTableUi.cpp: checked wherever it lives.
+part = function_body('void MainWindow::refreshFt8DecodeWorkedHighlights()')
+require(bool(part), 'FT table highlight: function body not found')
+require('m_logbook.records()' not in part and 'm_logbook.containsCallsign' not in part,
+        'FT table highlight: synchronous GUI-thread logbook scan/lookup returned')
 for begin, end_marker, label in [
-    ('void MainWindow::refreshFt8DecodeWorkedHighlights()', 'void MainWindow::refreshLogbookHighlights', 'FT table highlight'),
     ('Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate', 'bool MainWindow::queueFt8FullAutoCqCandidate', 'FT AutoQSO priority'),
     ('void MainWindow::autoLogFt8Qso', 'void MainWindow::handleFt8QsoHistoryDoubleClicked', 'FT auto-log'),
     ('void MainWindow::handleFt8DecodeReady', 'void MainWindow::addFt8WaterfallOverlayForDecode', 'FT live decode UI'),
