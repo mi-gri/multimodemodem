@@ -218,3 +218,126 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
     }
     applyFt8DecodeFilterToRow(row);
 }
+
+// Decodium/Raptor-style table hygiene: keep the best copy of the same
+// decode within the same UTC slot/frequency neighborhood instead of
+// flooding the operator with near-identical rows from multiple candidates
+// or the second subtraction pass.
+// A dense preview may contain more than 80 rows. Search the bounded
+// table (at most 600 rows), so the final batch updates every preview.
+int MainWindow::findFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode) const
+{
+    const QString normalizedMessage = decode.message.trimmed().toUpper();
+    for (int row = 0; row < m_tableFt8Rx->rowCount(); ++row) {
+        const QTableWidgetItem *utcItem = m_tableFt8Rx->item(row, 0);
+        if (utcItem == nullptr || utcItem->text() != decode.utc) continue;
+
+        const QTableWidgetItem *snrItem = m_tableFt8Rx->item(row, 1);
+        const QTableWidgetItem *dtItem = m_tableFt8Rx->item(row, 2);
+        const QTableWidgetItem *freqItem = m_tableFt8Rx->item(row, 3);
+        const QTableWidgetItem *msgItem = m_tableFt8Rx->item(row, 4);
+        if (snrItem == nullptr || dtItem == nullptr || freqItem == nullptr || msgItem == nullptr) {
+            continue;
+        }
+        const QString storedMessage = msgItem->data(kFtOriginalMessageRole).toString().trimmed().toUpper();
+        const QString compareMessage = storedMessage.isEmpty() ? msgItem->text().trimmed().toUpper() : storedMessage;
+        if (compareMessage == normalizedMessage &&
+            qAbs(freqItem->text().toInt() - decode.frequencyHz) <= 12) {
+            return row;
+        }
+    }
+    return -1;
+}
+
+bool MainWindow::updateFt8DecodeTableRow(int row, const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text,
+                                         bool presentationOnly)
+{
+    QTableWidgetItem *snrItem = m_tableFt8Rx->item(row, 1);
+    QTableWidgetItem *dtItem = m_tableFt8Rx->item(row, 2);
+    QTableWidgetItem *freqItem = m_tableFt8Rx->item(row, 3);
+    QTableWidgetItem *msgItem = m_tableFt8Rx->item(row, 4);
+    msgItem->setData(kFtDecodeRole, QVariant::fromValue(decode));
+    const bool wasPresentation = msgItem->data(kFtPresentationOnlyRole).toBool();
+    if (!presentationOnly) {
+        msgItem->setData(kFtPresentationOnlyRole, false);
+    }
+    if (decode.snrDb > snrItem->text().toInt()) {
+        snrItem->setText(QString::number(decode.snrDb));
+        dtItem->setText(QString::number(decode.dt, 'f', 1));
+        freqItem->setText(QString::number(decode.frequencyHz));
+    }
+    msgItem->setText(text.message);
+    if (QTableWidgetItem *callItem = m_tableFt8Rx->item(row, 5)) {
+        callItem->setText(text.callsign);
+    }
+    if (QTableWidgetItem *locItem = m_tableFt8Rx->item(row, 6)) {
+        locItem->setText(text.locator);
+    }
+    if (QTableWidgetItem *bearingItem = m_tableFt8Rx->item(row, 7)) {
+        bearingItem->setText(text.bearing);
+        bearingItem->setToolTip(uiText("ft_bearing_tooltip", "Bearing from your configured home locator to the decoded station or DXCC reference grid."));
+    }
+    if (QTableWidgetItem *countryItem = m_tableFt8Rx->item(row, 8)) {
+        countryItem->setText(text.country);
+        countryItem->setToolTip(text.countryTooltip);
+    }
+    return wasPresentation;
+}
+
+void MainWindow::appendFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text, bool presentationOnly)
+{
+    const int row = m_tableFt8Rx->rowCount();
+    m_tableFt8Rx->insertRow(row);
+    QList<QTableWidgetItem *> items;
+    items << new QTableWidgetItem(decode.utc)
+          << new QTableWidgetItem(QString::number(decode.snrDb))
+          << new QTableWidgetItem(QString::number(decode.dt, 'f', 1))
+          << new QTableWidgetItem(QString::number(decode.frequencyHz))
+          << new QTableWidgetItem(text.message)
+          << new QTableWidgetItem(text.callsign)
+          << new QTableWidgetItem(text.locator)
+          << new QTableWidgetItem(text.bearing)
+          << new QTableWidgetItem(text.country);
+    if (!items.isEmpty()) {
+        if (QTableWidgetItem *messageItem = items.value(4, nullptr)) {
+            messageItem->setData(kFtOriginalMessageRole, decode.message.trimmed().toUpper());
+            messageItem->setData(kFtDecodeRole, QVariant::fromValue(decode));
+            messageItem->setData(kFtPresentationOnlyRole, presentationOnly);
+            if (decode.apDecode) messageItem->setToolTip(uiText("ft_ap_row_tip", "A-priori (AP) decode: the decoder assumed your call (or CQ). It can be a false decode; it is never answered automatically, never reported to PSK Reporter."));
+        }
+        if (QTableWidgetItem *bearingItem = items.value(7, nullptr)) {
+            bearingItem->setTextAlignment(Qt::AlignCenter);
+            bearingItem->setToolTip(uiText("ft_bearing_tooltip", "Bearing from your configured home locator to the decoded station or DXCC reference grid."));
+        }
+        if (QTableWidgetItem *countryItem = items.value(8, nullptr)) {
+            countryItem->setToolTip(text.countryTooltip);
+        }
+        if (QTableWidgetItem *locItem = items.value(6, nullptr)) {
+            locItem->setToolTip(text.locator.isEmpty()
+                                    ? uiText("ft_locator_missing_tooltip", "No reliable locator was decoded for this line.")
+                                    : uiText("ft_locator_tooltip", "Decoded or previously observed Maidenhead locator for this callsign."));
+        }
+        if (QTableWidgetItem *callItem = items.value(5, nullptr)) {
+            callItem->setToolTip(uiText("ft_call_tooltip", "Primary callsign extracted from the decoded FT message."));
+        }
+    }
+
+    for (int col = 0; col < items.size(); ++col) {
+        m_tableFt8Rx->setItem(row, col, items.at(col));
+    }
+    {
+        // JTDX colours and the filters; a logbook state still missing is
+        // queued and the row is restyled when it arrives.
+        QVariantList missingQueries;
+        QSet<QString> queuedKeys;
+        styleFt8DecodeRow(row, &missingQueries, &queuedKeys);
+        queueFtLogbookQueries(missingQueries);
+    }
+}
+
+void MainWindow::trimFt8DecodeTable()
+{
+    while (m_tableFt8Rx->rowCount() > 600) {
+        m_tableFt8Rx->removeRow(0);
+    }
+}

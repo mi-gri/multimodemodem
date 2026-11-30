@@ -2626,6 +2626,20 @@ private:
     void notePskDialChange(double previousHz, double newHz);
     bool m_ft8ScrollPending = false;
     void scheduleFt8DecodeScroll();   // one scroll to the newest line per event-loop pass
+    // Text of the columns of one decode row, prepared by handleFt8DecodeReady (FtDecodeTableUi.cpp).
+    struct Ft8DecodeRowText {
+        QString message;   // shown message (skull, watch icon, AP mark)
+        QString callsign;
+        QString locator;
+        QString bearing;
+        QString country;
+        QString countryTooltip;
+    };
+    int findFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode) const;   // same slot, message and frequency (±12 Hz)
+    bool updateFt8DecodeTableRow(int row, const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text,
+                                 bool presentationOnly);   // returns whether the row was a preview until now
+    void appendFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text, bool presentationOnly);
+    void trimFt8DecodeTable();   // at most 600 rows
     bool m_ftCqResumeAfterQso = false;   // a CQ series was running when its reply became a QSO
     bool m_ft8SelectionOnly = false;
     QHash<QString, qint64> m_ft8AutoCqBusySlots;
