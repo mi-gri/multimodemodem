@@ -342,6 +342,14 @@ inline double ft8DistanceKm(const QPointF &aLonLat, const QPointF &bLonLat)
     return QsoMapWidget::distanceKm(aLonLat, bLonLat);
 }
 
+// Headless test runs (offscreen/minimal platform) share settings.m3cfg with the
+// operator's build; they must neither change nor follow the remembered session.
+inline bool sessionMemoryEnabled()
+{
+    const QString platform = QGuiApplication::platformName();
+    return platform != QLatin1String("offscreen") && platform != QLatin1String("minimal");
+}
+
 // Monotonic milliseconds for the idle clock: a wall-clock step (NTP) must not delay or advance the pause.
 inline qint64 autoIdleClockMs()
 {

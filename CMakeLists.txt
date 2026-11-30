@@ -520,6 +520,8 @@ add_executable(MultiModeModem
     main.cpp
     FtCqWorkListUi.cpp
     FtDecodeTableUi.cpp
+    WindowShutdown.cpp
+    TxSession.cpp
     FtAutomation.cpp
     FtSession.cpp
     RuntimeSettings.cpp
