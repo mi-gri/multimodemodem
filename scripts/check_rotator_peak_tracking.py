@@ -6,6 +6,7 @@ CTest.  It protects the operator-facing contract: only implemented algorithms
 are exposed, QSO peak tracking is sequential/rate-limited, uses an RX signal
 metric independent of modem decoding, and stops before local TX.
 """
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import re
 import sys
@@ -13,7 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 peak_cpp = (ROOT / "rotator" / "RotatorPeakSearch.cpp").read_text(encoding="utf-8")
 peak_h = (ROOT / "rotator" / "RotatorPeakSearch.h").read_text(encoding="utf-8")
-main_cpp = (ROOT / "mainwindow.cpp").read_text(encoding="utf-8")
+main_cpp = mainwindow_sources()
 settings_h = (ROOT / "settings" / "AppSettings.h").read_text(encoding="utf-8")
 dialog_cpp = (ROOT / "dialogs" / "AppSettingsDialog.cpp").read_text(encoding="utf-8")
 controller_cpp = (ROOT / "rotator" / "CatRotatorController.cpp").read_text(encoding="utf-8")

@@ -40,7 +40,7 @@ def create_target(target, description):
         return
     main = MAIN.read_text(encoding='utf-8')
     head = main[:main.index('\nusing namespace m3mw;')]
-    includes = [l for l in head.split('\n') if l.startswith('#include')]
+    includes = [l for l in head.split('\n') if l.startswith('#')]   # includes with their #if/#else/#endif
     path.write_text('// ' + description + '\n'
                     '// Split off mainwindow.cpp unchanged (refactoring of mainwindow.cpp, see tools/mainwindow_split.py).\n\n'
                     + '\n'.join(includes) + '\n\nusing namespace m3mw;\n\n', encoding='utf-8')
@@ -156,8 +156,9 @@ def share(name):
             end += 1
         text = text[:start] + text[end:]
     # forward declarations of a moved function would declare a second, undefined one
-    text = re.sub(r'^(?:static\s+|inline\s+)*[\w:<>,\s\*&]+?\b' + re.escape(name) + r'\s*\([^;{]*\);\n', '', text,
-                  flags=re.M)
+    # (column 0, one line: never a call inside a function body)
+    text = re.sub(r'^(?=[A-Za-z_])(?:static\s+|inline\s+)*[\w:<>,\*& ]+?\b' + re.escape(name) + r'\s*\([^;{\n]*\);\n', '',
+                  text, flags=re.M)
     MAIN.write_text(text, encoding='utf-8')
     anchor = 'namespace m3mw {\n\n'
     detail = detail.replace(anchor, anchor + '\n'.join(blocks) + '\n', 1)

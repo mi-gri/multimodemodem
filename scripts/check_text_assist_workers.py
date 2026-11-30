@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import sys
 
 root = Path(__file__).resolve().parents[1]
-main = (root / 'mainwindow.cpp').read_text(encoding='utf-8')
+main = mainwindow_sources()
 hdr = (root / 'mainwindow.h').read_text(encoding='utf-8')
 idx_h = (root / 'runtime/LogbookIndexWorker.h').read_text(encoding='utf-8')
 idx_cpp = (root / 'runtime/LogbookIndexWorker.cpp').read_text(encoding='utf-8')

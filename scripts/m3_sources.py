@@ -33,3 +33,12 @@ def function_body(signature_start):
         return ''
     b = text.find('\n}\n', a)
     return text[a:b + 3] if b > a else ''
+
+
+def split_files():
+    """mainwindow.cpp and the files split off it by the refactoring (marked "Split off mainwindow.cpp" at the top)."""
+    out = [ROOT / 'mainwindow.cpp']
+    for f in mainwindow_files()[1:]:
+        if 'Split off mainwindow.cpp' in '\n'.join(f.read_text(encoding='utf-8', errors='replace').split('\n')[:4]):
+            out.append(f)
+    return out

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Source guard for the single-path FT8 active-QSO deadline policy."""
 
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CPP = (ROOT / "modems/ft8/Ft8RxDecoder.cpp").read_text(encoding="utf-8")
 HDR = (ROOT / "modems/ft8/Ft8RxDecoder.h").read_text(encoding="utf-8")
-MAIN = (ROOT / "mainwindow.cpp").read_text(encoding="utf-8")
+MAIN = mainwindow_sources()
 
 
 def require(condition: bool, message: str) -> None:

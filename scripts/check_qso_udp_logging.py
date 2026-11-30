@@ -7,12 +7,14 @@ best-effort WSJT-X/JTDX notification is emitted. CW/RTTY use the logger
 compatibility bundle (heartbeat + QSO Logged + Logged ADIF); other modes retain
 the established Logged ADIF notification path.
 """
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
 def text(path: str) -> str:
+    if str(path) == 'mainwindow.cpp': return mainwindow_sources()
     return (ROOT / path).read_text(encoding="utf-8", errors="replace")
 
 errors: list[str] = []

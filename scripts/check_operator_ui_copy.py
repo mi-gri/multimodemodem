@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files, split_files  # MainWindow is split over several files
 import re
 import sys
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = (ROOT / "mainwindow.cpp").read_text(encoding="utf-8", errors="replace")
+MAIN = mainwindow_sources()
 
 
 def require(fragment: str, label: str, errors: list[str]) -> None:
@@ -40,7 +41,7 @@ def main() -> int:
         r"(?:setText|setToolTip|setStatusTip|setPlaceholderText|setWindowTitle)"
         r"\(\s*(?:QStringLiteral\()?\"([^\"]+)\""
     )
-    for path in [ROOT / "mainwindow.cpp", *sorted((ROOT / "dialogs").glob("*.cpp"))]:
+    for path in [*split_files(), *sorted((ROOT / "dialogs").glob("*.cpp"))]:
         source = path.read_text(encoding="utf-8", errors="replace")
         for match in dynamic_literal.finditer(source):
             value = match.group(1)
@@ -55,7 +56,7 @@ def main() -> int:
     # File/message/input/color dialogs are created after the language pass, so
     # a standalone quoted argument inside the call would remain English.
     standalone_literal = re.compile(r'^\s*"([A-Za-z][^"\\]*)"\s*,?\s*$', re.MULTILINE)
-    for path in [ROOT / "mainwindow.cpp", *sorted((ROOT / "dialogs").glob("*.cpp"))]:
+    for path in [*split_files(), *sorted((ROOT / "dialogs").glob("*.cpp"))]:
         source = path.read_text(encoding="utf-8", errors="replace")
         lines = source.splitlines()
         for index, line_text in enumerate(lines):

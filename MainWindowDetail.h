@@ -12,6 +12,92 @@
 
 namespace m3mw {
 
+inline bool pskVariantIsQpsk(const QString &variant)
+{
+    return variant.trimmed().toUpper().startsWith(QStringLiteral("QPSK"));
+}
+
+inline double bpskSymbolRateForVariant(const QString &variant)
+{
+    const QString v = variant.trimmed().toUpper();
+    if (v.endsWith(QStringLiteral("1000"))) {
+        return 1000.0;
+    }
+    if (v.endsWith(QStringLiteral("500"))) {
+        return 500.0;
+    }
+    if (v.endsWith(QStringLiteral("250"))) {
+        return 250.0;
+    }
+    if (v.endsWith(QStringLiteral("125"))) {
+        return 125.0;
+    }
+    if (v.endsWith(QStringLiteral("63"))) {
+        return 62.5;
+    }
+    return 31.25;
+}
+
+inline QString rotatorSettingsKey(const AppSettings &s)
+{
+    QStringList parts;
+    parts << (s.rotatorEnabled ? QStringLiteral("1") : QStringLiteral("0"))
+          << (s.rotatorAutoConnect ? QStringLiteral("1") : QStringLiteral("0"))
+          << (s.rotatorTrackSelectedQso ? QStringLiteral("1") : QStringLiteral("0"))
+          << (s.rotatorTrackOnlyWhenQsoActive ? QStringLiteral("1") : QStringLiteral("0"))
+          << QString::number(s.rotatorActiveProfile);
+    for (int i = 0; i < 3; ++i) {
+        const auto &p = s.rotatorProfiles[i];
+        parts << p.label << p.bandsCsv << p.peakSearchAlgorithm << QString::number(p.hamlibModel)
+              << p.path << QString::number(p.baudRate) << QString::number(p.pollIntervalMs)
+              << (p.useElevation ? QStringLiteral("1") : QStringLiteral("0"))
+              << (p.overlap ? QStringLiteral("1") : QStringLiteral("0"))
+              << p.azimuthGeometryPreset << QString::number(p.azimuthStopDeg, 'f', 3)
+              << (p.autoReverseOnStall ? QStringLiteral("1") : QStringLiteral("0"))
+              << QString::number(p.noMovementTimeoutMs) << QString::number(p.noMovementThresholdDeg, 'f', 3)
+              << QString::number(p.parkAzimuth, 'f', 3) << QString::number(p.parkElevation, 'f', 3)
+              << QString::number(p.targetToleranceDeg) << QString::number(p.antennaBeamWidthDeg, 'f', 3)
+              << QString::number(p.azimuthMinDeg, 'f', 3) << QString::number(p.azimuthMaxDeg, 'f', 3)
+              << QString::number(p.elevationMinDeg, 'f', 3) << QString::number(p.elevationMaxDeg, 'f', 3)
+              << QString::number(p.azimuthMsPerDeg, 'f', 3) << QString::number(p.elevationMsPerDeg, 'f', 3)
+              << QString::number(p.startupDelayMs) << QString::number(p.settleDelayMs)
+              << QString::number(p.txGuardMarginMs);
+        for (const auto &b : p.bandSettings) {
+            parts << b.band << (b.enabled ? QStringLiteral("1") : QStringLiteral("0"))
+                  << QString::number(b.azimuthSearchSpanDeg, 'f', 3)
+                  << QString::number(b.elevationSearchSpanDeg, 'f', 3)
+                  << (b.autoPeakEnabled ? QStringLiteral("1") : QStringLiteral("0"));
+        }
+    }
+    return parts.join(QStringLiteral("\x1f"));
+}
+
+inline QString catSettingsKey(const AppSettings &s)
+{
+    return QStringList{
+        s.hamlibCatEnabled ? QStringLiteral("cat1") : QStringLiteral("cat0"),
+        s.hamlibPttEnabled ? QStringLiteral("ptt1") : QStringLiteral("ptt0"),
+        QString::number(s.hamlibRigModel), s.hamlibRigPath, s.hamlibSerialPath, s.hamlibTcpAddress,
+        QString::number(s.hamlibBaudRate), QString::number(s.hamlibDataBits), QString::number(s.hamlibStopBits),
+        s.hamlibHandshake, s.hamlibForceDtr, s.hamlibForceRts, QString::number(s.hamlibPollIntervalMs),
+        s.hamlibTxAudioRoute, s.hamlibTransmitAudioSource, s.pttMethod, s.pttPortName
+    }.join(QStringLiteral("\x1f"));
+}
+
+inline bool decodeTableSettingsChanged(const AppSettings &a, const AppSettings &b)
+{
+    return a.decodeTablePreset != b.decodeTablePreset ||
+           a.decodeTableFontFamily != b.decodeTableFontFamily ||
+           a.decodeTableFontPointSize != b.decodeTableFontPointSize ||
+           a.decodeTableRowHeightPx != b.decodeTableRowHeightPx;
+}
+
+inline bool uiAppearanceSettingsChanged(const AppSettings &a, const AppSettings &b)
+{
+    return a.uiTheme != b.uiTheme || a.uiUseThemeFont != b.uiUseThemeFont ||
+           a.uiFontFamily != b.uiFontFamily || a.uiFontPointSize != b.uiFontPointSize;
+}
+
 constexpr int kFtRowRedOutlineRole = Qt::UserRole + 427;
 constexpr int kFtOriginalMessageRole = Qt::UserRole + 428;
 constexpr int kFtPresentationOnlyRole = Qt::UserRole + 429;

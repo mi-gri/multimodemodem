@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Source and WCAG contrast guard for all MultiModeModem UI themes."""
 
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import re
 
@@ -9,7 +10,7 @@ THEME = (ROOT / "utils/CockpitTheme.cpp").read_text(encoding="utf-8")
 THEME_H = (ROOT / "utils/CockpitTheme.h").read_text(encoding="utf-8")
 THEME_KEYS = (ROOT / "utils/UiThemeKeys.h").read_text(encoding="utf-8")
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
-WINDOW = (ROOT / "mainwindow.cpp").read_text(encoding="utf-8")
+WINDOW = mainwindow_sources()
 APP_SETTINGS = (ROOT / "dialogs/AppSettingsDialog.cpp").read_text(encoding="utf-8")
 LOGBOOK = (ROOT / "dialogs/LogbookDialog.cpp").read_text(encoding="utf-8")
 MAP = (ROOT / "widgets/QsoMapWidget.cpp").read_text(encoding="utf-8")

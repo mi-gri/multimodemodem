@@ -4,6 +4,8 @@
   mainwindow_split.py move <target.cpp> <function> [<function> ...]
       Cuts each `... MainWindow::<function>(` definition (with the comment lines directly above it) out of
       mainwindow.cpp and appends it to <target.cpp>, in the order given. The text is not edited.
+  mainwindow_split.py lines <git revision>
+      Every line that left mainwindow.cpp since <revision> must have arrived in another file (nothing lost).
   mainwindow_split.py verify <git revision>
       Every MainWindow function definition of <revision> must exist exactly once in the working tree, with
       exactly the same text, and no new one may appear (all .cpp files that define MainWindow members).
@@ -125,10 +127,45 @@ def verify(rev):
     print(f'verify OK: {len(before)} MainWindow functions, all present once and unchanged; {moved} in another file')
 
 
+def lines(rev):
+    """Every line that left mainwindow.cpp since rev must have arrived in another file (moved, not lost)."""
+    from collections import Counter
+    old = subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:mainwindow.cpp'], check=True,
+                         capture_output=True, text=True).stdout.split('\n')
+    new = (ROOT / 'mainwindow.cpp').read_text(encoding='utf-8').split('\n')
+    removed = Counter(old) - Counter(new)
+    arrived = Counter()
+    changed = subprocess.run(['git', '-C', str(ROOT), 'diff', '--name-only', rev], check=True,
+                             capture_output=True, text=True).stdout.split()
+    untracked = subprocess.run(['git', '-C', str(ROOT), 'ls-files', '--others', '--exclude-standard'], check=True,
+                               capture_output=True, text=True).stdout.split()
+    for name in set(changed + untracked):
+        path = ROOT / name
+        if name == 'mainwindow.cpp' or not path.exists() or path.suffix not in ('.cpp', '.h'):
+            continue
+        before = subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:{name}'], capture_output=True,
+                                text=True).stdout.split('\n')
+        added = Counter(path.read_text(encoding='utf-8').split('\n')) - Counter(before)
+        for line, n in added.items():
+            arrived[line] += n
+            for prefix in ('inline ', 'inline const '):
+                if line.startswith(prefix):
+                    arrived[line[len('inline '):]] += n
+                    arrived['static ' + line[len('inline '):]] += n
+    lost = removed - arrived
+    if lost:
+        for line in list(lost)[:30]:
+            print('lost:', repr(line))
+        sys.exit(1)
+    print(f'lines OK: all {sum(removed.values())} lines that left mainwindow.cpp arrived in other files')
+
+
 if __name__ == '__main__':
     if len(sys.argv) >= 4 and sys.argv[1] == 'move':
         move(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) == 3 and sys.argv[1] == 'verify':
         verify(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == 'lines':
+        lines(sys.argv[2])
     else:
         sys.exit(__doc__)

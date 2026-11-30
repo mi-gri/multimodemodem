@@ -5,6 +5,7 @@ This is intentionally structural: the full Qt application must still be built by
 CI on Linux/Windows/macOS.  The audit prevents the removed fallback paths from
 being reintroduced silently.
 """
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import re
 import sys
@@ -12,6 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 def read(path: str) -> str:
+    if str(path) == 'mainwindow.cpp': return mainwindow_sources()
     return (ROOT / path).read_text(encoding="utf-8")
 
 def require(condition: bool, message: str) -> None:

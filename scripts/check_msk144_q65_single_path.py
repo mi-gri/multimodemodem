@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reject optional/competing MSK144 and Q65 runtime implementations."""
 
+import sys as _m3sys; from pathlib import Path as _M3Path; _m3sys.path.insert(0, str(_M3Path(__file__).resolve().parent)); from m3_sources import mainwindow_sources, mainwindow_files  # MainWindow is split over several files
 from pathlib import Path
 import sys
 import re
@@ -10,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(path: str) -> str:
+    if str(path) == 'mainwindow.cpp': return mainwindow_sources()
     return (ROOT / path).read_text(encoding="utf-8")
 
 
