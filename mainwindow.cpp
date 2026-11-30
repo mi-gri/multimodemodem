@@ -4550,66 +4550,20 @@ QVariantMap MainWindow::makeFtLogbookQuery(const QString &call,
                                             int recentHours,
                                             int recentBandModeMinutes) const
 {
-    QVariantMap query;
-    const QString normalizedCall = AdifLogbook::normalizeCallsign(call);
-    const QString normalizedBand = band.trimmed().toLower();
-    const QString normalizedMode = mode.trimmed().toUpper();
-    const QString normalizedDxcc = dxcc.trimmed();
-    const QString normalizedGrid = ft8MaidenheadGrid4(grid);
-    const int boundedRecentHours = qBound(0, recentHours, 24 * 365);
-    const int boundedRecentBandModeMinutes = qBound(0, recentBandModeMinutes, 24 * 60 * 30);
-    const QString cacheKey = QStringLiteral("%1|%2|%3|%4|%5|%6|%7")
-                                 .arg(normalizedCall,
-                                      normalizedBand,
-                                      normalizedMode,
-                                      normalizedDxcc,
-                                      normalizedGrid,
-                                      QString::number(boundedRecentHours),
-                                      QString::number(boundedRecentBandModeMinutes));
-    query.insert(QStringLiteral("cacheKey"), cacheKey);
-    query.insert(QStringLiteral("generation"), QVariant::fromValue<qulonglong>(m_ftLogbookCacheGeneration));
-    query.insert(QStringLiteral("call"), normalizedCall);
-    query.insert(QStringLiteral("band"), normalizedBand);
-    query.insert(QStringLiteral("mode"), normalizedMode);
-    query.insert(QStringLiteral("dxcc"), normalizedDxcc);
-    query.insert(QStringLiteral("grid4"), normalizedGrid);
-    query.insert(QStringLiteral("recentHours"), boundedRecentHours);
-    query.insert(QStringLiteral("recentBandModeMinutes"), boundedRecentBandModeMinutes);
-    return query;
+    return m_ftLogbookLookup.makeQuery(call, band, mode, dxcc, grid, recentHours, recentBandModeMinutes);
 }
 
 QVariantMap MainWindow::cachedFtLogbookStatus(const QVariantMap &query) const
 {
-    const QString key = query.value(QStringLiteral("cacheKey")).toString();
-    if (key.isEmpty()) return QVariantMap();
-    QVariantMap status = m_ftLogbookStatusCache.value(key);
-    if (status.isEmpty() || status.value(QStringLiteral("generation")).toULongLong() != m_ftLogbookCacheGeneration) return QVariantMap();
-    const QDateTime now = QDateTime::currentDateTimeUtc();
-    const auto recent = [&now](const QDateTime &latest, qint64 seconds) {
-        return seconds > 0 && latest.isValid() && qAbs(latest.secsTo(now)) <= seconds;
-    };
-    status.insert(QStringLiteral("recentWorked"), recent(status.value(QStringLiteral("latestCallUtc")).toDateTime(),
-        query.value(QStringLiteral("recentHours")).toLongLong() * 3600));
-    status.insert(QStringLiteral("recentBandMode"), recent(status.value(QStringLiteral("latestBandModeUtc")).toDateTime(),
-        query.value(QStringLiteral("recentBandModeMinutes")).toLongLong() * 60));
-    return status;
+    return m_ftLogbookLookup.cached(query);
 }
 
 void MainWindow::queueFtLogbookQueries(const QVariantList &queries)
 {
     if (m_logbookIndexWorker == nullptr || queries.isEmpty()) return;
-    QVariantList pending;
-    pending.reserve(queries.size());
-    for (const QVariant &item : queries) {
-        QVariantMap query = item.toMap();
-        const QString key = query.value(QStringLiteral("cacheKey")).toString();
-        if (key.isEmpty() || m_ftLogbookStatusCache.contains(key) || m_ftLogbookPendingKeys.contains(key)) continue;
-        query.insert(QStringLiteral("generation"), QVariant::fromValue<qulonglong>(m_ftLogbookCacheGeneration));
-        m_ftLogbookPendingKeys.insert(key);
-        pending.push_back(query);
-    }
+    const QVariantList pending = m_ftLogbookLookup.takeUnasked(queries);
     if (pending.isEmpty()) return;
-    const quint64 requestId = ++m_ftLogbookRequestCounter;
+    const quint64 requestId = m_ftLogbookLookup.nextRequestId();
     LogbookIndexWorker *worker = m_logbookIndexWorker;
     QMetaObject::invokeMethod(worker, [worker, requestId, pending]() {
         worker->lookupFt(requestId, QStringLiteral("FT_CACHE"), pending);
@@ -4676,17 +4630,12 @@ void MainWindow::handleFtLogbookLookupReady(quint64 requestId,
     Q_UNUSED(requestId)
     Q_UNUSED(consumerId)
 
+    QSet<QString> answeredCalls;
     for (const QVariant &item : results) {
         const QVariantMap status = item.toMap();
-        const QString key = status.value(QStringLiteral("cacheKey")).toString();
-        if (key.isEmpty()) continue;
-        if (status.value(QStringLiteral("generation")).toULongLong() != m_ftLogbookCacheGeneration) continue;
-        m_ftLogbookPendingKeys.remove(key);
-        // Days of receiving without a logged QSO add one entry per station heard: start over at the limit. A missing
-        // entry is asked for again, as after a logged QSO.
-        if (m_ftLogbookStatusCache.size() >= kFtLogbookStatusCacheLimit && !m_ftLogbookStatusCache.contains(key))
-            m_ftLogbookStatusCache.clear();
-        m_ftLogbookStatusCache.insert(key, status);
+        const QString key = m_ftLogbookLookup.accept(status);
+        if (key.isEmpty()) continue;   // keyless or from before the last invalidation
+        answeredCalls.insert(FtLogbookLookup::callOfKey(key));
 
         const QVector<Ft8RxDecoder::Decode> waiting = m_ftPendingAutoQsoByKey.take(key);
         for (const Ft8RxDecoder::Decode &decode : waiting) {
@@ -4696,21 +4645,22 @@ void MainWindow::handleFtLogbookLookupReady(quint64 requestId,
             }
         }
     }
+    // Only the rows of the stations answered are coloured again (all rows: refreshFt8DecodeWorkedHighlights, after a
+    // filter change or a logged QSO). Answers in quick succession are restyled together.
+    if (answeredCalls.isEmpty()) return;
+    m_ftHighlightRefreshCalls.unite(answeredCalls);
     if (!m_ftHighlightRefreshPending) {
         m_ftHighlightRefreshPending = true;
         QTimer::singleShot(0, this, [this]() {
             m_ftHighlightRefreshPending = false;
-            refreshFt8DecodeWorkedHighlights();
+            refreshFt8DecodeRowsForCalls(std::exchange(m_ftHighlightRefreshCalls, {}));
         });
     }
 }
 
 void MainWindow::invalidateFtLogbookCache()
 {
-    ++m_ftLogbookCacheGeneration;
-    if (m_ftLogbookCacheGeneration == 0) m_ftLogbookCacheGeneration = 1;
-    m_ftLogbookStatusCache.clear();
-    m_ftLogbookPendingKeys.clear();
+    m_ftLogbookLookup.invalidate();
     m_ftPendingAutoQsoByKey.clear();
 }
 

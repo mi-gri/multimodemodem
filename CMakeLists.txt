@@ -744,6 +744,7 @@ add_executable(MultiModeModem
     dialogs/SstvImageEditorDialog.cpp
     logbook/AdifLogbook.h
     logbook/AdifLogbook.cpp
+    logbook/FtLogbookLookup.cpp
     network/QsoUdpBroadcaster.h
     network/QsoUdpBroadcaster.cpp
     network/WavelogClient.h

@@ -57,10 +57,10 @@ int main(int argc,char **argv){
    Ft8RxDecoder::Decode d;d.message="CQ "+call+" "+grid;d.snrDb=snr;d.frequencyHz=1200;d.slotStartUtcMs=slot;d.slotPeriodMs=profile.slotMs;
    d.utc=QDateTime::fromMSecsSinceEpoch(slot,Qt::UTC).toString("HHmmss");
    QVariantMap status{{"worked",false},{"gridWorkedAny",workedGrid},{"gridWorkedBand",workedGrid},{"gridWorkedMode",workedGrid},
-    {"countryWorkedAny",true},{"countryWorkedBand",true},{"countryWorkedMode",true},{"generation",QVariant::fromValue<qulonglong>(w.m_ftLogbookCacheGeneration)}};
+    {"countryWorkedAny",true},{"countryWorkedBand",true},{"countryWorkedMode",true},{"generation",QVariant::fromValue<qulonglong>(w.m_ftLogbookLookup.m_generation)}};
    auto c=w.buildFt8FullAutoCqCandidate(d,status);
    const auto q=w.makeFtLogbookQuery(c.call,c.band,c.mode,c.dxcc,c.grid,24,0);
-   status.insert("cacheKey",q.value("cacheKey"));w.m_ftLogbookStatusCache.insert(q.value("cacheKey").toString(),status);
+   status.insert("cacheKey",q.value("cacheKey"));w.m_ftLogbookLookup.m_cache.insert(q.value("cacheKey").toString(),status);
    return qMakePair(d,status);
   };
   auto a=cq("M0ABC","IO91",5,true,boundary-profile.slotMs);

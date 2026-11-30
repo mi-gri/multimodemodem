@@ -96,6 +96,7 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
         const QVariantMap query = makeFtLogbookQuery(station, band, currentAdifMode().trimmed().toUpper(),
                                                      cty.valid ? cty.entity.dxcc : QString(), grid,
                                                      kFtLogbookRecentHours, 0);
+        messageItem->setData(kFtLogKeyRole, query.value(QStringLiteral("cacheKey")));
         QVariantMap status = cachedFtLogbookStatus(query);
         if (status.isEmpty()) {
             const QString key = query.value(QStringLiteral("cacheKey")).toString();
@@ -339,5 +340,28 @@ void MainWindow::trimFt8DecodeTable()
 {
     while (m_tableFt8Rx->rowCount() > 600) {
         m_tableFt8Rx->removeRow(0);
+    }
+}
+
+void MainWindow::refreshFt8DecodeRowsForCalls(const QSet<QString> &calls)
+{
+    if (m_tableFt8Rx == nullptr || calls.isEmpty()) return;
+
+    QVariantList missingQueries;
+    QSet<QString> queuedKeys;
+    m_tableFt8Rx->setUpdatesEnabled(false);
+    for (int row = 0; row < m_tableFt8Rx->rowCount(); ++row) {
+        const QTableWidgetItem *messageItem = m_tableFt8Rx->item(row, 4);
+        if (messageItem == nullptr) continue;
+        // The row was styled with this station's key; a new key of the same station (grid learned later) is
+        // computed again when the row is restyled.
+        const QString key = messageItem->data(kFtLogKeyRole).toString();
+        if (key.isEmpty() || !calls.contains(FtLogbookLookup::callOfKey(key))) continue;
+        styleFt8DecodeRow(row, &missingQueries, &queuedKeys);
+    }
+    m_tableFt8Rx->setUpdatesEnabled(true);
+    queueFtLogbookQueries(missingQueries);
+    if (m_chkFt8AutoScroll == nullptr || m_chkFt8AutoScroll->isChecked()) {
+        m_tableFt8Rx->scrollToBottom();
     }
 }

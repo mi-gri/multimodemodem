@@ -22,10 +22,10 @@ constexpr int kFtSlotSeparatorRole = Qt::UserRole + 433;  // "──── 2m �
 constexpr int kFtLogPendingSinceRole = Qt::UserRole + 434; // logbook status asked at (ms since epoch), 0 = known
 constexpr int kFtLastLogStatusRole = Qt::UserRole + 439;   // last logbook answer of the row, kept while it is asked again
 constexpr int kFtLogbookRecentHours = 24;            // logbook lookup "recent" window (diagnostics only)
-constexpr int kFtLogbookStatusCacheLimit = 5000;     // entries of about 1 KB; far above what the decode table shows
 constexpr int kFtCountryPrefixRole = Qt::UserRole + 435;   // DXCC primary prefix of the station (cty.dat)
 constexpr int kFtWatchedRole = Qt::UserRole + 436;         // station is on the watch list
 constexpr int kFtContinentRole = Qt::UserRole + 437;       // cty.dat continent of the station
+constexpr int kFtLogKeyRole = Qt::UserRole + 440;          // logbook query key of the row's station (FtLogbookLookup)
 
 struct ParsedFt8Message
 {

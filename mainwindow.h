@@ -56,6 +56,7 @@
 #include "widgets/RadioTelescopeHeatmapWidget.h"
 #include "widgets/CwDiagnosticWidget.h"
 #include "widgets/QsoMapWidget.h"
+#include "logbook/FtLogbookLookup.h"
 #include "rig/HamlibController.h"
 #include "rotator/CatRotatorController.h"
 #include "rotator/CatRotatorPanel.h"
@@ -2640,6 +2641,7 @@ private:
                                  bool presentationOnly);   // returns whether the row was a preview until now
     void appendFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text, bool presentationOnly);
     void trimFt8DecodeTable();   // at most 600 rows
+    void refreshFt8DecodeRowsForCalls(const QSet<QString> &calls);   // restyle only the rows of these stations
     bool m_ftCqResumeAfterQso = false;   // a CQ series was running when its reply became a QSO
     bool m_ft8SelectionOnly = false;
     QHash<QString, qint64> m_ft8AutoCqBusySlots;
@@ -3024,12 +3026,10 @@ private:
     QSet<QPlainTextEdit *> m_pendingTerminalHighlights;
     QThread *m_logbookIndexThread = nullptr;
     LogbookIndexWorker *m_logbookIndexWorker = nullptr;
-    quint64 m_ftLogbookRequestCounter = 0;
-    quint64 m_ftLogbookCacheGeneration = 1;
-    QHash<QString, QVariantMap> m_ftLogbookStatusCache;
-    QSet<QString> m_ftLogbookPendingKeys;
+    FtLogbookLookup m_ftLogbookLookup;
     QHash<QString, QVector<Ft8RxDecoder::Decode>> m_ftPendingAutoQsoByKey;
     bool m_ftHighlightRefreshPending = false;
+    QSet<QString> m_ftHighlightRefreshCalls;   // stations whose logbook answer arrived, restyled together
     QThread *m_textAssistThread = nullptr;
     TextAssistWorker *m_textAssistWorker = nullptr;
     quint64 m_textAssistRequestCounter = 0;
