@@ -19,7 +19,6 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
-#include "MainWindowDetail.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -203,6 +202,7 @@
 #include <QAudioDeviceInfo>
 #endif
 
+#include "MainWindowDetail.h"   // after all includes: its helpers use them
 using namespace m3mw;
 
 void MainWindow::applyPersistentSettingsToRuntime(const AppSettings *previousSettings)

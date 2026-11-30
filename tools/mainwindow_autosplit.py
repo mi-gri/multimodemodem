@@ -34,6 +34,77 @@ MISSING = [
 ]
 
 
+ORIGIN_REV = 'e824b1c'   # mainwindow.cpp before the refactoring: its order is a valid declaration order
+
+
+def _units(body):
+    """Top-level units of the header body (comment lines above a definition belong to it)."""
+    units, cur, depth, i = [], [], 0, 0
+    lines = body.split('\n')
+    pending_comments = []
+    for line in lines:
+        if depth == 0:
+            if not line.strip():
+                if cur:
+                    units.append('\n'.join(cur)); cur = []
+                continue
+            if line.startswith('//') and not cur:
+                pending_comments.append(line); continue
+            if not cur:
+                cur = pending_comments + [line]; pending_comments = []
+            else:
+                cur.append(line)
+        else:
+            cur.append(line)
+        k, n = 0, len(line)
+        while k < n:
+            c = line[k]
+            if line.startswith('//', k):
+                break
+            if c in '"\'':
+                q = c; k += 1
+                while k < n and line[k] != q:
+                    k += 2 if line[k] == '\\' else 1
+            elif c == '{':
+                depth += 1
+            elif c == '}':
+                depth -= 1
+            k += 1
+        if depth == 0 and cur and (line.rstrip().endswith(';') or line.rstrip() == '}'):
+            units.append('\n'.join(cur)); cur = []
+    if cur:
+        units.append('\n'.join(cur))
+    if pending_comments:
+        units.append('\n'.join(pending_comments))
+    return units
+
+
+def normalize_detail():
+    """Sorts the header units by their position in the original mainwindow.cpp (declaration order)."""
+    origin = subprocess.run(['git', '-C', str(ROOT), 'show', f'{ORIGIN_REV}:mainwindow.cpp'], check=True,
+                            capture_output=True, text=True).stdout
+    detail = DETAIL.read_text(encoding='utf-8')
+    head, rest = detail.split('namespace m3mw {\n', 1)
+    body, tail = rest.rsplit(DETAIL_END, 1)
+    keyed = []
+    for idx, unit in enumerate(_units(body)):
+        first = next((l for l in unit.split('\n') if l and not l.startswith('//')), unit.split('\n')[0])
+        probe = first
+        for prefix in ('inline const ', 'inline '):
+            if probe.startswith(prefix):
+                probe = probe[len('inline '):]
+                break
+        pos = origin.find('\n' + probe + '\n')
+        if pos < 0:
+            pos = origin.find('\n' + probe)
+        if pos < 0 and first.startswith('inline '):
+            pos = origin.find('\nstatic ' + first[len('inline '):])
+        keyed.append((pos if pos >= 0 else 10**9, idx, unit))
+    keyed.sort()
+    DETAIL.write_text(head + 'namespace m3mw {\n\n' + '\n\n'.join(u for _, _, u in keyed) + '\n' + DETAIL_END + tail,
+                      encoding='utf-8')
+
+
 def create_target(target, description):
     path = ROOT / target
     if path.exists():
@@ -41,6 +112,7 @@ def create_target(target, description):
     main = MAIN.read_text(encoding='utf-8')
     head = main[:main.index('\nusing namespace m3mw;')]
     includes = [l for l in head.split('\n') if l.startswith('#')]   # includes with their #if/#else/#endif
+    # MainWindowDetail.h stays last (its helpers use the other includes)
     path.write_text('// ' + description + '\n'
                     '// Split off mainwindow.cpp unchanged (refactoring of mainwindow.cpp, see tools/mainwindow_split.py).\n\n'
                     + '\n'.join(includes) + '\n\nusing namespace m3mw;\n\n', encoding='utf-8')
@@ -163,16 +235,18 @@ def share(name):
     anchor = 'namespace m3mw {\n\n'
     detail = detail.replace(anchor, anchor + '\n'.join(blocks) + '\n', 1)
     DETAIL.write_text(detail, encoding='utf-8')
+    normalize_detail()
     print(f'  shared {name} ({", ".join(k for _, _, k in found)})')
     return True
 
 
 def main():
-    if len(sys.argv) < 4:
+    if len(sys.argv) < 3:
         sys.exit(__doc__)
     target, description, functions = sys.argv[1], sys.argv[2], sys.argv[3:]
     create_target(target, description)
-    mainwindow_split.move(target, functions)
+    if functions:   # without functions: only the compile-and-share loop (after a manual fix)
+        mainwindow_split.move(target, functions)
     for attempt in range(60):
         ok, out = compile_target(target)
         if ok:

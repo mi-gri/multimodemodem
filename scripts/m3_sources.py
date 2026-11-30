@@ -21,8 +21,10 @@ def mainwindow_files():
 
 
 def mainwindow_sources():
-    """All MainWindow sources as one text (checks that look for a statement anywhere)."""
-    return '\n'.join(f.read_text(encoding='utf-8', errors='replace') for f in mainwindow_files())
+    """All MainWindow sources as one text (checks that look for a statement anywhere), with the shared helpers of
+    MainWindowDetail.h (moved there from the anonymous namespace of mainwindow.cpp)."""
+    files = mainwindow_files() + [ROOT / 'MainWindowDetail.h']
+    return '\n'.join(f.read_text(encoding='utf-8', errors='replace') for f in files if f.exists())
 
 
 def function_body(signature_start):

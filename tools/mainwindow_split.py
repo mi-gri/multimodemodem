@@ -152,6 +152,13 @@ def lines(rev):
                 if line.startswith(prefix):
                     arrived[line[len('inline '):]] += n
                     arrived['static ' + line[len('inline '):]] += n
+    # deliberate: the include of the helper header moved below the other includes, and forward declarations of
+    # helpers that now live in MainWindowDetail.h were dropped
+    detail = (ROOT / 'MainWindowDetail.h').read_text(encoding='utf-8') if (ROOT / 'MainWindowDetail.h').exists() else ''
+    for line in list(removed):
+        m = re.match(r'^(?:static\s+|inline\s+)*[\w:<>,\*& ]+?\b(\w+)\s*\([^;{]*\);$', line)
+        if line.startswith('#include "MainWindowDetail.h"') or (m and re.search(r'\b' + m.group(1) + r'\s*\(', detail)):
+            del removed[line]
     lost = removed - arrived
     if lost:
         for line in list(lost)[:30]:

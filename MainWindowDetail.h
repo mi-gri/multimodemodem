@@ -12,30 +12,45 @@
 
 namespace m3mw {
 
-inline bool pskVariantIsQpsk(const QString &variant)
+// FT TX timing ownership. CAT/PTT is deliberately armed during the quiet tail
+// of the preceding RX slot. Automatic plans require
+// the full waveform plus the final guard to fit; an explicit operator action
+// may instead resume at the sample position of the current UTC period.
+constexpr int kFtPttPrearmLeadMs = M3FtTiming::pttPrearmLeadMs;
+
+constexpr int kFtLateStartPreparationMs = M3FtTiming::lateStartPreparationMs;
+
+constexpr int kFtSlotEndGuardMs = M3FtTiming::slotEndGuardMs;
+
+constexpr int kFtMinimumLatePartialToneMs = 600;
+
+inline int latestFtFullFrameArmMs(const Ft8Mode::Profile &profile)
 {
-    return variant.trimmed().toUpper().startsWith(QStringLiteral("QPSK"));
+    return M3FtTiming::latestFullFrameArmMs(profile.slotMs, profile.signalMs);
 }
 
-inline double bpskSymbolRateForVariant(const QString &variant)
+inline int latestFtManualPartialStartMs(const Ft8Mode::Profile &profile)
 {
-    const QString v = variant.trimmed().toUpper();
-    if (v.endsWith(QStringLiteral("1000"))) {
-        return 1000.0;
-    }
-    if (v.endsWith(QStringLiteral("500"))) {
-        return 500.0;
-    }
-    if (v.endsWith(QStringLiteral("250"))) {
-        return 250.0;
-    }
-    if (v.endsWith(QStringLiteral("125"))) {
-        return 125.0;
-    }
-    if (v.endsWith(QStringLiteral("63"))) {
-        return 62.5;
-    }
-    return 31.25;
+    const int nominalDelay = profile.shortLabel == QStringLiteral("FT4") ? 300 : 500;
+    return qMax(0, qMin(profile.slotMs-kFtSlotEndGuardMs,
+                        nominalDelay+profile.signalMs)-kFtMinimumLatePartialToneMs);
+}
+
+inline int latestFtManualPartialArmMs(const Ft8Mode::Profile &profile)
+{
+    return qMax(0, latestFtManualPartialStartMs(profile)-kFtLateStartPreparationMs);
+}
+
+inline QString catSettingsKey(const AppSettings &s)
+{
+    return QStringList{
+        s.hamlibCatEnabled ? QStringLiteral("cat1") : QStringLiteral("cat0"),
+        s.hamlibPttEnabled ? QStringLiteral("ptt1") : QStringLiteral("ptt0"),
+        QString::number(s.hamlibRigModel), s.hamlibRigPath, s.hamlibSerialPath, s.hamlibTcpAddress,
+        QString::number(s.hamlibBaudRate), QString::number(s.hamlibDataBits), QString::number(s.hamlibStopBits),
+        s.hamlibHandshake, s.hamlibForceDtr, s.hamlibForceRts, QString::number(s.hamlibPollIntervalMs),
+        s.hamlibTxAudioRoute, s.hamlibTransmitAudioSource, s.pttMethod, s.pttPortName
+    }.join(QStringLiteral("\x1f"));
 }
 
 inline QString rotatorSettingsKey(const AppSettings &s)
@@ -72,16 +87,10 @@ inline QString rotatorSettingsKey(const AppSettings &s)
     return parts.join(QStringLiteral("\x1f"));
 }
 
-inline QString catSettingsKey(const AppSettings &s)
+inline bool uiAppearanceSettingsChanged(const AppSettings &a, const AppSettings &b)
 {
-    return QStringList{
-        s.hamlibCatEnabled ? QStringLiteral("cat1") : QStringLiteral("cat0"),
-        s.hamlibPttEnabled ? QStringLiteral("ptt1") : QStringLiteral("ptt0"),
-        QString::number(s.hamlibRigModel), s.hamlibRigPath, s.hamlibSerialPath, s.hamlibTcpAddress,
-        QString::number(s.hamlibBaudRate), QString::number(s.hamlibDataBits), QString::number(s.hamlibStopBits),
-        s.hamlibHandshake, s.hamlibForceDtr, s.hamlibForceRts, QString::number(s.hamlibPollIntervalMs),
-        s.hamlibTxAudioRoute, s.hamlibTransmitAudioSource, s.pttMethod, s.pttPortName
-    }.join(QStringLiteral("\x1f"));
+    return a.uiTheme != b.uiTheme || a.uiUseThemeFont != b.uiUseThemeFont ||
+           a.uiFontFamily != b.uiFontFamily || a.uiFontPointSize != b.uiFontPointSize;
 }
 
 inline bool decodeTableSettingsChanged(const AppSettings &a, const AppSettings &b)
@@ -92,16 +101,14 @@ inline bool decodeTableSettingsChanged(const AppSettings &a, const AppSettings &
            a.decodeTableRowHeightPx != b.decodeTableRowHeightPx;
 }
 
-inline bool uiAppearanceSettingsChanged(const AppSettings &a, const AppSettings &b)
-{
-    return a.uiTheme != b.uiTheme || a.uiUseThemeFont != b.uiUseThemeFont ||
-           a.uiFontFamily != b.uiFontFamily || a.uiFontPointSize != b.uiFontPointSize;
-}
-
 constexpr int kFtRowRedOutlineRole = Qt::UserRole + 427;
+
 constexpr int kFtOriginalMessageRole = Qt::UserRole + 428;
+
 constexpr int kFtPresentationOnlyRole = Qt::UserRole + 429;
+
 constexpr int kFtDecodeRole = Qt::UserRole + 430;
+
 constexpr int kFtWorkedRole = Qt::UserRole + 431;      // station already in the log
 constexpr int kFtLastQsoUtcRole = Qt::UserRole + 432;  // its latest QSO (UTC)
 constexpr int kFtSlotSeparatorRole = Qt::UserRole + 433;  // "──── 2m ────" row (band)
@@ -112,6 +119,47 @@ constexpr int kFtCountryPrefixRole = Qt::UserRole + 435;   // DXCC primary prefi
 constexpr int kFtWatchedRole = Qt::UserRole + 436;         // station is on the watch list
 constexpr int kFtContinentRole = Qt::UserRole + 437;       // cty.dat continent of the station
 constexpr int kFtLogKeyRole = Qt::UserRole + 440;          // logbook query key of the row's station (FtLogbookLookup)
+
+inline QColor mmColourFromSetting(const QString &name, const QColor &fallback)
+{
+    const QColor colour(name);
+    return colour.isValid() ? colour : fallback;
+}
+
+inline double bpskSymbolRateForVariant(const QString &variant)
+{
+    const QString v = variant.trimmed().toUpper();
+    if (v.endsWith(QStringLiteral("1000"))) {
+        return 1000.0;
+    }
+    if (v.endsWith(QStringLiteral("500"))) {
+        return 500.0;
+    }
+    if (v.endsWith(QStringLiteral("250"))) {
+        return 250.0;
+    }
+    if (v.endsWith(QStringLiteral("125"))) {
+        return 125.0;
+    }
+    if (v.endsWith(QStringLiteral("63"))) {
+        return 62.5;
+    }
+    return 31.25;
+}
+
+inline bool pskVariantIsQpsk(const QString &variant)
+{
+    return variant.trimmed().toUpper().startsWith(QStringLiteral("QPSK"));
+}
+
+inline QString htmlEscaped(const QString &text)
+{
+    QString out = text;
+    out.replace(QChar('&'), QStringLiteral("&amp;"));
+    out.replace(QChar('<'), QStringLiteral("&lt;"));
+    out.replace(QChar('>'), QStringLiteral("&gt;"));
+    return out;
+}
 
 struct ParsedFt8Message
 {
@@ -137,6 +185,21 @@ inline bool isFt8CallsignToken(const QString &token)
     return FtDecodedText::isCallsign(token);
 }
 
+inline bool isFt8AckLikeGridTrap(const QString &token)
+{
+    return FtDecodedText::isAckLikeGridTrap(token);
+}
+
+inline QString cleanFt8Report(QString report)
+{
+    return FtDecodedText::cleanReport(report);
+}
+
+inline QString formatFt8SignalReport(int snrDb, bool acknowledged)
+{
+    return FtDecodedText::formatSignalReport(snrDb, acknowledged);
+}
+
 inline ParsedFt8Message parseFt8MessageText(const QString &message, const QString &myCall)
 {
     const FtDecodedText::ParsedMessage common = FtDecodedText::parse(message, myCall);
@@ -158,6 +221,25 @@ inline ParsedFt8Message parseFt8MessageText(const QString &message, const QStrin
     parsed.contestExchangeLike = common.contestExchangeLike;
     parsed.contestAck = common.contestAck;
     return parsed;
+}
+
+// "X Y RR73" / "X Y 73" of two other stations: Y ends his QSO and is free (answered like a CQ by Auto mode,
+// as "call the station ending a QSO" in WSJT-X/JTDX). Empty for anything else, also for lines to me, double messages and
+// an unresolved hash as sender (an unresolved partner does not matter: the sender is a full call).
+inline QString ft8QsoEndSender(const ParsedFt8Message &parsed)
+{
+    if (parsed.cq || parsed.addressedToMe || parsed.rrr || !(parsed.rr73 || parsed.final73)) return QString();
+    if (parsed.parts.size() != 3 || parsed.text.contains(QLatin1Char(';'))) return QString();
+    const QString last = parsed.parts.at(2);
+    if (last != QStringLiteral("RR73") && last != QStringLiteral("73")) return QString();
+    const QString sender = parsed.senderCall.trimmed().toUpper();
+    if (sender.isEmpty() || !FtDecodedText::isCallsign(sender) || sender != parsed.parts.at(1)) return QString();
+    return sender;
+}
+
+inline bool isFt8CqMessage(const QString &message)
+{
+    return message.trimmed().toUpper().startsWith(QStringLiteral("CQ "));
 }
 
 inline QString ft8CqCallsignFromMessage(const ParsedFt8Message &parsed)
@@ -250,10 +332,46 @@ inline QString ft8MaidenheadGrid4(const QString &grid)
     return QsoMapWidget::maidenheadGrid4(grid);
 }
 
-inline QColor mmColourFromSetting(const QString &name, const QColor &fallback)
+inline bool ft8MaidenheadToLonLat(const QString &grid, QPointF *lonLat)
 {
-    const QColor colour(name);
-    return colour.isValid() ? colour : fallback;
+    return QsoMapWidget::maidenheadToLonLat(grid, lonLat);
 }
 
+inline double ft8DistanceKm(const QPointF &aLonLat, const QPointF &bLonLat)
+{
+    return QsoMapWidget::distanceKm(aLonLat, bLonLat);
+}
+
+// Monotonic milliseconds for the idle clock: a wall-clock step (NTP) must not delay or advance the pause.
+inline qint64 autoIdleClockMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1;
+}
+
+inline FtCqDirective::Station ftCqStationForCall(const QString &call)
+{
+    FtCqDirective::Station station;
+    const CtyCountryFile::LookupResult cty = CtyCountryFile::instance().lookupCallsign(call);
+    if (cty.valid) {
+        station.continent = cty.entity.continent.trimmed().toUpper();
+        station.dxcc = cty.entity.dxcc.trimmed();
+    }
+    return station;
+}
+
+// A caller that may start a QSO automatically must look like a real callsign:
+// prefix + number(s) + suffix in one '/'-part, and a DXCC entity in cty.dat.
+// Catches garbage such as 929OZS or QE0AHG (a-priori false decodes).
+inline bool ftCallerPlausible(const QString &call)
+{
+    const QString c = call.trimmed().toUpper();
+    if (c.isEmpty() || c.contains(QLatin1Char('<')) || c.contains(QStringLiteral("..."))) return false;
+    static const QRegularExpression structure(QStringLiteral("^(?:[A-Z]{1,2}|[A-Z][0-9]|[0-9][A-Z])[0-9]{1,4}[A-Z]{1,4}$"));
+    bool shaped = false;
+    for (const QString &part : c.split(QLatin1Char('/'), Qt::SkipEmptyParts))
+        if (structure.match(part).hasMatch()) shaped = true;
+    if (!shaped) return false;
+    const CtyCountryFile &cty = CtyCountryFile::instance();
+    return !cty.isLoaded() || cty.lookupCallsign(c).valid;
+}
 } // namespace m3mw
