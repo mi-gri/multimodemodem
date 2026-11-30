@@ -1,5 +1,5 @@
 #pragma once
-// Helpers of MainWindow shared by mainwindow.cpp and the split-off *Ui.cpp files (FT decode table).
+// Helpers of MainWindow shared by mainwindow.cpp and the files split off it (FtDecodeTableUi.cpp and others).
 // Moved unchanged out of the anonymous namespace of mainwindow.cpp; only "inline" was added.
 
 #include "modems/ft8/FtDecodedText.h"

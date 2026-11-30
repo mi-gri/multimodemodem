@@ -16,7 +16,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
-#include "MainWindowFtDetail.h"
+#include "MainWindowDetail.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"

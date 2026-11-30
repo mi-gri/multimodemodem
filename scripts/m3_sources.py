@@ -1,13 +1,28 @@
-"""Shared reader for the source checks: MainWindow is implemented in mainwindow.cpp and the split-off *Ui.cpp files."""
+"""Shared reader for the source checks: MainWindow is implemented in mainwindow.cpp and the files split off it."""
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SKIP = ('third_party', 'tests', 'tools', 'scripts')
+DEF = re.compile(r'^[A-Za-z_][^;{}()\n]*\bMainWindow::~?[A-Za-z_][A-Za-z0-9_]*\(', re.M)
+
+
+def mainwindow_files():
+    """mainwindow.cpp first, then every other .cpp of the source tree that defines MainWindow members."""
+    files = [ROOT / 'mainwindow.cpp']
+    for f in sorted(ROOT.rglob('*.cpp')):
+        rel = f.relative_to(ROOT).as_posix()
+        top = rel.split('/')[0]
+        if rel == 'mainwindow.cpp' or top in SKIP or top.startswith('build') or f.name.startswith('moc_'):
+            continue
+        if DEF.search(f.read_text(encoding='utf-8', errors='replace')):
+            files.append(f)
+    return files
 
 
 def mainwindow_sources():
-    """mainwindow.cpp followed by every *Ui.cpp, as one text (checks that look for a statement anywhere)."""
-    files = [ROOT / 'mainwindow.cpp'] + sorted(ROOT.glob('*Ui.cpp'))
-    return '\n'.join(f.read_text(encoding='utf-8') for f in files)
+    """All MainWindow sources as one text (checks that look for a statement anywhere)."""
+    return '\n'.join(f.read_text(encoding='utf-8', errors='replace') for f in mainwindow_files())
 
 
 def function_body(signature_start):

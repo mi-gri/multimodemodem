@@ -3,7 +3,7 @@
 
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
-#include "MainWindowFtDetail.h"
+#include "MainWindowDetail.h"
 #include "dxcc/CtyCountryFile.h"
 #include "modems/ft8/FtDecodeColours.h"
 #include "modems/ft8/FtDecodeFilter.h"

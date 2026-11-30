@@ -6,7 +6,7 @@
       mainwindow.cpp and appends it to <target.cpp>, in the order given. The text is not edited.
   mainwindow_split.py verify <git revision>
       Every MainWindow function definition of <revision> must exist exactly once in the working tree, with
-      exactly the same text, and no new one may appear (all MainWindow sources: mainwindow.cpp and *Ui.cpp).
+      exactly the same text, and no new one may appear (all .cpp files that define MainWindow members).
 """
 import re
 import subprocess
@@ -17,17 +17,37 @@ ROOT = Path(__file__).resolve().parents[1]
 DEF = re.compile(r'^[A-Za-z_][^;{}()]*\bMainWindow::(~?[A-Za-z_][A-Za-z0-9_]*)\(', re.M)
 
 
+SKIP = ('build', 'third_party', 'tests', 'tools', 'scripts')
+
+
+def implements_mainwindow(text):
+    return DEF.search(text) is not None
+
+
 def sources_in_tree():
-    files = [ROOT / 'mainwindow.cpp'] + sorted(ROOT.glob('*Ui.cpp'))
-    return {f.name: f.read_text(encoding='utf-8') for f in files}
+    out = {}
+    for f in sorted(ROOT.rglob('*.cpp')):
+        rel = f.relative_to(ROOT).as_posix()
+        if rel.split('/')[0] in SKIP or rel.startswith('build') or Path(rel).name.startswith('moc_'):
+            continue
+        text = f.read_text(encoding='utf-8', errors='replace')
+        if implements_mainwindow(text):
+            out[rel] = text
+    return out
 
 
 def sources_at(rev):
-    names = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--name-only', rev], check=True,
+    names = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '-r', '--name-only', rev], check=True,
                            capture_output=True, text=True).stdout.split()
-    names = [n for n in names if n == 'mainwindow.cpp' or n.endswith('Ui.cpp')]
-    return {n: subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:{n}'], check=True,
-                              capture_output=True, text=True).stdout for n in names}
+    out = {}
+    for n in names:
+        if not n.endswith('.cpp') or n.split('/')[0] in SKIP or n.startswith('build'):
+            continue
+        text = subprocess.run(['git', '-C', str(ROOT), 'show', f'{rev}:{n}'], check=True,
+                              capture_output=True, text=True, errors='replace').stdout
+        if implements_mainwindow(text):
+            out[n] = text
+    return out
 
 
 def blocks(text):
@@ -67,13 +87,16 @@ def move(target, functions):
     moved = []
     for func in functions:
         found = [b for b in blocks(text) if b[0] == func]
-        if len(found) != 1:
-            sys.exit(f'{func}: {len(found)} definitions in mainwindow.cpp (need exactly one)')
-        _, start, end = found[0]
-        moved.append(text[start:end])
-        if text[end:end + 1] == '\n':
-            end += 1   # the blank line after the function goes with it
-        text = text[:start] + text[end:]
+        if not found:
+            sys.exit(f'{func}: no definition in mainwindow.cpp')
+        for _, start, end in reversed(found):   # overloads: all of them, in file order
+            moved.insert(len(moved) - 0, None)
+            moved[-1] = text[start:end]
+            if text[end:end + 1] == '\n':
+                end += 1   # the blank line after the function goes with it
+            text = text[:start] + text[end:]
+        if len(found) > 1:
+            moved[-len(found):] = list(reversed(moved[-len(found):]))
     target_path = ROOT / target
     existing = target_path.read_text(encoding='utf-8') if target_path.exists() else ''
     if existing and not existing.endswith('\n\n'):
