@@ -568,7 +568,7 @@ void MainWindow::updateAutoStageStatus()
     }
     if (m_ft8AutoModeEnabled && !m_autoStagePaused && !m_ft8OperatorStopLatched && m_autoPlanner.stage() != 0) {
         if (waitingForStation())
-            text += QStringLiteral(" - ") + uiText("ft_wait_status", "waiting for %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", ")));
+            text += QStringLiteral(" - ") + uiText("ft_wait_status", "wanted: %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", ")));
         const bool idleSuspended = waitingForStation() && m_settings.ftWaitOnlyThese;
         if (!idleSuspended && m_settings.ftAutoIdleMinutes > 0 && m_autoIdle.running()) {
             text += QStringLiteral(" - ") + uiText("ft_idle_status", "pause in %1 min without a QSO")
@@ -1586,7 +1586,7 @@ bool MainWindow::ftOwnActivityRecent() const
 QString MainWindow::ftQueuedCallerRefusal(const Ft8RxDecoder::Decode &decode, const QString &call, bool calledDuringActivity) const
 {
     if (decode.apDecode) return QStringLiteral("a-priori (AP) decode");
-    if (waitOnlyBlocks(call)) return QStringLiteral("only the stations you are waiting for are answered");
+    if (waitOnlyBlocks(call)) return QStringLiteral("only wanted stations are answered");
     if (ftOperatorBlocked(call)) return QStringLiteral("cleared by you (Clear DX), 15 minutes");
     if (!ftCallerPlausible(call)) return QStringLiteral("implausible callsign");
     const QString filter = ftAutoQsoFilterReason(call);

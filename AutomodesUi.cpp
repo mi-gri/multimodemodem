@@ -175,7 +175,7 @@ void MainWindow::buildAutomodesDialog()
     m_automodesWaitEdit = new QLineEdit(idleBox);
     m_automodesWaitEdit->setText(m_settings.ftWaitStations.join(QStringLiteral(", ")));
     m_automodesWaitEdit->setPlaceholderText(uiText("automodes_wait_hint", "callsigns, separated by commas"));
-    m_automodesWaitEdit->setToolTip(uiText("automodes_wait_tip", "Stage 1: stations you are waiting for. Their CQs and calls come first in the queue. With \"Answer only these stations\" the idle pause is suspended while one of them is not worked yet. A station leaves the list when the QSO with it is complete."));
+    m_automodesWaitEdit->setToolTip(uiText("automodes_wait_tip", "Stage 1: wanted stations. Their CQs and calls come first in the queue. With \"Answer only these stations\" the idle pause is suspended while one of them is not worked yet. A station leaves the list when the QSO with it is complete."));
     connect(m_automodesWaitEdit, &QLineEdit::editingFinished, this, [this]() {
         QStringList calls;
         QStringList rejected;
@@ -185,7 +185,7 @@ void MainWindow::buildAutomodesDialog()
             else if (!calls.contains(c)) calls << c;
         }
         if (!rejected.isEmpty()) {
-            appendLog(uiText("ft_wait_rejected_log", "Not a callsign, ignored in the waiting list: %1").arg(rejected.join(QStringLiteral(", "))));
+            appendLog(uiText("ft_wait_rejected_log", "Not a callsign, ignored in the wanted list: %1").arg(rejected.join(QStringLiteral(", "))));
             const QSignalBlocker block(m_automodesWaitEdit);
             m_automodesWaitEdit->setText(calls.join(QStringLiteral(", ")));
         }
@@ -194,7 +194,7 @@ void MainWindow::buildAutomodesDialog()
         restartAutoIdle();
         updateAutoStageStatus();
     });
-    iform->addRow(uiText("automodes_wait", "Waiting for (stage 1)"), m_automodesWaitEdit);
+    iform->addRow(uiText("automodes_wait", "Wanted stations (stage 1)"), m_automodesWaitEdit);
     m_automodesWaitOnly = new QCheckBox(uiText("automodes_wait_only", "Answer only these stations"), idleBox);
     m_automodesWaitOnly->setChecked(m_settings.ftWaitOnlyThese);
     m_automodesWaitOnly->setToolTip(uiText("automodes_wait_only_tip", "Stage 1 with a station list: only the listed stations are answered, nobody else."));

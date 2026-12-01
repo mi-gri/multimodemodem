@@ -513,7 +513,7 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
     if (decision.startsQso && !m_ftSession.qsoActive && !ftOperatorEngaged()) {
         // Unsolicited caller: needs automatic TX, the switch "Answer calls without own
         // CQ" (Filter menu) and a country/continent that is not blocked.
-        const QString blockReason = waitOnlyBlocks(parsed.senderCall) ? QStringLiteral("only the stations you are waiting for are answered")
+        const QString blockReason = waitOnlyBlocks(parsed.senderCall) ? QStringLiteral("only wanted stations are answered")
                                                                      : ftAutoQsoFilterReason(parsed.senderCall);
         const bool answersCalls = m_settings.ftAnswerUnsolicited || m_ftServingSolicitedCaller || ftOwnActivityRecent();
         if (!(autoStageActive() && autoTxPermitted() && m_autoPlanner.stage() != 0 && answersCalls) || !blockReason.isEmpty()) {
@@ -866,7 +866,7 @@ void MainWindow::completeFt8Qso(const QString &reason)
             const QSignalBlocker block(m_automodesWaitEdit);
             m_automodesWaitEdit->setText(m_settings.ftWaitStations.join(QStringLiteral(", ")));
         }
-        appendLog(uiText("ft_wait_done_log", "%1 is worked: removed from the stations you are waiting for.").arg(completedCall));
+        appendLog(uiText("ft_wait_done_log", "%1 is worked: no longer wanted.").arg(completedCall));
     }
 
     m_ftSession.qsoActive = false;
