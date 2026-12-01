@@ -12,11 +12,23 @@
 
 namespace m3mw {
 
+inline const QRegularExpression kRegexNotCallsignChars(QStringLiteral("[^A-Z0-9/]+"));
+
 inline const QRegularExpression kRegexDigit(QStringLiteral("\\d"));
 
 inline const QRegularExpression kRegexRReportWord(QStringLiteral("\\bR[+-]?[0-9]{2}\\b"));
 
 inline const QRegularExpression kRegexReportWord(QStringLiteral("\\b[+-]?[0-9]{2}\\b"));
+
+inline const QRegularExpression kRegexWhitespaceRun(QStringLiteral("\\s+"));
+
+inline const QRegularExpression kRegexGridCi(QStringLiteral("^[A-R]{2}[0-9]{2}([A-X]{2})?$"), QRegularExpression::CaseInsensitiveOption);
+
+inline const QRegularExpression kRegexReport(QStringLiteral("^[+-]\\d{2}$"));
+
+inline const QRegularExpression kRegexRReport(QStringLiteral("^R[+-]\\d{2}$"));
+
+inline const QRegularExpression kRegexTrailingRReport(QStringLiteral("\\sR[+-]\\d{2}$"));
 
 inline const QRegularExpression kRegexContestLocator(QStringLiteral("^[A-R]{2}\\d{2}(?:[A-X]{2})?$"));
 
@@ -34,11 +46,31 @@ inline const QRegularExpression kRegexContestAge(QStringLiteral("^\\d{1,3}$"));
 
 inline const QRegularExpression kRegexContestName(QStringLiteral("^[A-Z]{2,12}$"));
 
+// Waterfall FFT resolution per mode (DspEngine::setTargetBinHz); 0 = default.
+inline double waterfallTargetBinHz(const QString &modeName)
+{
+    if (modeName == QStringLiteral("FT8")) return 1.5;  // ~JTDX/WSJT-X FT8 wide graph
+    if (modeName == QStringLiteral("FT4")) return 3.0;  // shorter symbols, wider tones
+    // WSPR: tones 1.46 Hz apart, a signal is about 6 Hz wide; 65536 points at
+    // 48 kHz (0.73 Hz) over 600 Hz give a bin per one or two pixels.
+    if (WsprMode::isMode(modeName)) return 0.7;
+    return 0.0;
+}
+
 // Waterfall settings key of a mode (Settings > Appearance > Waterfall).
 inline QString waterfallModeKey(const QString &modeName)
 {
     if (RadioTelescopeMode::isMode(modeName)) return QStringLiteral("RT");
     return M3StandardFrequencies::listModeForName(modeName);
+}
+
+// T/R period whose starts the waterfall marks with a line and the UTC; 0 = none.
+inline int waterfallPeriodMs(const QString &modeName)
+{
+    if (modeName == QStringLiteral("FT8")) return 15000;
+    if (modeName == QStringLiteral("FT4")) return 7500;
+    if (WsprMode::isMode(modeName)) return 120000;
+    return 0;
 }
 
 // FT TX timing ownership. CAT/PTT is deliberately armed during the quiet tail
@@ -166,15 +198,37 @@ constexpr int kFtPresentationOnlyRole = Qt::UserRole + 429;
 constexpr int kFtDecodeRole = Qt::UserRole + 430;
 
 constexpr int kFtWorkedRole = Qt::UserRole + 431;      // station already in the log
+
 constexpr int kFtLastQsoUtcRole = Qt::UserRole + 432;  // its latest QSO (UTC)
+
 constexpr int kFtSlotSeparatorRole = Qt::UserRole + 433;  // "──── 2m ────" row (band)
+
 constexpr int kFtLogPendingSinceRole = Qt::UserRole + 434; // logbook status asked at (ms since epoch), 0 = known
+
 constexpr int kFtLastLogStatusRole = Qt::UserRole + 439;   // last logbook answer of the row, kept while it is asked again
+
 constexpr int kFtLogbookRecentHours = 24;            // logbook lookup "recent" window (diagnostics only)
+
 constexpr int kFtCountryPrefixRole = Qt::UserRole + 435;   // DXCC primary prefix of the station (cty.dat)
+
 constexpr int kFtWatchedRole = Qt::UserRole + 436;         // station is on the watch list
+
 constexpr int kFtContinentRole = Qt::UserRole + 437;       // cty.dat continent of the station
 constexpr int kFtLogKeyRole = Qt::UserRole + 440;          // logbook query key of the row's station (FtLogbookLookup)
+
+// With the "worked" filter on, a new row stays hidden while its logbook status
+// is pending, so it does not flash up and vanish again; after this time it is
+// shown anyway (logbook slow or unavailable).
+constexpr qint64 kFtLogPendingHideMs = 2500;
+
+constexpr int kFtRxFocusHz = 10;   // lines within this distance of the RX marker pass every view filter (WSJT-X Rx window)
+
+inline QString normalizeFtFilterCall(QString call)
+{
+    call = call.trimmed().toUpper();
+    call.remove(kRegexNotCallsignChars);
+    return call;
+}
 
 inline QColor mmColourFromSetting(const QString &name, const QColor &fallback)
 {
@@ -255,6 +309,18 @@ inline bool selectDocumentRange(QTextCursor &cursor, int start, int end)
     return true;
 }
 
+inline QString ft8StatusColour(const QString &state)
+{
+    const QString lower = state.toLower();
+    if (lower.contains(QStringLiteral("not")) || lower.contains(QStringLiteral("slow")) || lower.contains(QStringLiteral("warning")) || lower.contains(QStringLiteral("unknown"))) {
+        return M3Ui::themeColor(M3Ui::ThemeColorRole::Negative).name();
+    }
+    if (lower.contains(QStringLiteral("synced")) || lower.contains(QStringLiteral("locked")) || lower.contains(QStringLiteral("ok")) || lower.contains(QStringLiteral("none"))) {
+        return M3Ui::themeColor(M3Ui::ThemeColorRole::Positive).name();
+    }
+    return M3Ui::themeColor(M3Ui::ThemeColorRole::MutedText).name();
+}
+
 inline QString htmlEscaped(const QString &text)
 {
     QString out = text;
@@ -262,6 +328,167 @@ inline QString htmlEscaped(const QString &text)
     out.replace(QChar('<'), QStringLiteral("&lt;"));
     out.replace(QChar('>'), QStringLiteral("&gt;"));
     return out;
+}
+
+inline QString friendlyAudioName(const QString &backendName)
+{
+    if (backendName.trimmed().isEmpty()) {
+        return "Unknown audio device";
+    }
+
+    if (backendName == "default") {
+        return "Default";
+    }
+
+    QString name = backendName;
+
+    name.replace("alsa_input.", "Input: ");
+    name.replace("alsa_output.", "Output: ");
+    name.replace("pci-0000_00_1f.3-platform-", "");
+    name.replace("platform-", "");
+    name.replace("__", " ");
+    name.replace("_", " ");
+    name.replace(".", " ");
+    name.replace("source", "");
+    name.replace("sink", "");
+    name.replace("hw ", "hw:");
+
+    name = name.simplified();
+
+    if (name.length() > 72) {
+        name = name.left(69) + "...";
+    }
+
+    return name;
+}
+
+using WavStreamFormat = M3Audio::WavFileFormat;
+
+struct FaxLinePreset
+{
+    QString key;
+    QString label;
+    int lpm = 120;
+    int lines = 3000;
+    int blackHz = 1500;
+    int whiteHz = 2300;
+    QString details;
+};
+
+inline QList<FaxLinePreset> weatherFaxLinePresets()
+{
+    return {
+        {
+            "CUSTOM",
+            "Custom / manual",
+            120,
+            3000,
+            1500,
+            2300,
+            "Manual station. Set LPM, tone range and RX frequency by hand."
+        },
+        {
+            "DWD_PINNEBERG",
+            "Hamburg / Pinneberg - DDH3 DDK3 DDK6",
+            120,
+            3000,
+            1500,
+            2300,
+            "Germany DWD Pinneberg. Example RF kHz: 3855.0, 7880.0, 13882.5. North Atlantic and Europe weather charts."
+        },
+        {
+            "UK_NORTHWOOD_GYA",
+            "Northwood UK - GYA",
+            120,
+            3000,
+            1500,
+            2300,
+            "UK Northwood. Example RF kHz: 2618.5, 4610.0, 8040.0, 11086.5. Atlantic, British Isles and northern Mediterranean."
+        },
+        {
+            "NOAA_BOSTON_NMF",
+            "NOAA / USCG Boston - NMF",
+            120,
+            3000,
+            1500,
+            2300,
+            "NOAA/USCG Boston. Example RF kHz: 4235.0, 6340.5, 9110.0, 12750.0. Good night-time transatlantic target."
+        },
+        {
+            "NOAA_POINT_REYES_NMC",
+            "NOAA / USCG Point Reyes - NMC",
+            120,
+            3000,
+            1500,
+            2300,
+            "NOAA/USCG Point Reyes. Example RF kHz: 4346.0, 8682.0, 12786.0, 17151.2, 22527.0."
+        },
+        {
+            "JAPAN_JMH",
+            "Tokyo Japan - JMH",
+            120,
+            3000,
+            1500,
+            2300,
+            "Tokyo/JMH. Example RF kHz: 3622.5, 7795.0, 13988.5, 18220.0."
+        },
+        {
+            "AUSTRALIA_VMC",
+            "Australia Melbourne - VMC",
+            120,
+            3000,
+            1500,
+            2300,
+            "Australia VMC. Example RF kHz: 5100.0, 11030.0, 13920.0."
+        },
+        {
+            "AUSTRALIA_VMW",
+            "Australia Charleville - VMW",
+            120,
+            3000,
+            1500,
+            2300,
+            "Australia VMW. Example RF kHz: 5755.0, 7535.0."
+        },
+        {
+            "GENERIC_120LPM",
+            "Generic HF WEFAX 120 LPM / IOC 576",
+            120,
+            3000,
+            1500,
+            2300,
+            "Generic HF radiofax. Decode until end/control tone or end-of-signal timeout."
+        },
+        {
+            "GENERIC_60LPM",
+            "Generic slow 60 LPM",
+            60,
+            3000,
+            1500,
+            2300,
+            "Slow line-rate test preset."
+        },
+        {
+            "GENERIC_240LPM",
+            "Generic fast 240 LPM",
+            240,
+            3000,
+            1500,
+            2300,
+            "Fast line-rate test preset."
+        }
+    };
+}
+
+inline FaxLinePreset presetByKey(const QString &key)
+{
+    for (const FaxLinePreset &preset : weatherFaxLinePresets()) {
+        if (preset.key == key) {
+            return preset;
+        }
+    }
+
+    return weatherFaxLinePresets().first();
 }
 
 struct RttyPreset
@@ -502,6 +729,13 @@ inline QString ft8QsoEndSender(const ParsedFt8Message &parsed)
     return sender;
 }
 
+// The number of a standard message as WSJT-X/JTDX show it: Tx1 locator, Tx2 report, Tx3 R-report, Tx4 RR73, Tx5 73,
+// Tx6 CQ (m³'s message index 0 is the CQ).
+inline int ftTxNumber(int messageIndex)
+{
+    return messageIndex == 0 ? 6 : messageIndex;
+}
+
 inline bool isFt8CqMessage(const QString &message)
 {
     return message.trimmed().toUpper().startsWith(QStringLiteral("CQ "));
@@ -537,6 +771,15 @@ inline bool isFt8DirectReplyToMyCall(const ParsedFt8Message &parsed, const QStri
 
     return !FtDecodedText::callMatches(parsed.senderCall, my);
 }
+
+struct Ft8DecodeDisplayInfo
+{
+    QString callsign;
+    QString locator;
+    QString country;
+    QString countryDxcc;
+    QString countryTooltip;
+};
 
 inline QString ft8PrimaryCallsignForDisplay(const ParsedFt8Message &parsed, const QString &myCall)
 {
@@ -592,6 +835,18 @@ inline QStringList ft8HighlightCandidateCallsigns(const ParsedFt8Message &parsed
     return calls;
 }
 
+inline bool ft8GridIsDisplaySafe(const ParsedFt8Message &parsed)
+{
+    const QString grid = parsed.grid.trimmed().left(4).toUpper();
+    if (!FtDecodedText::isGrid(grid) || FtDecodedText::isAckLikeGridTrap(grid)) {
+        return false;
+    }
+    if (parsed.final73 || parsed.rr73 || parsed.rrr || !parsed.report.isEmpty() || parsed.contestAck || parsed.contestExchangeLike) {
+        return false;
+    }
+    return true;
+}
+
 inline QString ft8MaidenheadGrid4(const QString &grid)
 {
     return QsoMapWidget::maidenheadGrid4(grid);
@@ -605,6 +860,40 @@ inline bool ft8MaidenheadToLonLat(const QString &grid, QPointF *lonLat)
 inline double ft8DistanceKm(const QPointF &aLonLat, const QPointF &bLonLat)
 {
     return QsoMapWidget::distanceKm(aLonLat, bLonLat);
+}
+
+inline Ft8DecodeDisplayInfo makeFt8DecodeDisplayInfo(const ParsedFt8Message &parsed,
+                                              const QString &myCall,
+                                              const QString &knownLocator)
+{
+    Ft8DecodeDisplayInfo info;
+    info.callsign = ft8PrimaryCallsignForDisplay(parsed, myCall);
+
+    if (ft8GridIsDisplaySafe(parsed)) {
+        info.locator = parsed.grid.trimmed().left(4).toUpper();
+    } else {
+        const QString loc = knownLocator.trimmed().left(4).toUpper();
+        if (FtDecodedText::isGrid(loc) && !FtDecodedText::isAckLikeGridTrap(loc)) {
+            info.locator = loc;
+        }
+    }
+
+    if (!info.callsign.isEmpty()) {
+        const CtyCountryFile::LookupResult cty = CtyCountryFile::instance().lookupCallsign(info.callsign);
+        if (cty.valid) {
+            info.country = cty.entity.name;
+            info.countryDxcc = cty.entity.dxcc;
+            info.countryTooltip = QStringLiteral("DXCC %1 (%6), %2, prefix %3, CQ %4, ITU %5")
+                                      .arg(cty.entity.dxcc,
+                                           cty.entity.continent,
+                                           cty.matchedToken,
+                                           QString::number(cty.entity.cqZone),
+                                           QString::number(cty.entity.ituZone),
+                                           cty.entity.primaryPrefix);
+        }
+    }
+
+    return info;
 }
 
 // Headless test runs (offscreen/minimal platform) share settings.m3cfg with the
@@ -852,6 +1141,21 @@ inline int activeContestProfileCount(const RttyContestRules &rules)
     return count;
 }
 
+// QLCDNumber digit geometry (as Qt draws it, qlcdnumber.cpp drawString):
+// segment length from width and height, digits centred, small decimal points
+// take two fifths of a segment.  Index 0 is the leftmost digit.
+inline void lcdDigitGeometry(const QLCDNumber *lcd, int *xOffset, int *xAdvance, int *segLen, int *yOffset)
+{
+    const int n = qMax(1, lcd->digitCount());
+    const int digitSpace = lcd->smallDecimalPoint() ? 2 : 1;
+    const int xSegLen = lcd->width() * 5 / (n * (5 + digitSpace) + digitSpace);
+    const int ySegLen = lcd->height() * 5 / 12;
+    *segLen = qMax(1, qMin(xSegLen, ySegLen));
+    *xAdvance = *segLen * (5 + digitSpace) / 5;
+    *xOffset = (lcd->width() - n * *xAdvance + *segLen / 5) / 2;
+    *yOffset = (lcd->height() - *segLen * 2) / 2;
+}
+
 // Monotonic milliseconds for the idle clock: a wall-clock step (NTP) must not delay or advance the pause.
 inline qint64 autoIdleClockMs()
 {
@@ -884,4 +1188,5 @@ inline bool ftCallerPlausible(const QString &call)
     const CtyCountryFile &cty = CtyCountryFile::instance();
     return !cty.isLoaded() || cty.lookupCallsign(c).valid;
 }
+
 } // namespace m3mw

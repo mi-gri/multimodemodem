@@ -1,0 +1,473 @@
+// Menus and dialogs of MainWindow: menu bar, help, About, runtime log.
+// Split off mainwindow.cpp unchanged (refactoring of mainwindow.cpp, see tools/mainwindow_split.py).
+
+#include <chrono>
+#include <QScopedValueRollback>
+#include "utils/ButtonFeedback.h"
+#include "utils/AppIcon.h"
+#include "utils/ApplicationIdentity.h"
+#include "runtime/SessionDiagnostics.h"
+#include "modems/ft8/FtDiagnostics.h"
+#include "widgets/CqSpots.h"
+#include "modems/ft8/FtDecodeFilter.h"
+#include "modems/ft8/FtDecodeColours.h"
+#include "widgets/DecodeTableClipboard.h"
+#include "widgets/RxNoiseBlankerMenu.h"
+#include "callsign/QrzLookupPanel.h"
+#include "updates/UpdateController.h"
+#include "logbook/AsyncLogbook.h"
+#include "runtime/WeakSignalTxPreparer.h"
+#include "logbook/CqWwRtty.h"
+#include "mainwindow.h"
+#include <QScopedValueRollback>
+#include "dialogs/AutoModeNoticeDialog.h"
+#include "utils/BandPolicy.h"
+#include "audio/AudioDeviceCache.h"
+#include "utils/StartupTrace.h"
+#include "runtime/SstvImageArchive.h"
+#include "audio/RadioBandPower.h"
+#include "M3BuildInfo.h"
+#include "M3Version.h"
+#include "ui_mainwindow.h"
+#include "dialogs/HelpDialog.h"
+#include "dialogs/LogbookDialog.h"
+#include "dialogs/SstvImageEditorDialog.h"
+#include "modems/sstv/SstvModeDefinition.h"
+#include "modems/ft8/Ft8Mode.h"
+#include "modems/ft8/FtTimingPolicy.h"
+#include "modems/ft8/Ft8RxDecoder.h"
+#include "modems/ft8/FtCqDirective.h"
+#include "modems/ft8/FtDecodedText.h"
+#include "modems/ft8/FtQsoSequencer.h"
+#include "modems/ft8/FtStandardMessageSet.h"
+#include "modems/sstv/tx/SstvTransmitter.h"
+#include "modems/rtty/tx/RttyTransmitter.h"
+#include "modems/bpsk31/tx/Bpsk31Transmitter.h"
+#include "modems/cw/tx/CwTransmitter.h"
+#include "modems/cw/tx/CwSerialTransmitter.h"
+#include "modems/mfsk/tx/MfskTransmitter.h"
+#include "modems/hell/tx/HellschreiberTransmitter.h"
+#include "core/tx/TuneModulator.h"
+#include "modems/ft8/tx/Ft8Transmitter.h"
+#include "modems/radiotelescope/RadioTelescopeMode.h"
+#include "rotator/RotatorPeakSearch.h"
+#include "modems/msk144/Msk144Mode.h"
+#include "modems/msk144/tx/Msk144Transmitter.h"
+#include "modems/js8/Js8Mode.h"
+#include "utils/StandardFrequencies.h"
+#include "modems/q65/tx/Q65Transmitter.h"
+#include "modems/wspr/WsprMode.h"
+#include "utils/UiScale.h"
+#include "utils/RuntimeI18n.h"
+#include "utils/CockpitTheme.h"
+#include "utils/SystemResourceManager.h"
+#include "modems/weatherfax/tx/WeatherFaxTransmitter.h"
+#include "widgets/RttyScopeWidget.h"
+#include "dxcc/CtyCountryFile.h"
+#include "dxcc/CtyUpdater.h"
+#include "network/WavelogPendingLog.h"
+#include "utils/ProductName.h"
+#include "network/PskReporter.h"
+#include "rig/HamlibController.h"
+#include "dsp/cpu/CpuFeatures.h"
+#include "third_party/decodium_gpl/port/NtpClient.hpp"
+#include "audio/WavFileReader.h"
+#include "audio/TxLevel.h"
+#include "network/QsoUdpBroadcaster.h"
+#include "network/WavelogClient.h"
+#include <QAction>
+#include <QActionGroup>
+#include <QApplication>
+#include <QMetaType>
+#include <QTabWidget>
+#include <QTabBar>
+#include <QTableView>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QHeaderView>
+#include <QRadioButton>
+#include <QAbstractButton>
+#include <QAbstractItemView>
+#include <QAbstractItemModel>
+#include <QAbstractSpinBox>
+#include <algorithm>
+#include <complex>
+#include <vector>
+#include <utility>
+#include <QByteArray>
+#include <QBrush>
+#include <QCheckBox>
+#include <QCoreApplication>
+#include <QDebug>
+#include <QIcon>
+#include <QColor>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDir>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFrame>
+#include <QFont>
+#include <QFontDatabase>
+#include <QFontMetrics>
+#include <QGridLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <memory>
+#include <limits>
+#include <QProgressBar>
+#include <QPlainTextEdit>
+#include <QLabel>
+#include <QLCDNumber>
+#include <QImageReader>
+#include <QInputDialog>
+#include <QGroupBox>
+#include <QToolButton>
+#include <QIODevice>
+#include <QLineEdit>
+#include <QRegularExpressionValidator>
+#include <QLocale>
+#include <QList>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <cmath>
+#include <QEvent>
+#include <QProgressDialog>
+#include <QPixmap>
+#include <QPointer>
+#include <QThreadPool>
+#include <QPainter>
+#include <QPair>
+#include <QPen>
+#include <QPushButton>
+#include <QScrollArea>
+#include "widgets/CurrentPageStack.h"
+#include <QScrollBar>
+#include <QScreen>
+#include <QSerialPortInfo>
+#include <QScopedValueRollback>
+#include <QSemaphore>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QStyle>
+#include <cmath>
+#include <QSignalBlocker>
+#include <QUuid>
+#include <QSize>
+#include <QSizePolicy>
+#include <QSlider>
+#include <QSpinBox>
+#include <QWidgetAction>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTextCharFormat>
+#include <QTextEdit>
+#include <QTextStream>
+#include <QRegularExpression>
+#include <QJsonArray>
+#include <QJsonValue>
+#include <QSet>
+#include <functional>
+#include <QRandomGenerator>
+#include <QStringList>
+#include <QSplitter>
+#include <QSpacerItem>
+#include <QStyledItemDelegate>
+#include <QThread>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QTextBrowser>
+#include <QWhatsThis>
+#include <QKeySequence>
+#include <QtMath>
+#include <cstring>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#include <QAudioDevice>
+#include <QMediaDevices>
+#else
+#include <QAudio>
+#include <QAudioDeviceInfo>
+#endif
+#include "widgets/LedVuMeterWidget.h"
+#include "widgets/Ft8SlotClockWidget.h"
+#include "MainWindowDetail.h"   // after all includes: its helpers use them
+
+using namespace m3mw;
+
+// ---------------------------------------------------------------------------
+// Menu bar: File | Mode | Station | Operation | Filter | Decode | View | Tools | Help,
+// plus an always visible Auto mode switch in the corner.  The pages of the
+// unified Settings window are reachable directly from the menus (F2 still opens
+// the whole window).
+void MainWindow::rebuildMenuBar()
+{
+    if (m_menuStation != nullptr || ui == nullptr || ui->menubar == nullptr) return;
+    QMenuBar *bar = ui->menubar;
+    const auto newMenu = [this]() {
+        auto *menu = new QMenu(this);
+        hardenPopupMenuForFullscreen(menu);
+        menu->setToolTipsVisible(true);
+        return menu;
+    };
+    m_menuStation = newMenu();
+    m_menuOperation = newMenu();
+    m_menuView = newMenu();
+    m_menuTools = newMenu();
+    using Page = AppSettingsDialog::InitialPage;
+    const auto addPage = [this](QMenu *menu, const QString &id, Page page) {
+        QAction *action = menu->addAction(QString());
+        m_menuActions.insert(id, action);
+        connect(action, &QAction::triggered, this, [this, page]() { showAppSettingsDialogPage(page); });
+    };
+    addPage(m_menuStation, QStringLiteral("user_qth"), Page::UserQthMacros);
+    addPage(m_menuStation, QStringLiteral("audio_cat"), Page::AudioPtt);
+    addPage(m_menuStation, QStringLiteral("rotator"), Page::Rotator);
+    addPage(m_menuStation, QStringLiteral("calibration"), Page::SoundCardCalibration);
+    addPage(m_menuStation, QStringLiteral("logbook"), Page::Logbook);
+    m_menuStation->addSeparator();
+    if (m_actionAppSettings != nullptr) {
+        bar->removeAction(m_actionAppSettings);
+        m_menuStation->addAction(m_actionAppSettings);   // F2: the whole Settings window
+    }
+    addPage(m_menuOperation, QStringLiteral("bands"), Page::Bands);
+    addPage(m_menuOperation, QStringLiteral("frequencies"), Page::Frequencies);
+    addPage(m_menuOperation, QStringLiteral("scheduler"), Page::Scheduler);
+    m_menuOperation->addSeparator();
+    m_actAutoMode = m_menuOperation->addAction(QString());
+    m_actAutoMode->setCheckable(true);
+    connect(m_actAutoMode, &QAction::triggered, this, [this](bool on) { setAutoModeEnabledFromUi(on); });
+    if (m_menuDecode != nullptr) {
+        m_menuDecode->addSeparator();
+        addPage(m_menuDecode, QStringLiteral("ft_decoder"), Page::FtDecoder);
+    }
+    addPage(m_menuView, QStringLiteral("display"), Page::Display);
+    if (m_menuLanguage != nullptr) {
+        bar->removeAction(m_menuLanguage->menuAction());
+        m_menuView->addMenu(m_menuLanguage);
+    }
+    addPage(m_menuTools, QStringLiteral("diagnostics"), Page::Diagnostics);
+    // Runtime log and country-file update belong to the tools, not to Help.
+    for (QAction *action : {m_actionRuntimeLog, m_actionCtyUpdate}) {
+        if (action == nullptr) continue;
+        if (ui->menuHelp != nullptr) ui->menuHelp->removeAction(action);
+        m_menuTools->addAction(action);
+    }
+
+    m_menuAutomodes = newMenu();
+    buildAutomodesMenu();   // Auto mode + stage choice; the dialog follows below
+    // New order.
+    const QList<QAction *> old = bar->actions();
+    for (QAction *action : old) bar->removeAction(action);
+    for (QMenu *menu : {ui->menuFile, m_menuMode, m_menuStation, m_menuOperation, m_menuAutomodes, m_menuFilter, m_menuDecode,
+                        m_menuView, m_menuTools, ui->menuHelp}) {
+        if (menu != nullptr) bar->addMenu(menu);
+    }
+
+    m_btnAutoMode = new QToolButton(bar);
+    m_btnAutoMode->setObjectName(QStringLiteral("autoModeButton"));
+    m_btnAutoMode->setCheckable(true);
+    m_btnAutoMode->setAutoRaise(false);
+    // Switched on: orange background, readable in light and dark themes.
+    m_btnAutoMode->setStyleSheet(QStringLiteral(
+        "QToolButton#autoModeButton { padding: 2px 12px; border-radius: 4px; }"
+        "QToolButton#autoModeButton:checked { background-color: #F28C00; color: #1A1A1A; font-weight: bold; }"));
+    connect(m_btnAutoMode, &QToolButton::clicked, this, [this](bool on) { setAutoModeEnabledFromUi(on); });
+    bar->setCornerWidget(m_btnAutoMode, Qt::TopRightCorner);
+    m_btnAutoMode->show();
+    retranslateMenuBar();
+    syncAutoModeUi();
+    buildAutomodesDialog();
+    // Selection fields (band, frequency, mode ...) never change on the mouse
+    // wheel: scrolling over them moved the rig (accidental QSY).
+    for (QComboBox *combo : findChildren<QComboBox *>()) combo->installEventFilter(this);
+    if (m_quickBandRow != nullptr) m_quickBandRow->installEventFilter(this);
+}
+
+void MainWindow::retranslateMenuBar()
+{
+    if (m_menuStation == nullptr) return;
+    m_menuStation->setTitle(uiText("menu_station", "Station"));
+    m_menuOperation->setTitle(uiText("menu_operation", "Operation"));
+    m_menuView->setTitle(uiText("menu_view", "View"));
+    m_menuTools->setTitle(uiText("menu_tools", "Tools"));
+    if (m_menuDecode != nullptr) m_menuDecode->setTitle(uiText("menu_decode", "Decode"));
+    if (m_menuFilter != nullptr) m_menuFilter->setTitle(uiText("ft_filter", "Filter"));
+    const auto set = [this](const char *id, const QString &text) {
+        if (QAction *action = m_menuActions.value(QString::fromLatin1(id))) action->setText(text);
+    };
+    set("user_qth", uiText("mi_user_qth", "User / QTH / Macros …"));
+    set("audio_cat", uiText("mi_audio_cat", "Audio / PTT / CAT …"));
+    set("rotator", uiText("mi_rotator", "Rotator …"));
+    set("calibration", uiText("mi_calibration", "Soundcard calibration …"));
+    set("logbook", uiText("mi_logbook", "Logbook …"));
+    set("bands", uiText("mi_bands", "Bands …"));
+    set("frequencies", uiText("mi_frequencies", "Frequencies …"));
+    set("scheduler", uiText("mi_scheduler", "Scheduler (QSY plan) …"));
+    set("ft_decoder", uiText("mi_ft_decoder", "FT8 / FT4 decoder options …"));
+    set("display", uiText("mi_display", "Display / FT colours …"));
+    set("diagnostics", uiText("mi_diagnostics", "Diagnostics …"));
+    if (m_actAutoMode != nullptr) m_actAutoMode->setText(uiText("mi_auto_mode", "Auto mode"));
+    refreshAutomodesDialog();
+    if (m_actionAppSettings != nullptr) m_actionAppSettings->setText(uiText("mi_all_settings", "All settings …"));
+    if (m_btnAutoMode != nullptr) {
+        m_btnAutoMode->setText(uiText("auto_mode_button", "Auto"));
+        m_btnAutoMode->setToolTip(uiText("auto_mode_button_tooltip", "Auto mode on/off for all modes (FT8/FT4 Auto QSO, JS8 automatic operation). Switching it on shows a legal and safety notice."));
+    }
+}
+
+void MainWindow::enterWhatsThisMode()
+{
+    QWhatsThis::enterWhatsThisMode();
+}
+
+void MainWindow::showOnlineHelp()
+{
+    HelpDialog dialog(this);
+    applyUiLanguageToObjectTree(&dialog);
+    dialog.exec();
+}
+
+void MainWindow::showAboutM3()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(uiText("action.about", "About MM"));
+    dialog.resize(580, 400);
+    dialog.setMinimumSize(520, 320);
+
+    QVBoxLayout *outer = new QVBoxLayout(&dialog);
+    outer->setContentsMargins(18, 18, 18, 18);
+    outer->setSpacing(12);
+
+    QHBoxLayout *header = new QHBoxLayout();
+    header->setSpacing(14);
+
+    QLabel *icon = new QLabel(&dialog);
+    icon->setPixmap(M3AppIcon::icon().pixmap(48, 48));
+    icon->setFixedSize(54, 54);
+    header->addWidget(icon, 0, Qt::AlignTop);
+
+    const auto line = [](const QString &label, const QString &text) {
+        return QStringLiteral("<b>%1</b> %2").arg(label.toHtmlEscaped(), text.toHtmlEscaped());
+    };
+    QLabel *title = new QLabel(QStringLiteral("<b>%1 (%2) %3</b><br>%4<br>%5")
+        .arg(ProductName::longName(), ProductName::shortName(), QStringLiteral(M3_VERSION_STRING),
+             uiText("about_subtitle", "Amateur radio digital modem and station hub.").toHtmlEscaped(),
+             uiText("about_based_on", "Based on %1 %2.").arg(ProductName::upstreamName(), QStringLiteral("0.6.5")).toHtmlEscaped()), &dialog);
+    title->setTextFormat(Qt::RichText);
+    title->setWordWrap(true);
+    header->addWidget(title, 1);
+    outer->addLayout(header);
+
+    QLabel *body = new QLabel(&dialog);
+    body->setTextFormat(Qt::RichText);
+    body->setWordWrap(true);
+    body->setOpenExternalLinks(true);
+    const QString bodyHtml =
+        QStringLiteral("<p>") +
+        line(uiText("about_fork_label", "MultiModeModem:"),
+             uiText("about_fork_text", "fork of %1 maintained by Michael Grigutsch, DO3BOX, github.com/mi-gri/MultiModeModem.").arg(ProductName::upstreamName())) +
+        QStringLiteral("<br><b>%1</b> "
+                       "<a href=\"https://github.com/mi-gri/multimodemodem\">github.com/mi-gri/MultiModeModem</a> · "
+                       "<a href=\"https://git.darc.de/DO3BOX/m3\">git.darc.de/DO3BOX/m3</a>")
+            .arg(uiText("about_sources_label", "Source code:").toHtmlEscaped()) +
+        QStringLiteral("<br>") +
+        line(ProductName::upstreamName() + QLatin1Char(':'),
+             uiText("about_madmodem_text", "Papadopol Lucian-Ioan, IZ6NNH, www.madexp.it")) +
+        QStringLiteral("<br>") +
+        line(uiText("about_license_label", "License:"), QStringLiteral("GNU GPL 3.0 or later")) +
+        QStringLiteral("</p><p>") +
+        line(uiText("about_credits_label", "Thanks to:"),
+             uiText("about_credits_text", "WSJT-X authors (FT8/FT4, MSK144, Q65), JTDX team (decode display, PSK Reporter client), JS8Call (JS8), principal %1 tester IK7IMK Nick.").arg(ProductName::upstreamName())) +
+        QStringLiteral("</p><p>") +
+        line(uiText("about_modes_label", "Modes:"),
+             QStringLiteral("FT8/FT4, JS8, MSK144, Q65, CW, RTTY, BPSK/QPSK, MFSK, SSTV, WEFAX, Feld Hell / FSK-105")) +
+        QStringLiteral("</p><p>") +
+        line(uiText("about_includes_label", "Includes:"),
+             uiText("about_includes_text", "CAT/PTT via Hamlib/HRD, rotator control, radio telescope, ADIF logbook, QSO map, PSK Reporter and Wavelog.")) +
+        QStringLiteral("</p><p>") +
+        uiText("about_legal", "Full legal notices: LICENSE.md and THIRD_PARTY_NOTICES.md.").toHtmlEscaped() +
+        QStringLiteral("</p>");
+    body->setText(bodyHtml);
+    outer->addWidget(body, 1);
+
+    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    outer->addWidget(buttons);
+
+    dialog.exec();
+}
+
+void MainWindow::showRuntimeLogDialog()
+{
+    if (m_runtimeLogDialog == nullptr) {
+        m_runtimeLogDialog = new QDialog(this, Qt::Window);
+        m_runtimeLogDialog->setModal(false);
+        m_runtimeLogDialog->setAttribute(Qt::WA_QuitOnClose, false);
+        m_runtimeLogDialog->setWindowTitle(uiText("runtime_log", "Runtime log"));
+        m_runtimeLogDialog->resize(980, 520);
+        QVBoxLayout *layout = new QVBoxLayout(m_runtimeLogDialog);
+        layout->setContentsMargins(8, 8, 8, 8);
+        layout->setSpacing(6);
+        m_runtimeLogText = new QPlainTextEdit(m_runtimeLogDialog);
+        m_runtimeLogText->setReadOnly(true);
+        m_runtimeLogText->setMaximumBlockCount(5000);
+        m_runtimeLogText->setLineWrapMode(QPlainTextEdit::NoWrap);
+        layout->addWidget(m_runtimeLogText, 1);
+        QHBoxLayout *buttons = new QHBoxLayout();
+        QPushButton *clear = new QPushButton(uiText("clear", "Clear"), m_runtimeLogDialog);
+        QPushButton *close = new QPushButton(uiText("close", "Close"), m_runtimeLogDialog);
+        buttons->addWidget(clear);
+        buttons->addStretch(1);
+        buttons->addWidget(close);
+        layout->addLayout(buttons);
+        connect(clear, &QPushButton::clicked, this, [this]() {
+            m_runtimeLogBuffer.clear();
+            if (m_runtimeLogText != nullptr) m_runtimeLogText->clear();
+        });
+        connect(close, &QPushButton::clicked, this, [this]() {
+            if (m_runtimeLogDialog != nullptr) m_runtimeLogDialog->hide();
+        });
+        connect(m_runtimeLogDialog, &QDialog::finished, this, [this](int) {
+        });
+        if (!m_runtimeLogBuffer.isEmpty())
+            m_runtimeLogText->setPlainText(m_runtimeLogBuffer.join(QLatin1Char('\n')));
+    }
+    m_runtimeLogDialog->show();
+    m_runtimeLogDialog->raise();
+    m_runtimeLogDialog->activateWindow();
+}
+
+void MainWindow::appendRuntimeLogLine(const QString &line)
+{
+    SessionDiagnostics::instance().record("runtime.log",{{"message",line}});
+    m_runtimeLogBuffer.append(line);
+    constexpr int kMaximumRuntimeLogLines = 5000;
+    constexpr int kRuntimeLogRetainedAfterTrim = 4500;
+    if (m_runtimeLogBuffer.size() > kMaximumRuntimeLogLines) {
+        m_runtimeLogBuffer = m_runtimeLogBuffer.mid(m_runtimeLogBuffer.size() - kRuntimeLogRetainedAfterTrim);
+    }
+    if (m_runtimeLogText != nullptr)
+        m_runtimeLogText->appendPlainText(line);
+}
+
+void MainWindow::appendLog(const QString &message)
+{
+    const QString localized = localizedRuntimeText(QStringLiteral("log"), message);
+    const QString timestamp = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
+    const QString line = QString("[%1] %2").arg(timestamp, localized);
+    ui->txtLog->appendPlainText(line);
+    appendRuntimeLogLine(line);
+}

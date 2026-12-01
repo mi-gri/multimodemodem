@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# MainWindow is split over several files: the checks read all of them
+mw_all=$(mktemp); trap 'rm -f "$mw_all"' EXIT; python3 "$root/scripts/m3_sources.py" > "$mw_all"
 
 for file in \
   modems/cw/skimmer/CwCarrierDiscriminator.h \
@@ -31,7 +33,7 @@ grep -Fq 'CwMorseBeamDecoder m_beamDecoder' \
   "$root/modems/cw/skimmer/CwRelativeTimingDecoder.h"
 # The runtime log (CW discriminator/timing, FT, CAT/PTT) is in the Help menu.
 grep -Fq 'connect(m_actionRuntimeLog, &QAction::triggered, this, &MainWindow::showRuntimeLogDialog)' \
-  "$root/mainwindow.cpp"
+  "$mw_all"
 grep -Fq 'runtime_log_menu_tip' "$root/translations/ui_en.ini"
 
 "$root/scripts/run_cw_native_regression.sh"

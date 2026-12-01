@@ -37,72 +37,58 @@ MISSING = [
 ORIGIN_REV = 'e824b1c'   # mainwindow.cpp before the refactoring: its order is a valid declaration order
 
 
-def _units(body):
-    """Top-level units of the header body (comment lines above a definition belong to it)."""
-    units, cur, depth, i = [], [], 0, 0
-    lines = body.split('\n')
-    pending_comments = []
-    for line in lines:
-        if depth == 0:
-            if not line.strip():
-                if cur:
-                    units.append('\n'.join(cur)); cur = []
+# Classes that went to headers of their own (widgets/*.h) and helpers removed on purpose.
+NOT_IN_DETAIL = {'LedVuMeterWidget', 'Ft8SlotClockWidget', 'FtDecodeRowDelegate', 'kFtLogbookStatusCacheLimit'}
+# Lines of the header that did not come from mainwindow.cpp, placed after the line they follow.
+DETAIL_EXTRA_AFTER = {
+    'constexpr int kFtContinentRole = Qt::UserRole + 437;       // cty.dat continent of the station':
+        'constexpr int kFtLogKeyRole = Qt::UserRole + 440;          // logbook query key of the row\'s station (FtLogbookLookup)',
+}
+NAME_PATTERNS = [
+    re.compile(r'^(?:template\s*<[^>\n]*>\s*)?(?:static[ \t]+|inline[ \t]+|constexpr[ \t]+|const[ \t]+)*'
+               r'[A-Za-z_][\w:<>,\*& \t]*?[ \t\*&](\w+)[ \t]*(?:\(|=|\{|;|\[)', re.M),
+    re.compile(r'^(?:struct|class|enum(?: class)?|union)[ \t]+(\w+)', re.M),
+    re.compile(r'^using[ \t]+(\w+)[ \t]*=', re.M),
+]
+
+
+def _origin():
+    return subprocess.run(['git', '-C', str(ROOT), 'show', f'{ORIGIN_REV}:mainwindow.cpp'], check=True,
+                          capture_output=True, text=True).stdout
+
+
+def rebuild_detail():
+    """The header body is rebuilt from the original mainwindow.cpp: every helper of it that is no longer in
+    mainwindow.cpp, in the original order (a valid declaration order), functions and constants made inline."""
+    origin = _origin()
+    current = MAIN.read_text(encoding='utf-8')
+    names = set()
+    for pattern in NAME_PATTERNS:
+        for m in pattern.finditer(origin):
+            line = origin[m.start():origin.find('\n', m.start())]
+            if 'MainWindow::' in line or line.startswith(('return', 'namespace', 'using namespace')):
                 continue
-            if line.startswith('//') and not cur:
-                pending_comments.append(line); continue
-            if not cur:
-                cur = pending_comments + [line]; pending_comments = []
-            else:
-                cur.append(line)
-        else:
-            cur.append(line)
-        k, n = 0, len(line)
-        while k < n:
-            c = line[k]
-            if line.startswith('//', k):
-                break
-            if c in '"\'':
-                q = c; k += 1
-                while k < n and line[k] != q:
-                    k += 2 if line[k] == '\\' else 1
-            elif c == '{':
-                depth += 1
-            elif c == '}':
-                depth -= 1
-            k += 1
-        if depth == 0 and cur and (line.rstrip().endswith(';') or line.rstrip() == '}'):
-            units.append('\n'.join(cur)); cur = []
-    if cur:
-        units.append('\n'.join(cur))
-    if pending_comments:
-        units.append('\n'.join(pending_comments))
-    return units
-
-
-def normalize_detail():
-    """Sorts the header units by their position in the original mainwindow.cpp (declaration order)."""
-    origin = subprocess.run(['git', '-C', str(ROOT), 'show', f'{ORIGIN_REV}:mainwindow.cpp'], check=True,
-                            capture_output=True, text=True).stdout
+            names.add(m.group(1))
+    spans = []
+    for name in sorted(names - NOT_IN_DETAIL):
+        found = find_helper(origin, name)
+        if not found or find_helper(current, name):
+            continue
+        for start, end, kind in found:
+            spans.append((start, end, kind))
+    blocks = {}
+    last_end = -1
+    for start, end, kind in sorted(spans):
+        if start < last_end:
+            continue   # inside a block taken already (several names on one definition)
+        blocks[start] = adapt(origin[start:end], kind)
+        last_end = end
+    body = '\n'.join(blocks[k] for k in sorted(blocks))
+    for after, extra in DETAIL_EXTRA_AFTER.items():
+        body = body.replace(after + '\n', after + '\n' + extra + '\n', 1)
     detail = DETAIL.read_text(encoding='utf-8')
-    head, rest = detail.split('namespace m3mw {\n', 1)
-    body, tail = rest.rsplit(DETAIL_END, 1)
-    keyed = []
-    for idx, unit in enumerate(_units(body)):
-        first = next((l for l in unit.split('\n') if l and not l.startswith('//')), unit.split('\n')[0])
-        probe = first
-        for prefix in ('inline const ', 'inline '):
-            if probe.startswith(prefix):
-                probe = probe[len('inline '):]
-                break
-        pos = origin.find('\n' + probe + '\n')
-        if pos < 0:
-            pos = origin.find('\n' + probe)
-        if pos < 0 and first.startswith('inline '):
-            pos = origin.find('\nstatic ' + first[len('inline '):])
-        keyed.append((pos if pos >= 0 else 10**9, idx, unit))
-    keyed.sort()
-    DETAIL.write_text(head + 'namespace m3mw {\n\n' + '\n\n'.join(u for _, _, u in keyed) + '\n' + DETAIL_END + tail,
-                      encoding='utf-8')
+    head = detail.split('namespace m3mw {\n', 1)[0]
+    DETAIL.write_text(head + 'namespace m3mw {\n\n' + body + '\n' + DETAIL_END, encoding='utf-8')
 
 
 def create_target(target, description):
@@ -174,7 +160,7 @@ def find_helper(text, name):
             end = m.start()
             while True:
                 nl = text.find('\n', end)
-                if text[end:nl].rstrip().endswith(';'):
+                if re.sub(r'\s*//.*$', '', text[end:nl]).rstrip().endswith(';'):
                     break
                 end = nl + 1
             found.append((with_comment(text, m.start()), nl + 1, 'variable'))
@@ -232,10 +218,7 @@ def share(name):
     text = re.sub(r'^(?=[A-Za-z_])(?:static\s+|inline\s+)*[\w:<>,\*& ]+?\b' + re.escape(name) + r'\s*\([^;{\n]*\);\n', '',
                   text, flags=re.M)
     MAIN.write_text(text, encoding='utf-8')
-    anchor = 'namespace m3mw {\n\n'
-    detail = detail.replace(anchor, anchor + '\n'.join(blocks) + '\n', 1)
-    DETAIL.write_text(detail, encoding='utf-8')
-    normalize_detail()
+    rebuild_detail()
     print(f'  shared {name} ({", ".join(k for _, _, k in found)})')
     return True
 

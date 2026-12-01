@@ -56,3 +56,8 @@ def function_bodies(*names):
             end = text.find('\n}\n', m.start())
             parts.append(text[m.start():end + 3] if end > 0 else '')
     return '\n'.join(parts)
+
+
+if __name__ == '__main__':
+    # for shell checks: all MainWindow sources on stdout
+    print(mainwindow_sources())

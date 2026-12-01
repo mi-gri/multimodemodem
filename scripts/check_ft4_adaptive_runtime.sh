@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
+# MainWindow is split over several files: the checks read all of them
+mw_all=$(mktemp); trap 'rm -f "$mw_all"' EXIT; python3 "$root/scripts/m3_sources.py" > "$mw_all"
 rx="$root/modems/ft8/Ft8RxDecoder.cpp"
 rxh="$root/modems/ft8/Ft8RxDecoder.h"
 rmgr="$root/utils/SystemResourceManager.cpp"
-main="$root/mainwindow.cpp"
+main="$mw_all"
 
 # One deterministic, topology-derived live budget.  The proven 12-thread
 # configuration reserves two logical processors, uses 40% of the remaining

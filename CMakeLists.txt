@@ -520,6 +520,16 @@ add_executable(MultiModeModem
     main.cpp
     FtCqWorkListUi.cpp
     FtDecodeTableUi.cpp
+    RxControl.cpp
+    AudioWaterfallUi.cpp
+    CatRotatorUi.cpp
+    BandSchedulerUi.cpp
+    RigUi.cpp
+    AppMenus.cpp
+    LocalizationUi.cpp
+    FtTransmit.cpp
+    FtPageUi.cpp
+    ImageModesUi.cpp
     WeakSignalUi.cpp
     RadioTelescopeUi.cpp
     TextModesUi.cpp

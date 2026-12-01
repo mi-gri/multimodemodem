@@ -224,6 +224,9 @@ def harvest_keys() -> OrderedDict[str, str]:
 
 PINNED_KEY_SOURCES = {
     "text.b": "<b>",
+    "dx_callsign": "DX callsign",
+    "dx_grid": "DX Grid",
+    "tx": "Tx",
 }
 
 # ---------------------------------------------------------------------------

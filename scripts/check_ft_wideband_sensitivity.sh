@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# MainWindow is split over several files: the checks read all of them
+mw_all=$(mktemp); trap 'rm -f "$mw_all"' EXIT; python3 "$ROOT/scripts/m3_sources.py" > "$mw_all"
 CPP="$ROOT/modems/ft8/Ft8RxDecoder.cpp"
 HDR="$ROOT/modems/ft8/Ft8RxDecoder.h"
 
@@ -17,7 +19,7 @@ need 'makeFt4ReferenceWaveformRx(decodedTones' "$CPP" 'FT4 exact GFSK SIC is mis
 need 'const bool sumProductAllowed = m_offlineAnalysisActive.load();' "$CPP" 'live SPA safety gate is missing'
 need 'recoveryTimeAvailable() &&' "$CPP" 'coherent recovery deadline is missing'
 need 'syndromeOk(hardBits) && crc14Ok(hardBits)' "$CPP" 'BP CRC acceptance is missing'
-need 'bucket rescue decoded/candidates' "$ROOT/mainwindow.cpp" 'wideband recovery telemetry is missing'
+need 'bucket rescue decoded/candidates' "$mw_all" 'wideband recovery telemetry is missing'
 
 if grep -Fq 'rescuedCandidate.bucketRescue = true' "$CPP"; then
     echo 'FAIL: active bucket-rescue tail still displaces validated live candidates' >&2
