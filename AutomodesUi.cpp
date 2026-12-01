@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QSignalBlocker>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -172,34 +173,37 @@ void MainWindow::buildAutomodesDialog()
         m_settings.ftAutoIdleMinutes = v; restartAutoIdle(); updateAutoStageStatus(); idleSaveTimer->start();
     });
     iform->addRow(uiText("automodes_idle", "Pause Auto after"), m_automodesIdleSpin);
+    // The stations waited for are edited in the FT queue (one line per station); here they are only shown.
     m_automodesWaitEdit = new QLineEdit(idleBox);
+    m_automodesWaitEdit->setReadOnly(true);
     m_automodesWaitEdit->setText(m_settings.ftWaitStations.join(QStringLiteral(", ")));
-    m_automodesWaitEdit->setPlaceholderText(uiText("automodes_wait_hint", "callsigns, separated by commas"));
+    m_automodesWaitEdit->setPlaceholderText(uiText("automodes_wait_none", "none - add stations in the FT queue"));
     m_automodesWaitEdit->setToolTip(uiText("automodes_wait_tip", "Stage 1: stations you are waiting for. Their CQs and calls come first in the queue. With \"Answer only these stations\" the idle pause is suspended while one of them is not worked yet. A station leaves the list when the QSO with it is complete."));
-    connect(m_automodesWaitEdit, &QLineEdit::editingFinished, this, [this]() {
-        QStringList calls;
-        QStringList rejected;
-        for (const QString &part : m_automodesWaitEdit->text().split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts)) {
-            const QString c = part.trimmed().toUpper();
-            if (!M3::isWaitListCall(c)) rejected << c;
-            else if (!calls.contains(c)) calls << c;
-        }
-        if (!rejected.isEmpty()) {
-            appendLog(uiText("ft_wait_rejected_log", "Not a callsign, ignored in the waiting list: %1").arg(rejected.join(QStringLiteral(", "))));
-            const QSignalBlocker block(m_automodesWaitEdit);
-            m_automodesWaitEdit->setText(calls.join(QStringLiteral(", ")));
-        }
-        m_settings.ftWaitStations = calls;
-        m_settings.save();
-        restartAutoIdle();
-        updateAutoStageStatus();
-    });
-    iform->addRow(uiText("automodes_wait", "Waiting for (stage 1)"), m_automodesWaitEdit);
+    auto *waitRow = new QWidget(idleBox);
+    auto *waitLayout = new QHBoxLayout(waitRow);
+    waitLayout->setContentsMargins(0, 0, 0, 0);
+    waitLayout->addWidget(m_automodesWaitEdit, 1);
+    auto *openQueue = new QPushButton(uiText("automodes_open_queue", "Edit in queue"), waitRow);
+    openQueue->setObjectName(QStringLiteral("automodesOpenQueue"));
+    connect(openQueue, &QPushButton::clicked, this, [this]() { showFtCqWorkList(); });
+    waitLayout->addWidget(openQueue);
+    iform->addRow(uiText("automodes_wait", "Waiting for (stage 1)"), waitRow);
     m_automodesWaitOnly = new QCheckBox(uiText("automodes_wait_only", "Answer only these stations"), idleBox);
     m_automodesWaitOnly->setChecked(m_settings.ftWaitOnlyThese);
     m_automodesWaitOnly->setToolTip(uiText("automodes_wait_only_tip", "Stage 1 with a station list: only the listed stations are answered, nobody else."));
-    connect(m_automodesWaitOnly, &QCheckBox::toggled, this, [this](bool on) { m_settings.ftWaitOnlyThese = on; m_settings.save(); updateAutoStageStatus(); });
+    connect(m_automodesWaitOnly, &QCheckBox::toggled, this, [this](bool on) { setFtWaitOnlyThese(on); });
     iform->addRow(QString(), m_automodesWaitOnly);
+    auto *valuableSpin = new QSpinBox(idleBox);
+    valuableSpin->setObjectName(QStringLiteral("automodesValuableKeep"));
+    valuableSpin->setRange(5, 240);
+    valuableSpin->setSuffix(QStringLiteral(" min"));
+    valuableSpin->setValue(m_settings.ftQueueValuableKeepMinutes);
+    valuableSpin->setKeyboardTracking(false);
+    valuableSpin->setToolTip(uiText("automodes_valuable_tip", "A CQ of a new DXCC, or of a DXCC new on this band, stays in the FT queue this long after it was last heard (other CQs: 5 minutes). Calling it still needs a fresh CQ."));
+    connect(valuableSpin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this, idleSaveTimer](int v) {
+        m_settings.ftQueueValuableKeepMinutes = v; m_workQueue.valuableKeepSecs = qint64(v) * 60; refreshFtCqWorkListUi(); idleSaveTimer->start();
+    });
+    iform->addRow(uiText("automodes_valuable", "Keep valuable CQs"), valuableSpin);
     ftl->addWidget(idleBox);
     ftl->addStretch(1);
     tabs->addTab(ft, uiText("automodes_tab_ft", "FT8 / FT4"));

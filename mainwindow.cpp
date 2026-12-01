@@ -651,6 +651,7 @@ MainWindow::MainWindow(QWidget *parent)
     appendLog("Receiver is ready. Use Status → ▶ RX to start live decoding, or analyze a WAV test file from the mode panel.");
     updateMainStateButton();
     restoreLastSession();
+    QTimer::singleShot(0, this, [this]() { m_ftQueueRestoreAllowed = true; restoreFtQueueKeeps(); });   // after the session's band and mode
 }
 
 MainWindow::~MainWindow()

@@ -418,6 +418,16 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
             {{"rx_message",decode.message},{"rx_slot_utc_ms",decode.slotStartUtcMs},{"snr_db",decode.snrDb},
              {"decision_action",static_cast<int>(decision.action)},{"tx_row",decision.txRow},{"addressed_to_me",parsed.addressedToMe}},true);
 
+    // The station I answered after its CQ starts a QSO with somebody else before it answered me: my call ends, the
+    // station goes back to the queue with its marks and waits for a fresh CQ; this is no attempt without reply.
+    // Same way out as the sequencer's stop near my TX frequency (it also covers that case for this station).
+    const bool targetBusy = ftTargetWorksOther(parsed, decode);
+    if (targetBusy) {
+        decision.action = FtQsoSequencer::Action::StopTx;
+        decision.logLine = uiText("ft_target_busy_log", "FT: %1 is working %2 instead of answering me; my call ends, %1 stays in the queue until a fresh CQ.")
+                               .arg(parsed.senderCall, parsed.receiverCall);
+    }
+
     const bool sameAsRecentlyCompleted = !m_lastCompletedFt8Call.isEmpty() &&
         !parsed.senderCall.isEmpty() &&
         FtDecodedText::callMatches(parsed.senderCall, m_lastCompletedFt8Call) &&
@@ -574,6 +584,7 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         if (m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
             stopImageTx();
         }
+        if (targetBusy) requeueFtTargetWorkingOther(parsed, decode);
         updateFt8SequencerUi();
         return;
     }
@@ -857,6 +868,24 @@ void MainWindow::completeFt8Qso(const QString &reason)
     m_lastCompletedFt8Utc = QDateTime::currentDateTimeUtc();
     m_lastCompletedFt8Reason = reason;
     restartAutoIdle();   // a completed QSO is activity
+    if (!completedCall.isEmpty()) {
+        m_workQueue.clearAttempts(completedCall);
+        // A kept station stays visible as worked until the operator removes it; any other entry is done.
+        if (m_haveActiveQueueEntry && FtDecodedText::callMatches(m_activeQueueEntry.call, completedCall) && m_activeQueueEntry.kept &&
+            m_workQueue.indexOf(completedCall) < 0) {
+            M3::FtQueueEntry done = m_activeQueueEntry;
+            done.workedUtc = QDateTime::currentDateTimeUtc();
+            done.pinned = false;
+            done.noReplyUntilUtc = QDateTime();
+            m_workQueue.upsert(done, done.workedUtc);
+        } else if (const int idx = m_workQueue.indexOf(completedCall); idx >= 0) {
+            if (m_workQueue.entries.at(idx).kept) m_workQueue.entries[idx].workedUtc = QDateTime::currentDateTimeUtc();
+            else m_workQueue.removeCall(completedCall);
+        }
+        if (m_haveActiveQueueEntry && FtDecodedText::callMatches(m_activeQueueEntry.call, completedCall)) m_haveActiveQueueEntry = false;
+        persistFtQueueKeeps();
+        refreshFtCqWorkListUi();
+    }
     if (!completedCall.isEmpty() && isWaitedStation(completedCall)) {
         // The station the operator was waiting for is worked: off the list.
         for (int i = m_settings.ftWaitStations.size() - 1; i >= 0; --i)
@@ -970,7 +999,7 @@ void MainWindow::finishFt8ResponseWait(quint64 retryGeneration, qint64 replySlot
                                  m_chkFt8FullAutoQso->isChecked();
     if (fullAutoEnabled && !dx.isEmpty()) {
         m_ft8AutoNoResponseCooldown.insert(dx, QDateTime::currentDateTimeUtc().addSecs(15 * 60));
-        markQueueNoReply(dx);
+        markQueueNoReply(dx, true);
         appendLog(QString("FT Auto QSO: %1 gave no reply; skipping this call for 15 minutes and waiting for another CQ.")
                       .arg(dx));
     }

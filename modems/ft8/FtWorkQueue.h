@@ -8,6 +8,9 @@
 //   2. stations that called me, first come first served
 //   3. all others by value (new country, grid, band, mode, distance, SNR)
 //   4. entries that gave no reply, at the end (grey, until their pause is over)
+//   5. entries for a manual choice only (two automatic attempts failed) and kept stations already worked
+// Keeping: the operator keeps any number of stations ("Keep"); valuable CQs (new DXCC, new DXCC on this band) are
+// kept automatically for longer. Kept entries survive their no-reply pause and the normal age limit.
 // The table the operator sees may be sorted any way; that never changes this order.
 #include "Ft8RxDecoder.h"
 #include "FtDecodedText.h"
@@ -44,6 +47,7 @@ struct Ft8FullAutoCqCandidate
     bool newGrid = false;
     bool newBand = false;
     bool newMode = false;
+    bool newCountryBand = false;   // DXCC not worked on this band yet
     double distanceKm = -1.0;
     QDateTime queuedUtc;
     QString priorityText;
@@ -72,8 +76,14 @@ struct FtQueueEntry : Ft8FullAutoCqCandidate
     bool pinned = false;            // "Next"
     bool calledDuringActivity = false;   // a caller who called while my QSO or CQ ran: not a call out of the blue
     QDateTime noReplyUntilUtc;      // valid and in the future: gave no reply, at the end of the list
+    bool kept = false;              // "Keep": the operator keeps this station until he removes it
+    bool autoKept = false;          // valuable (new DXCC, new DXCC on this band): kept longer than other CQs
+    bool busyOther = false;         // answered another station after my call: waits for a fresh CQ
+    QDateTime workedUtc;            // a kept station that was worked: stays visible until removed, never called again
 
     bool noReply(const QDateTime &now) const { return noReplyUntilUtc.isValid() && noReplyUntilUtc > now; }
+    bool worked() const { return workedUtc.isValid(); }
+    bool held() const { return kept || autoKept; }
 };
 
 class FtWorkQueue
@@ -85,6 +95,13 @@ public:
     // not hear me must not be worked again and again.
     static constexpr int MaxNoReplyLifts = 2;
     static constexpr qint64 NoReplyLiftWindowSecs = 15 * 60;
+
+    // Automatic QSO attempts per station (band and mode): after this many attempts without a reply the station is
+    // left to the operator's manual choice. New CQs, sorting and "Next" do not reset the count.
+    static constexpr int MaxAutoAttempts = 2;
+    static constexpr qint64 AttemptMemorySecs = 6 * 60 * 60;
+
+    qint64 valuableKeepSecs = 60 * 60;   // how long a valuable CQ stays after it was last heard
 
     QVector<FtQueueEntry> entries;
 
@@ -103,6 +120,40 @@ public:
         int n = 0;
         for (const auto &e : entries) n += e.source == source ? 1 : 0;
         return n;
+    }
+
+    static QString attemptKey(const QString &call, const QString &band, const QString &mode)
+    {
+        return call.trimmed().toUpper() + QLatin1Char('|') + band.trimmed().toLower() + QLatin1Char('|') + mode.trimmed().toUpper();
+    }
+    int attempts(const QString &call, const QString &band, const QString &mode, const QDateTime &now) const
+    {
+        const QString key = attemptKey(call, band, mode);
+        for (const Attempt &a : m_attempts)
+            if (a.key == key && a.lastUtc.secsTo(now) <= AttemptMemorySecs) return a.count;
+        return 0;
+    }
+    bool manualOnly(const FtQueueEntry &e, const QDateTime &now) const
+    {
+        return attempts(e.call, e.band, e.mode, now) >= MaxAutoAttempts;
+    }
+    // An automatic QSO attempt with @p call ended without a reply.
+    int noteFailedAttempt(const QString &call, const QString &band, const QString &mode, const QDateTime &now)
+    {
+        for (int i = m_attempts.size() - 1; i >= 0; --i)
+            if (m_attempts.at(i).lastUtc.secsTo(now) > AttemptMemorySecs) m_attempts.removeAt(i);
+        const QString key = attemptKey(call, band, mode);
+        for (Attempt &a : m_attempts)
+            if (a.key == key) { a.lastUtc = now; return ++a.count; }
+        m_attempts.append({key, 1, now});
+        return 1;
+    }
+    // A completed QSO ends the count for that station.
+    void clearAttempts(const QString &call)
+    {
+        const QString prefix = call.trimmed().toUpper() + QLatin1Char('|');
+        for (int i = m_attempts.size() - 1; i >= 0; --i)
+            if (m_attempts.at(i).key.startsWith(prefix)) m_attempts.removeAt(i);
     }
 
     // A call to me heard after the stored decode is a reply: it ends the no-reply pause of that station.
@@ -163,6 +214,9 @@ public:
             if (entry.decode.slotStartUtcMs > 0 && old.decode.slotStartUtcMs > entry.decode.slotStartUtcMs && old.source == entry.source)
                 return true;                                  // never replace by an older decode
             entry.pinned = old.pinned || entry.pinned;
+            entry.kept = old.kept || entry.kept;
+            entry.autoKept = old.autoKept || entry.autoKept;
+            if (!entry.workedUtc.isValid()) entry.workedUtc = old.workedUtc;
             entry.calledDuringActivity = old.calledDuringActivity || entry.calledDuringActivity;
             if (endsNoReplyPause(old, entry) && allowNoReplyLift(entry.call, entry.decode.slotStartUtcMs, now)) {
                 entry.noReplyUntilUtc = QDateTime();
@@ -193,6 +247,16 @@ public:
             if (entries.at(i).source == source) entries.removeAt(i);
     }
 
+    // "Keep" for any number of stations; returns the new state.
+    bool toggleKept(const QString &call)
+    {
+        const int idx = indexOf(call);
+        if (idx < 0) return false;
+        entries[idx].kept = !entries.at(idx).kept;
+        if (!entries.at(idx).kept) entries[idx].workedUtc = QDateTime();
+        return entries.at(idx).kept;
+    }
+
     // Only one entry can be "Next"; pinning it again lifts the mark.
     void togglePinned(const QString &call)
     {
@@ -214,6 +278,7 @@ public:
             entries[idx].pinned = false;
             return;
         }
+        entry.busyOther = false;
         entry.firstSeenUtc = entry.firstSeenUtc.isValid() ? entry.firstSeenUtc : now;
         entry.lastSeenUtc = now;
         if (entries.size() >= MaxEntries && !dropOne(now)) return;
@@ -222,16 +287,26 @@ public:
 
     // Removes entries that are too old; the no-reply pause also ends an entry once it is over.
     // maxAgeSecs applies to callers and CQs alike (a CQ or call older than that is not interesting any more).
+    // Kept by the operator: never by age; valuable: valuableKeepSecs after it was last heard. A kept entry whose
+    // no-reply pause is over stays and waits for a fresh CQ.
     void expire(const QDateTime &now, qint64 maxAgeSecs)
     {
         for (int i = entries.size() - 1; i >= 0; --i) {
-            const FtQueueEntry &e = entries.at(i);
+            FtQueueEntry &e = entries[i];
+            if (e.kept || e.worked()) {
+                if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) e.noReplyUntilUtc = QDateTime();
+                continue;
+            }
+            const qint64 limit = e.autoKept ? qMax(maxAgeSecs, valuableKeepSecs) : maxAgeSecs;
+            const bool tooOld = e.lastSeenUtc.isValid() && e.lastSeenUtc.secsTo(now) > limit;
             if (e.noReplyUntilUtc.isValid()) {
-                if (e.noReplyUntilUtc <= now) entries.removeAt(i);
+                if (e.noReplyUntilUtc > now) continue;
+                if (!e.autoKept || tooOld) { entries.removeAt(i); continue; }
+                e.noReplyUntilUtc = QDateTime();
                 continue;
             }
             if (e.pinned) continue;
-            if (e.lastSeenUtc.isValid() && e.lastSeenUtc.secsTo(now) > maxAgeSecs) entries.removeAt(i);
+            if (tooOld) entries.removeAt(i);
         }
     }
 
@@ -242,7 +317,9 @@ public:
         idx.reserve(entries.size());
         for (int i = 0; i < entries.size(); ++i) idx.append(i);
         const auto group = [&](const FtQueueEntry &e) {
+            if (e.worked()) return 4;
             if (e.noReply(now)) return 3;
+            if (e.source != QueueSource::Caller && manualOnly(e, now)) return 4;
             if (e.pinned) return 0;
             if (e.source == QueueSource::Caller) return 1;
             return 2;
@@ -266,16 +343,26 @@ private:
         QDateTime utc;
     };
     QVector<Lift> m_lifts;
+    struct Attempt {
+        QString key;
+        int count = 0;
+        QDateTime lastUtc;
+    };
+    QVector<Attempt> m_attempts;
 
-    // Makes room: the least valuable entry that is neither pinned nor a caller (no-reply entries first).
+    // Makes room: the least valuable entry that is neither pinned, a caller nor kept by the operator (no-reply
+    // entries first); valuable entries only when nothing else is left.
     bool dropOne(const QDateTime &now)
     {
         const QVector<int> o = order(now);
-        for (int k = o.size() - 1; k >= 0; --k) {
-            const FtQueueEntry &e = entries.at(o.at(k));
-            if (e.pinned || e.source == QueueSource::Caller) continue;
-            entries.removeAt(o.at(k));
-            return true;
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int k = o.size() - 1; k >= 0; --k) {
+                const FtQueueEntry &e = entries.at(o.at(k));
+                if (e.pinned || e.source == QueueSource::Caller || e.kept || e.worked()) continue;
+                if (pass == 0 && e.autoKept) continue;
+                entries.removeAt(o.at(k));
+                return true;
+            }
         }
         return false;
     }

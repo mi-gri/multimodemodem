@@ -3515,7 +3515,7 @@ void MainWindow::setupUiConnections()
                     pauseAutoStage(QStringLiteral("band change"));   // new situation: the operator selects the Auto stage again
                     dropDoubleMessage(true);
                     clearFt8CallerQueue(QStringLiteral("FT band changed"));
-                    m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); refreshFtCqWorkListUi();
+                    m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();
                     clearFt8DecodeList();
                     applyFt8Settings();
                     qsyRigToSelectedFtBand();

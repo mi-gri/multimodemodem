@@ -576,6 +576,8 @@ void AppSettings::load(const QString &path)
         if (M3::isWaitListCall(c) && !ftWaitStations.contains(c)) ftWaitStations << c;
     }
     ftWaitOnlyThese = settings.value("FT/waitOnlyThese", false).toBool();
+    ftQueueValuableKeepMinutes = qBound(5, settings.value("FT/queueValuableKeepMinutes", 60).toInt(), 240);
+    ftQueueKept = settings.value("FT/queueKept").toStringList().mid(0, 50);
     ftAutoStage = settings.contains("FT/autoStage")
         ? qBound(0, settings.value("FT/autoStage", 1).toInt(), 4)
         : (settings.value("FT8/cqRepeat", false).toBool() ? 2 : 1);   // old CQ retry -> stage 2, Auto QSO -> stage 1
@@ -1094,6 +1096,8 @@ bool AppSettings::save(const QString &targetPath) const
     settings.setValue("FT/autoIdleMinutes", ftAutoIdleMinutes);
     settings.setValue("FT/waitStations", ftWaitStations);
     settings.setValue("FT/waitOnlyThese", ftWaitOnlyThese);
+    settings.setValue("FT/queueValuableKeepMinutes", ftQueueValuableKeepMinutes);
+    settings.setValue("FT/queueKept", ftQueueKept);
     settings.setValue("FT/autoStage", ftAutoStage);
     settings.setValue("FT/autoAlternateCount", ftAutoAlternateCount);
     settings.setValue("FT/autoNoTargetSlots", ftAutoNoTargetSlots);

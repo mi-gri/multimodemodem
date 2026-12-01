@@ -620,9 +620,10 @@ void MainWindow::handleModeChanged(const QString &modeName)
     if (Ft8Mode::isFamilyMode(modeName)) {
         if (!m_ftCallerQueueMode.isEmpty() && m_ftCallerQueueMode != ftPerfModeName) {
             clearFt8CallerQueue(QStringLiteral("FT mode changed"));
-            m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); refreshFtCqWorkListUi();
+            m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();
         }
         m_ftCallerQueueMode = ftPerfModeName;
+        if (!m_ftQueueKeepsRestored) restoreFtQueueKeeps();   // started in another mode: the kept FT stations now
     } else {
         // A QSO or CQ sequence cannot continue in another mode. Without this
         // the session stayed "QSO active" after returning to FT8 and blocked
@@ -634,7 +635,7 @@ void MainWindow::handleModeChanged(const QString &modeName)
             clearFt8CallerQueue(QStringLiteral("left FT mode"));
         }
         m_ftCallerQueueMode.clear();
-        m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); refreshFtCqWorkListUi();
+        m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();
     }
     if (Ft8Mode::isFamilyMode(modeName) && m_ft8RecentLiveDecodeModeName != ftPerfModeName) {
         m_ft8RecentLiveDecodeMs.clear();

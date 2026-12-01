@@ -19,6 +19,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "modems/ft8/FtWaitList.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -377,9 +378,92 @@ bool MainWindow::waitingForStation() const
     return m_autoPlanner.stage() == 1 && !m_settings.ftWaitStations.isEmpty();
 }
 
+// Stage 1 with "answer only these": nobody else is answered; with an empty list Auto answers nobody (a visible pause
+// until the operator adds a station or lifts the rule).
+bool MainWindow::waitOnlyActive() const
+{
+    return m_autoPlanner.stage() == 1 && m_settings.ftWaitOnlyThese;
+}
+
 bool MainWindow::waitOnlyBlocks(const QString &call) const
 {
-    return waitingForStation() && m_settings.ftWaitOnlyThese && !isWaitedStation(call);
+    return waitOnlyActive() && !isWaitedStation(call);
+}
+
+void MainWindow::setFtWaitStations(const QStringList &calls)
+{
+    m_settings.ftWaitStations = calls;
+    m_settings.save();
+    if (m_automodesWaitEdit != nullptr) {
+        const QSignalBlocker block(m_automodesWaitEdit);
+        m_automodesWaitEdit->setText(calls.join(QStringLiteral(", ")));
+    }
+    restartAutoIdle();
+    updateAutoStageStatus();
+    refreshFtCqWorkListUi();
+}
+
+void MainWindow::setFtWaitOnlyThese(bool on)
+{
+    m_settings.ftWaitOnlyThese = on;
+    m_settings.save();
+    for (QCheckBox *box : {m_automodesWaitOnly, m_ftQueueWaitOnly}) {
+        if (box == nullptr || box->isChecked() == on) continue;
+        const QSignalBlocker block(box);
+        box->setChecked(on);
+    }
+    restartAutoIdle();
+    updateAutoStageStatus();
+    refreshFtCqWorkListUi();
+}
+
+// Kept stations survive a restart, but only on the band (and mode) they were kept on; a band change clears them.
+void MainWindow::persistFtQueueKeeps()
+{
+    if (!m_ftQueueKeepsRestored) {   // not restored yet (started in another mode): restore first, never overwrite
+        restoreFtQueueKeeps();
+        return;
+    }
+    QStringList kept;
+    for (const M3::FtQueueEntry &e : std::as_const(m_workQueue.entries)) {
+        if (!e.kept) continue;
+        kept << QStringList{e.call, e.band, e.mode, e.grid,
+                            e.workedUtc.isValid() ? e.workedUtc.toString(Qt::ISODate) : QString()}.join(QLatin1Char('|'));
+    }
+    if (kept == m_settings.ftQueueKept) return;
+    m_settings.ftQueueKept = kept;
+    m_settings.save();
+}
+
+void MainWindow::restoreFtQueueKeeps()
+{
+    m_workQueue.valuableKeepSecs = qint64(m_settings.ftQueueValuableKeepMinutes) * 60;
+    if (m_ftQueueKeepsRestored || !m_ftQueueRestoreAllowed || ui == nullptr || ui->cmbMode == nullptr || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText()))
+        return;   // only in FT8/FT4, where band and mode of the kept stations can be compared
+    m_ftQueueKeepsRestored = true;
+    const QString band = m_cmbFt8Band ? m_cmbFt8Band->currentText().trimmed().toLower() : m_settings.ft8Band.trimmed().toLower();
+    const QString mode = currentAdifMode().trimmed().toUpper();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    int restored = 0;
+    for (const QString &line : std::as_const(m_settings.ftQueueKept)) {
+        const QStringList f = line.split(QLatin1Char('|'));
+        if (f.size() < 5 || !M3::isWaitListCall(f.at(0)) || f.at(1) != band || f.at(2) != mode) continue;
+        M3::FtQueueEntry e;
+        e.call = f.at(0).trimmed().toUpper();
+        e.band = band;
+        e.mode = mode;
+        e.grid = FtDecodedText::isGrid(f.at(3)) ? f.at(3) : QString();
+        e.valid = true;
+        e.cq = false;   // nothing heard since the restart: a fresh CQ is needed
+        e.kept = true;
+        e.source = M3::QueueSource::Manual;
+        e.workedUtc = QDateTime::fromString(f.at(4), Qt::ISODate);
+        e.priorityText = uiText("ft_queue_kept_text", "kept by the operator");
+        if (m_workQueue.indexOf(e.call) < 0 && m_workQueue.upsert(e, now)) ++restored;
+    }
+    persistFtQueueKeeps();   // what belongs to another band is gone
+    if (restored > 0)
+        appendLog(uiText("ft_queue_restored_log", "FT queue: %1 kept station(s) restored.").arg(restored));
 }
 
 // A caller the dispatcher would take now. Callers it skips (no-reply pause, too old, or refused: waiting list, Clear DX,
@@ -405,7 +489,7 @@ void MainWindow::restartAutoIdle()
 bool MainWindow::enforceAutoIdle()
 {
     if (!autoStageActive()) return false;
-    if ((waitingForStation() && m_settings.ftWaitOnlyThese) || !m_autoIdle.running()) {
+    if (waitOnlyActive() || !m_autoIdle.running()) {
         restartAutoIdle();
         return false;
     }
@@ -569,7 +653,9 @@ void MainWindow::updateAutoStageStatus()
     if (m_ft8AutoModeEnabled && !m_autoStagePaused && !m_ft8OperatorStopLatched && m_autoPlanner.stage() != 0) {
         if (waitingForStation())
             text += QStringLiteral(" - ") + uiText("ft_wait_status", "waiting for %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", ")));
-        const bool idleSuspended = waitingForStation() && m_settings.ftWaitOnlyThese;
+        else if (waitOnlyActive())
+            text += QStringLiteral(" - ") + uiText("ft_wait_empty_status", "paused: \"only the stations waited for\" with an empty list (add stations in the queue)");
+        const bool idleSuspended = waitOnlyActive();
         if (!idleSuspended && m_settings.ftAutoIdleMinutes > 0 && m_autoIdle.running()) {
             text += QStringLiteral(" - ") + uiText("ft_idle_status", "pause in %1 min without a QSO")
                         .arg(m_autoIdle.remainingMinutes(autoIdleClockMs(), m_settings.ftAutoIdleMinutes));
@@ -907,6 +993,7 @@ Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate(const Ft8RxDecode
                         (!targetGrid.isEmpty() && !gridWorkedBand);
     candidate.newMode = (!targetDxcc.isEmpty() && !countryWorkedMode) ||
                         (!targetGrid.isEmpty() && !gridWorkedMode);
+    candidate.newCountryBand = !targetDxcc.isEmpty() && !countryWorkedBand;
 
     QStringList flags;
     if (candidate.newCountry) flags << QStringLiteral("new country");
@@ -943,7 +1030,8 @@ bool MainWindow::queueFt8FullAutoCqCandidate(const Ft8RxDecoder::Decode &decode,
     for (int i=m_workQueue.entries.size()-1;i>=0;--i) {
         const auto &old=m_workQueue.entries.at(i);
         if (old.source==M3::QueueSource::Caller) continue;
-        if (old.mode!=candidate.mode || old.band!=candidate.band || !old.queuedUtc.isValid() || old.queuedUtc.secsTo(now)>300)
+        if (old.mode!=candidate.mode || old.band!=candidate.band ||
+            (!old.held() && !old.worked() && (!old.queuedUtc.isValid() || old.queuedUtc.secsTo(now)>300)))
             {traceFtAutomation("candidate.remove","expired_or_band_mode_changed",{{"candidate_call",old.call}},true);m_workQueue.entries.removeAt(i);}
     }
     const int existing = m_workQueue.indexOf(candidate.call);
@@ -954,6 +1042,7 @@ bool MainWindow::queueFt8FullAutoCqCandidate(const Ft8RxDecoder::Decode &decode,
     M3::FtQueueEntry entry;
     static_cast<Ft8FullAutoCqCandidate &>(entry) = candidate;
     entry.source = M3::QueueSource::AutoCq;
+    entry.autoKept = candidate.newCountry || candidate.newCountryBand;   // valuable: kept longer (P-2026-12-01-10)
     if (!m_workQueue.upsert(entry, now)) {
         traceFtAutomation("candidate.reject","queue_full",evidence,true);
         return false;
@@ -1032,6 +1121,7 @@ bool MainWindow::processWorkQueue()
         if (m_workQueue.indexOf(entry.call) < 0) continue;   // removed meanwhile
         if (entry.noReply(now)) continue;
         if (waitOnlyBlocks(entry.call)) continue;            // stage 1: only the stations waited for
+        if (entry.source != M3::QueueSource::Caller && (entry.worked() || m_workQueue.manualOnly(entry, now))) continue;   // the operator's choice only
         if (entry.source == M3::QueueSource::Caller) {
             if (!callersAllowed) continue;
             // A caller leaves the queue only when it may be answered; each refusal is written to the log.
@@ -1053,7 +1143,7 @@ bool MainWindow::processWorkQueue()
         if (!answersAllowed) continue;
         // CQs of Auto mode and picks of the operator: a recently heard CQ is required before calling.
         if (entry.mode != mode || entry.band != band || !entry.queuedUtc.isValid() || entry.queuedUtc.secsTo(now) > 300) {
-            if (!entry.pinned && entry.source != M3::QueueSource::Manual) {
+            if (!entry.pinned && !entry.held() && entry.source != M3::QueueSource::Manual) {
                 traceFtAutomation("candidate.remove","expired_or_band_mode_changed",{{"candidate_call",entry.call}},true);
                 m_workQueue.removeCall(entry.call);
             }
@@ -1070,7 +1160,7 @@ bool MainWindow::processWorkQueue()
         if (status.isEmpty()) { queueFtLogbookQueriesForDecode(entry.decode, true); continue; }
         Ft8FullAutoCqCandidate candidate = buildFt8FullAutoCqCandidate(entry.decode, status);
         if (!candidate.valid) {
-            if (entry.source == M3::QueueSource::Manual || entry.pinned) {
+            if (entry.source == M3::QueueSource::Manual || entry.pinned || entry.held()) {
                 // The operator's pick stays in the queue, but the checks (blocked, CQ target, pause after no reply, duplicates)
                 // still apply: it is worked as soon as they allow.
                 traceFtAutomation("candidate.skip",candidate.priorityText,{{"candidate_call",entry.call}},true);
@@ -1596,7 +1686,7 @@ QString MainWindow::ftQueuedCallerRefusal(const Ft8RxDecoder::Decode &decode, co
 }
 
 // He stays in the queue, grey, at the end, until the 15-minute pause is over.
-void MainWindow::markQueueNoReply(const QString &dx)
+void MainWindow::markQueueNoReply(const QString &dx, bool countAttempt)
 {
     const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
     M3::FtQueueEntry gone;
@@ -1613,6 +1703,14 @@ void MainWindow::markQueueNoReply(const QString &dx)
         gone.priorityText = uiText("ft_queue_noreply_text", "gave no reply");
     }
     m_workQueue.markNoReply(gone, nowUtc.addSecs(15 * 60), nowUtc);
+    if (countAttempt) {
+        // An automatic attempt without reply. After the second one the station is left to the operator's choice.
+        const int attempts = m_workQueue.noteFailedAttempt(gone.call, gone.band, gone.mode, nowUtc);
+        traceFtAutomation("queue.attempt_failed", gone.call, {{"attempts", attempts}, {"max", M3::FtWorkQueue::MaxAutoAttempts}}, true);
+        if (attempts >= M3::FtWorkQueue::MaxAutoAttempts)
+            appendLog(uiText("ft_queue_manual_only_log", "FT queue: %1 gave no reply %2 times; no further automatic attempt, only your manual choice.")
+                          .arg(gone.call).arg(attempts));
+    }
     refreshFtCqWorkListUi();
 }
 
@@ -1656,4 +1754,43 @@ bool MainWindow::activateQueuedCaller(const M3::FtQueueEntry &queued)
         return false;
     }
     return m_ftSession.qsoActive || m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan;
+}
+
+// P-2026-12-01-10: my answer to a CQ waits for the first reply, and the station I called starts or continues a QSO
+// with another call. Only a current, clearly directed decode from that station counts: not an older slot, not an
+// a-priori decode, not a message in which it is only the receiver, not its RR73/73 to somebody else (it may answer me
+// next). Audio offsets play no part (split keeps RX and TX apart anyway).
+bool MainWindow::ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode) const
+{
+    if (!m_ftSession.qsoActive || m_ftSession.operatorStarted || !m_haveActiveQueueEntry || decode.apDecode) return false;
+    const QString dx = m_ftSession.dxCall.trimmed().toUpper();
+    if (dx.isEmpty() || !FtDecodedText::callMatches(m_activeQueueEntry.call, dx) || !m_activeQueueEntry.cq) return false;
+    if (!m_ftSession.reportReceived.trimmed().isEmpty() ||
+        (m_ftSession.state != Ft8SequencerState::SendingLocator && m_ftSession.state != Ft8SequencerState::SendingReport))
+        return false;
+    if (!parsed.directed || !FtDecodedText::callMatches(parsed.senderCall, dx) || parsed.receiverCall.isEmpty() ||
+        !FtDecodedText::isCallsign(parsed.receiverCall) || FtDecodedText::callMatches(parsed.receiverCall, stationCallsign()) ||
+        parsed.final73 || parsed.rr73 || parsed.rrr) return false;
+    const qint64 startMs = m_ftSession.qsoStartUtc.isValid() ? m_ftSession.qsoStartUtc.toMSecsSinceEpoch() : 0;
+    const qint64 slotMs = decode.slotPeriodMs > 0 ? decode.slotPeriodMs : 15000;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    return startMs > 0 && decode.slotStartUtcMs >= startMs - 1000 && decode.slotStartUtcMs <= nowMs &&
+           nowMs - decode.slotStartUtcMs <= 2 * slotMs + 1000;
+}
+
+void MainWindow::requeueFtTargetWorkingOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode)
+{
+    if (!m_haveActiveQueueEntry) return;
+    M3::FtQueueEntry entry = m_activeQueueEntry;
+    m_haveActiveQueueEntry = false;
+    entry.cq = false;            // waits for a fresh CQ (or his RR73/73 to the other station)
+    entry.busyOther = true;
+    entry.noReplyUntilUtc = QDateTime();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    m_workQueue.upsert(entry, now);
+    m_ft8AutoCqBusySlots.insert(entry.call, decode.slotStartUtcMs);   // his CQs heard before this message do not count
+    traceFtAutomation("queue.target_busy", entry.call, {{"other_call", parsed.receiverCall}, {"rx_message", decode.message},
+                                                        {"rx_slot_utc_ms", decode.slotStartUtcMs}}, true);
+    updateFt8SessionQueueUi();
+    refreshFtCqWorkListUi();
 }

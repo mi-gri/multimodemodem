@@ -892,6 +892,13 @@ private slots:
     bool isWaitedStation(const QString &call) const;
     bool waitingForStation() const;
     bool waitOnlyBlocks(const QString &call) const;
+    bool waitOnlyActive() const;   // stage 1 with "answer only the stations waited for" (an empty list pauses)
+    void setFtWaitStations(const QStringList &calls);
+    void setFtWaitOnlyThese(bool on);
+    void persistFtQueueKeeps();    // stations kept in the FT queue -> settings (restored on the same band)
+    void restoreFtQueueKeeps();
+    bool ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode) const;
+    void requeueFtTargetWorkingOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode);
     bool servableCallerWaiting() const;
     void restartAutoIdle();
     bool enforceAutoIdle();   // pauses the stage when the idle time is over and no QSO runs; true = paused now
@@ -1190,7 +1197,7 @@ private:
     QString applyReverseDoubleMessage(const QString &txMessage);
     void finishReverseDoubleMessage();
     void dropReverseDoubleMessage(bool restorePausedQso);
-    void markQueueNoReply(const QString &dx);
+    void markQueueNoReply(const QString &dx, bool countAttempt = false);
     bool activateQueuedCaller(const M3::FtQueueEntry &queued);
 
     /**
@@ -2594,6 +2601,9 @@ private:
     QSpinBox *m_automodesIdleSpin = nullptr;
     QLineEdit *m_automodesWaitEdit = nullptr;
     QCheckBox *m_automodesWaitOnly = nullptr;
+    QCheckBox *m_ftQueueWaitOnly = nullptr;
+    bool m_ftQueueKeepsRestored = false;   // until then the saved kept stations are not overwritten
+    bool m_ftQueueRestoreAllowed = false;  // set once the window and the last session (band, mode) are set up
     QDialog *m_automodesDialog = nullptr;
     QMenu *m_menuAutomodes = nullptr;
     QActionGroup *m_automodesStageGroup = nullptr;
