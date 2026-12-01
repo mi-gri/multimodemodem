@@ -223,6 +223,11 @@ public:
             if (endsNoReplyPause(old, entry) && allowNoReplyLift(entry.call, entry.decode.slotStartUtcMs, now)) {
                 entry.noReplyUntilUtc = QDateTime();
                 entry.firstSeenUtc = now;                     // first come first served counts from this call
+            } else if (old.noReplyUntilUtc.isValid() && old.noReplyUntilUtc <= now) {
+                // The pause is over: this decode counts if it was heard after its end (else wait for the next CQ).
+                entry.noReplyUntilUtc = QDateTime();
+                if (entry.decode.slotStartUtcMs < old.noReplyUntilUtc.toMSecsSinceEpoch()) entry.cq = false;
+                entry.firstSeenUtc = old.firstSeenUtc.isValid() ? old.firstSeenUtc : entry.firstSeenUtc;
             } else {
                 entry.noReplyUntilUtc = old.noReplyUntilUtc;
                 entry.firstSeenUtc = old.firstSeenUtc.isValid() ? old.firstSeenUtc : entry.firstSeenUtc;
@@ -297,7 +302,10 @@ public:
             FtQueueEntry &e = entries[i];
             if (e.kept || e.worked()) {
                 // The pause is over: only a CQ heard after it counts.
-                if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) { e.noReplyUntilUtc = QDateTime(); e.cq = false; }
+                if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) {
+                    if (e.decode.slotStartUtcMs < e.noReplyUntilUtc.toMSecsSinceEpoch()) e.cq = false;   // heard before its end
+                    e.noReplyUntilUtc = QDateTime();
+                }
                 continue;
             }
             const qint64 limit = e.autoKept ? qMax(maxAgeSecs, valuableKeepSecs) : maxAgeSecs;
@@ -305,8 +313,8 @@ public:
             if (e.noReplyUntilUtc.isValid()) {
                 if (e.noReplyUntilUtc > now) continue;
                 if (!e.autoKept || tooOld) { entries.removeAt(i); continue; }
+                if (e.decode.slotStartUtcMs < e.noReplyUntilUtc.toMSecsSinceEpoch()) e.cq = false;
                 e.noReplyUntilUtc = QDateTime();
-                e.cq = false;
                 continue;
             }
             if (e.pinned) continue;

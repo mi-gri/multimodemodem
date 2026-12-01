@@ -282,6 +282,11 @@ int MainWindow::selectBestFt8SequencerDecode(const QVector<Ft8RxDecoder::Decode>
             continue;
         }
 
+        // The station I work talks to somebody else near my TX frequency: stop, unless it answers me in the same batch.
+        if (decision.action == FtQsoSequencer::Action::StopTx) {
+            if (bestScore < 100) { bestScore = 100; bestIndex = i; }
+            continue;
+        }
         int score = actionRank(decision.action);
         score += static_cast<int>(decision.nextState) * 20;
         if (decision.parsed.addressedToMe) score += 300;
