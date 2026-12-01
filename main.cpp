@@ -160,8 +160,15 @@ int main(int argc, char *argv[])
         }
     }
     M3Installation::adoptUpstreamUserData();
-    // --startupmenu: pick the configuration in a dialog first (an explicit --config wins).
-    if (app.arguments().contains(QStringLiteral("--startupmenu")) && M3Installation::activeConfig().isEmpty()) {
+    // Start menu: pick the configuration in a dialog first. --startupmenu always asks (an explicit --config wins);
+    // a plain start without any argument asks unless the operator switched it off (Settings). Help, version, test
+    // and analysis calls carry arguments and never ask.
+    // Without a screen (offscreen/minimal platform: tests, scripts) nobody could answer the menu.
+    const QString platform = QGuiApplication::platformName();
+    const bool interactive = platform != QLatin1String("offscreen") && platform != QLatin1String("minimal");
+    const bool plainStart = app.arguments().size() == 1 && interactive;
+    if (M3Installation::activeConfig().isEmpty() &&
+        (app.arguments().contains(QStringLiteral("--startupmenu")) || (plainStart && M3ConfigChooser::showAtStart()))) {
         QString chosen;
         if (!M3ConfigChooser::choose(&chosen)) return 0;
         M3Installation::activeConfig() = chosen;

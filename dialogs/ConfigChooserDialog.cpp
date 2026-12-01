@@ -13,6 +13,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFont>
+#include <QHBoxLayout>
+#include <QPixmap>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -33,6 +35,11 @@ QString tr(const char *key, const char *fallback)
 QString lastChoiceFile()
 {
     return QDir(M3Installation::configDirectory()).filePath(QStringLiteral(".last-config"));
+}
+
+QString showAtStartFile()
+{
+    return QDir(M3Installation::configDirectory()).filePath(QStringLiteral(".startup-menu"));
 }
 
 bool lockedByAnotherInstance(const QString &settingsFile)
@@ -97,13 +104,28 @@ bool choose(QString *config)
     dialog.setFont(font);
     auto *layout = new QVBoxLayout(&dialog);
     // Which program and version starts: version and build, as in the main window's title bar.
-    auto *version = new QLabel(QStringLiteral("%1 " M3_VERSION_STRING " — %2").arg(ProductName::longName(), M3Identity::buildLabel()), &dialog);
+    // The m³ logo (full artwork, from 128 px up) left of version and build.
+    auto *header = new QHBoxLayout;
+    auto *logo = new QLabel(&dialog);
+    logo->setObjectName(QStringLiteral("configChooserLogo"));
+    {
+        const int side = 96;
+        const qreal ratio = dialog.devicePixelRatioF();
+        QPixmap pixmap(QStringLiteral(":/icons/multimodemodem_256.png"));
+        pixmap = pixmap.scaled(QSize(side, side) * ratio, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        pixmap.setDevicePixelRatio(ratio);
+        logo->setPixmap(pixmap);
+        logo->setFixedSize(side, side);
+    }
+    header->addWidget(logo, 0, Qt::AlignTop);
+    auto *version = new QLabel(QStringLiteral("%1 " M3_VERSION_STRING "\n%2").arg(ProductName::longName(), M3Identity::buildLabel()), &dialog);
     version->setObjectName(QStringLiteral("configChooserVersion"));
     QFont bold = font;
     bold.setBold(true);
     version->setFont(bold);
     version->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(version);
+    header->addWidget(version, 1, Qt::AlignVCenter);
+    layout->addLayout(header);
     layout->addWidget(new QLabel(tr("cfgchooser_text", "Which configuration should MultiModeModem start with?"), &dialog));
     auto *listWidget = new QListWidget(&dialog);
     listWidget->setObjectName(QStringLiteral("configChooserList"));
@@ -143,6 +165,21 @@ bool choose(QString *config)
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(chosen.toUtf8());
     if (config != nullptr) *config = chosen;
     return true;
+}
+
+bool showAtStart()
+{
+    QFile file(showAtStartFile());
+    if (!file.open(QIODevice::ReadOnly)) return true;
+    return QString::fromUtf8(file.readAll()).trimmed() != QLatin1String("off");
+}
+
+bool setShowAtStart(bool on)
+{
+    QDir().mkpath(QFileInfo(showAtStartFile()).absolutePath());
+    QFile file(showAtStartFile());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    return file.write(on ? "on\n" : "off\n") > 0;
 }
 
 } // namespace M3ConfigChooser

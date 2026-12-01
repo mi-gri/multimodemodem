@@ -2025,3 +2025,20 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_wait_done_log':('%1 is worked: no longer wanted.', '%1 è lavorata: non più desiderata.', '%1 est travaillée : plus recherchée.', '%1 ist gearbeitet: nicht mehr gewünscht.', '%1 er arbeidet: ikke lenger ønsket.', '%1 je odpracována: už není hledaná.'),
  'ft_wait_rejected_log':('Not a callsign, ignored in the wanted list: %1', "Non è un nominativo, ignorato nell'elenco delle desiderate: %1", 'Pas un indicatif, ignoré dans la liste des stations recherchées : %1', 'Kein Rufzeichen, in der Liste der gewünschten Stationen ignoriert: %1', 'Ikke et kallesignal, ignorert i listen over ønskede: %1', 'Není to značka, v seznamu hledaných ignorováno: %1'),
 }.items()})
+# Start menu at every plain start, switchable in Settings (P-2026-12-01-11)
+SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'Program start':('Program start','Avvio del programma','Démarrage du programme','Programmstart','Programstart','Spuštění programu'),
+ 'Show the start menu (choice of configuration) when MultiModeModem starts':('Show the start menu (choice of configuration) when MultiModeModem starts',
+   "Mostra il menu di avvio (scelta della configurazione) all'avvio di MultiModeModem",
+   'Afficher le menu de démarrage (choix de la configuration) au lancement de MultiModeModem',
+   'Startmenü (Auswahl der Konfiguration) beim Start von MultiModeModem anzeigen',
+   'Vis startmenyen (valg av konfigurasjon) når MultiModeModem starter',
+   'Při spuštění MultiModeModem zobrazit úvodní nabídku (výběr konfigurace)'),
+ 'Applies to every configuration of this installation. Starting with --config NAME opens that configuration directly, --startupmenu always shows the menu.':(
+   'Applies to every configuration of this installation. Starting with --config NAME opens that configuration directly, --startupmenu always shows the menu.',
+   "Vale per tutte le configurazioni di questa installazione. L'avvio con --config NOME apre direttamente quella configurazione, --startupmenu mostra sempre il menu.",
+   "S'applique à toutes les configurations de cette installation. Un démarrage avec --config NOM ouvre directement cette configuration, --startupmenu affiche toujours le menu.",
+   'Gilt für alle Konfigurationen dieser Installation. Ein Start mit --config NAME öffnet diese Konfiguration direkt, --startupmenu zeigt das Menü immer.',
+   'Gjelder alle konfigurasjoner i denne installasjonen. Start med --config NAVN åpner den konfigurasjonen direkte, --startupmenu viser alltid menyen.',
+   'Platí pro všechny konfigurace této instalace. Spuštění s --config NÁZEV otevře přímo tuto konfiguraci, --startupmenu zobrazí nabídku vždy.'),
+}.items()})

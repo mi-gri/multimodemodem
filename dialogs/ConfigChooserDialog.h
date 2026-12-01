@@ -22,4 +22,9 @@ QVector<Entry> entries();
 // end); otherwise *config is the name to use (empty = default).
 bool choose(QString *config);
 
+// Whether a plain start (no arguments) shows the start menu. Installation-wide, readable before a configuration is
+// chosen: <config directory>/.startup-menu holds "off" when it is switched off; on without the file.
+bool showAtStart();
+bool setShowAtStart(bool on);
+
 } // namespace M3ConfigChooser
