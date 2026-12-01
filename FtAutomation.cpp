@@ -248,6 +248,11 @@ void MainWindow::setAutoModeEnabledFromUi(bool on)
     }
     m_settings.ftAutoModeEnabled = on;
     m_ft8AutoModeEnabled = on;
+    if (!on && m_autoStagePaused && m_autoPauseKeepsQueue) {   // Auto off clears what the idle pause kept
+        m_workQueue.removeSource(M3::QueueSource::AutoCq);
+        m_ft8AutoCqBusySlots.clear();
+    }
+    m_autoPauseKeepsQueue = false;
     if (on) {
         // Switched on by the operator (notice confirmed): this is the explicit action
         // that arms the selected stage; the STOP latch and a pause end here.
@@ -346,13 +351,17 @@ void MainWindow::rearmAutoStage()
     applyAutoPhase();
 }
 
-void MainWindow::pauseAutoStage(const QString &reason)
+void MainWindow::pauseAutoStage(const QString &reason, bool keepQueue)
 {
     m_autoLeaveCqPending = false;
     if (m_ft8AutoModeEnabled && !m_autoStagePaused) {
         m_autoStagePaused = true;
         appendLog(uiText("ft_auto_stage_paused_log", "Auto stage paused (%1): select the stage again to continue.").arg(reason));
     }
+    // The idle pause only stops automatic TX: the queue stays for the operator (entries still expire by their age);
+    // STOP, a mode or band change clear the CQs heard so far as before.
+    m_autoPauseKeepsQueue = m_autoStagePaused && keepQueue;
+    const QScopedValueRollback<bool> keep(m_keepAutoCqEntriesOnStop, m_keepAutoCqEntriesOnStop || m_autoPauseKeepsQueue);
     applyAutoPhase();
 }
 
@@ -403,7 +412,7 @@ bool MainWindow::enforceAutoIdle()
     if (m_ftSession.qsoActive || !m_autoIdle.expired(autoIdleClockMs(), m_settings.ftAutoIdleMinutes)) return false;
     appendLog(uiText("ft_auto_idle_log", "Auto paused: no QSO for %1 minutes. Select the stage again to continue.").arg(m_settings.ftAutoIdleMinutes));
     traceFtAutomation("auto.idle_pause", "no_qso", {{"minutes", m_settings.ftAutoIdleMinutes}});
-    pauseAutoStage(uiText("ft_auto_idle_reason", "no QSO for %1 min").arg(m_settings.ftAutoIdleMinutes));
+    pauseAutoStage(uiText("ft_auto_idle_reason", "no QSO for %1 min").arg(m_settings.ftAutoIdleMinutes), true);
     return true;
 }
 

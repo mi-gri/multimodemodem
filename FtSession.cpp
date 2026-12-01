@@ -1048,7 +1048,8 @@ void MainWindow::stopFt8Sequencer(const QString &reason)
     m_deferredFt8TxPlan.tag.clear();
     m_deferredFt8TxPlan = FtTxPlan();
     m_ftSession.deferredState = Ft8SequencerState::Idle;
-    if (m_ft8OperatorStopLatched || (!m_keepAutoCqEntriesOnStop && !canCollectFt8FullAutoCqs())) {
+    if (m_ft8OperatorStopLatched ||
+        (!m_keepAutoCqEntriesOnStop && !(m_autoStagePaused && m_autoPauseKeepsQueue) && !canCollectFt8FullAutoCqs())) {
         m_workQueue.removeSource(M3::QueueSource::AutoCq);
         m_ft8AutoCqBusySlots.clear();
     }
