@@ -26194,6 +26194,10 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
                 return;
             }
             appendLog(uiText("logbook_file_changed", "Logbook file changed:") + " " + QDir::toNativeSeparators(newLogbookPath));
+            if (!m_logbook.writeBlockReason().isEmpty()) {
+                appendLog(localizedWriteBlock(m_logbook));
+                QMessageBox::warning(this, uiText("logbook", "Logbook"), localizedWriteBlock(m_logbook));
+            }
             queueLogbookIndexRebuild();
             refreshLogbookHighlights(true);
             refreshQsoMaps();

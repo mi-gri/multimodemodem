@@ -487,6 +487,19 @@ bool adifTagTailAt(const QByteArray &b, qint64 pos)
     return tail.match(QString::fromLatin1(b.mid(int(pos), 40))).hasMatch();
 }
 
+// A value that ends with '<' and name characters: it swallowed the start of the next record's first tag
+// ("<CALL:8>DL1<call" when a write broke off after "DL1" and another program appended "<call:5>...").
+bool adifValueSwallowedTag(const QByteArray &b, qint64 valueStart, qint64 valueEnd)
+{
+    const int lt = b.lastIndexOf('<', int(valueEnd - 1));
+    if (lt < valueStart || lt + 1 >= valueEnd) return false;
+    for (int k = lt + 1; k < valueEnd; ++k) {
+        const char c = b.at(k);
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    }
+    return true;
+}
+
 // The first defect after the header: a record in which CALL, QSO_DATE or TIME_ON appears twice (two records grown
 // together), or a tag cut off by a following tag ("<CA<call:5>"). -1 if none. *what names it.
 qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what)
@@ -497,12 +510,15 @@ qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what)
     while ((pos = b.indexOf('<', int(pos))) >= 0) {
         QByteArray name; qint64 length = 0, after = 0; bool cut = false;
         if (!adifTagAt(b, pos, &name, &length, &after, &cut)) {
-            if (cut) { if (what) *what = QString::fromLatin1(b.mid(int(pos), 12)); return pos; }
+            if (cut || (pos + 1 < b.size() && b.at(int(pos + 1)) == '<')) {   // cut off, or "<<CALL:5>"
+                if (what) *what = QString::fromLatin1(b.mid(int(pos), 12));
+                return pos;
+            }
             ++pos;
             continue;
         }
         if (length < 0) {
-            if (name == "EOR") { seen.clear(); recordStart = after; }
+            if (name == "EOR" || name == "EOH") { seen.clear(); recordStart = after; }
             pos = after;
             continue;
         }
@@ -511,8 +527,9 @@ qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what)
             return recordStart;
         }
         seen.insert(name);
+        if (length > b.size() - after) break;   // cut off by the end of the file: the end check reports it
         pos = after + length;   // the value is skipped, whatever it contains
-        if (adifTagTailAt(b, pos)) {
+        if (adifTagTailAt(b, pos) || adifValueSwallowedTag(b, after, pos)) {
             if (what) *what = QString::fromLatin1(b.mid(int(pos), 12));
             return recordStart;
         }
@@ -531,7 +548,7 @@ bool adifRecordWellFormedAt(const QByteArray &b, qint64 pos)
         if (seen.contains(name) || length > b.size() - after) return false;
         seen.insert(name);
         pos = after + length;
-        if (adifTagTailAt(b, pos)) return false;
+        if (adifTagTailAt(b, pos) || adifValueSwallowedTag(b, after, pos)) return false;
     }
     return false;
 }
@@ -550,7 +567,7 @@ bool adifEndsCompleteByLength(const QByteArray &b, qint64 from)
             continue;
         }
         if (length < 0) {
-            if (name == "EOR") fieldsOpen = false;
+            if (name == "EOR" || name == "EOH") fieldsOpen = false;   // a header alone is complete
             pos = after;
             continue;
         }
@@ -780,7 +797,8 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         digest.addData(appended);
         lastByte = appended.back();
         // A record another program is still writing (or broke off) would merge with ours: wait for a complete end.
-        if (!adifEndsCompleteByLength(appended, 0)) {
+        QString defect;
+        if (!adifEndsCompleteByLength(appended, 0) || adifFirstDefect(appended, 0, &defect) >= 0) {
             if (errorMessage) *errorMessage = QStringLiteral("The logbook %1 ends with a record another program has not finished; "
                                                              "the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
                                                   .arg(QDir::toNativeSeparators(m_fileName));
@@ -821,11 +839,13 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         m_fileSize = 0;
         if (written > 0) {
             // Find our bytes: appends land at the end, another program may have written just before them.
-            const QByteArray ours = record.left(int(written));
-            if (file.seek(currentSize)) {
+            QByteArray ours = record.left(int(written));
+            const int lead = ours.indexOf('<');   // only "\n" written: nothing of a record is in the file
+            if (lead >= 0 && file.seek(currentSize)) {
+                ours = ours.mid(lead);
                 const QByteArray tail = file.read(file.size() - currentSize);
                 const int at = tail.indexOf(ours);
-                rememberIncompleteWrite(at >= 0 ? currentSize + at : currentSize, ours);
+                rememberIncompleteWrite(at >= 0 ? currentSize + at : currentSize + lead, ours);
             }
         }
         if (errorMessage) *errorMessage = m_writeBlockReason;
