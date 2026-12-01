@@ -992,9 +992,14 @@ void MainWindow::js8BeginTxProgress(qint64 startUtcMs)
     m_js8TxFrameTexts.clear();
     for (const Js8Message::Frame &f : std::as_const(m_js8PendingFrames))
         m_js8TxFrameTexts << Js8Message::unpack(f.frame, f.bits, submode).text;
-    m_js8TxPeriodMs = Js8Mode::parameters(submode).periodSeconds * 1000;
+    const Js8Mode::Parameters parameters = Js8Mode::parameters(submode);
+    m_js8TxPeriodMs = parameters.periodSeconds * 1000;
+    m_js8TxSignalMs = parameters.startDelayMs + qint64(79) * parameters.nsps * 1000 / 12000;   // 79 symbols at 12 kHz
     m_js8TxStartUtcMs = startUtcMs;
     m_js8TxEnd = Js8TxEnd::OnAir;
+    m_js8TxEndElapsedMs = -1;
+    m_js8TxClockOffsetMs = QDateTime::currentMSecsSinceEpoch() - startUtcMs;
+    m_js8TxClock.start();
     if (!m_js8TxProgressTimer.isActive()) {
         m_js8TxProgressTimer.setInterval(250);
         connect(&m_js8TxProgressTimer, &QTimer::timeout, this, &MainWindow::updateJs8TxProgress, Qt::UniqueConnection);
@@ -1023,7 +1028,11 @@ void MainWindow::updateJs8TxProgress()
     // The end is what the audio path reported: the audio ran out (complete; a frame ends before its slot), it was
     // stopped, or it failed. Without such a report (ended before audio started) it counts as stopped.
     const bool complete = !onAir && m_js8TxEnd == Js8TxEnd::Complete;
-    if (!onAir && elapsed >= 0) {
+    // Stopped or failed: the frames whose signal had ended by then went out (a stop in the gap after a frame keeps it).
+    const qint64 endedAt = m_js8TxEndElapsedMs >= 0 ? m_js8TxEndElapsedMs : elapsed;
+    int sentFrames = 0;
+    while (sentFrames < n && endedAt >= qint64(sentFrames) * m_js8TxPeriodMs + m_js8TxSignalMs) ++sentFrames;
+    if (!onAir && (elapsed >= 0 || m_js8TxEnd != Js8TxEnd::OnAir)) {
         finished = true;
         if (complete) html = uiText("js8_tx_done", "JS8 TX done: %1 slot(s)").arg(n).toHtmlEscaped();
         else if (m_js8TxEnd == Js8TxEnd::Failed)
@@ -1037,7 +1046,7 @@ void MainWindow::updateJs8TxProgress()
     for (int i = 0; i < n; ++i) {
         const QString part = m_js8TxFrameTexts.at(i).toHtmlEscaped();
         // Complete: every frame went out. Stopped or failed: the frame on air at that moment did not go out whole.
-        const bool sent = complete ? true : i < current;
+        const bool sent = complete ? true : (finished ? i < sentFrames : i < current);
         if (sent) html += QStringLiteral("<span style=\"color:#2e9b57;text-decoration:line-through\">%1</span>").arg(part);
         else if (i == current && !finished)
             html += QStringLiteral("<span style=\"background:#c03030;color:#ffffff;font-weight:bold\">%1</span>").arg(part);

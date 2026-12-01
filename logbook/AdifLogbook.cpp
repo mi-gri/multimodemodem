@@ -371,15 +371,22 @@ bool writeLogbookAtomically(const QString &fileName,
         if (errorMessage) *errorMessage = QStringLiteral("Logbook is being modified by another process. Retry after it finishes.");
         return false;
     }
+    // The current file is only hashed and measured: read in blocks, not held while the new one is written.
     QFile existing(fileName);
-    QByteArray currentBytes;
+    QCryptographicHash currentHash(QCryptographicHash::Sha256);
+    qint64 currentSize = 0;
     const bool existedBefore = existing.exists();
     if (existedBefore) {
         if (!existing.open(QIODevice::ReadOnly)) {
             if (errorMessage) *errorMessage = existing.errorString();
             return false;
         }
-        currentBytes = existing.readAll();
+        while (!existing.atEnd()) {
+            const QByteArray block = existing.read(1 << 20);
+            if (block.isEmpty()) break;
+            currentHash.addData(block);
+            currentSize += block.size();
+        }
         if (existing.error() != QFile::NoError) {
             if (errorMessage) *errorMessage = existing.errorString();
             return false;
@@ -389,7 +396,7 @@ bool writeLogbookAtomically(const QString &fileName,
     const auto changedMeanwhile = [&] {
         if (errorMessage) *errorMessage = QStringLiteral("Logbook changed externally. Reload it before saving; no data was overwritten.");
     };
-    if (expectedDigest && QCryptographicHash::hash(currentBytes, QCryptographicHash::Sha256) != *expectedDigest) {
+    if (expectedDigest && currentHash.result() != *expectedDigest) {
         changedMeanwhile();
         return false;
     }
@@ -426,7 +433,7 @@ bool writeLogbookAtomically(const QString &fileName,
     // Last look before publishing: changed while the new file was written (another program did not wait): stop.
     if (AdifLogbook::replaceTestHook) AdifLogbook::replaceTestHook(fileName, false);
     const QFileInfo now(fileName);
-    if (now.exists() != existedBefore || (existedBefore && now.size() != currentBytes.size())) {
+    if (now.exists() != existedBefore || (existedBefore && now.size() != currentSize)) {
         file.cancelWriting();
         changedMeanwhile();
         return false;
@@ -992,6 +999,7 @@ int AdifLogbook::removeEntries(const QVector<LogbookEntry> &entries, QString *er
 
 bool AdifLogbook::importAdif(const QString &fileName, int *importedCount, QString *errorMessage)
 {
+    if (importedCount != nullptr) *importedCount = 0;
     if (refuseWhileBlocked(errorMessage)) return false;
     QFile file(fileName);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -1001,7 +1009,25 @@ bool AdifLogbook::importAdif(const QString &fileName, int *importedCount, QStrin
         return false;
     }
 
-    const QVector<LogbookEntry> imported = parseAdifBytes(file.readAll());
+    // The source is checked completely before the logbook is touched: a read error, a damaged field or a record
+    // without its end imports nothing (the tolerant reader would take the readable part of a cut record).
+    const QByteArray sourceBytes = file.readAll();
+    if (file.error() != QFile::NoError) {
+        if (errorMessage) *errorMessage = QStringLiteral("The import file could not be read completely (%1); nothing was imported.").arg(file.errorString());
+        return false;
+    }
+    const qint64 recordsStart = adifRecordsStart(sourceBytes);
+    QString defectWhat;
+    const qint64 defect = adifFirstDefect(sourceBytes, recordsStart, &defectWhat);
+    if (defect >= 0) {
+        if (errorMessage) *errorMessage = QStringLiteral("The import file is damaged near byte %1 (%2); nothing was imported.").arg(defect).arg(defectWhat.simplified());
+        return false;
+    }
+    if (!adifEndsCompleteByLength(sourceBytes, recordsStart)) {
+        if (errorMessage) *errorMessage = QStringLiteral("The import file ends with an incomplete record; nothing was imported.");
+        return false;
+    }
+    const QVector<LogbookEntry> imported = parseAdifBytes(sourceBytes);
     QVector<LogbookEntry> nextRecords = m_records;
     int added = 0;
     for (const LogbookEntry &entry : imported) {

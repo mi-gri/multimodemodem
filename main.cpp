@@ -164,11 +164,15 @@ int main(int argc, char *argv[])
     // a plain start without any argument asks unless the operator switched it off (Settings). Help, version, test
     // and analysis calls carry arguments and never ask.
     // Without a screen (offscreen/minimal platform: tests, scripts) nobody could answer the menu.
+    // Only --startupmenu may accompany it: with any other argument (version, help, tests, analysis) it never asks.
     const QString platform = QGuiApplication::platformName();
     const bool interactive = platform != QLatin1String("offscreen") && platform != QLatin1String("minimal");
-    const bool plainStart = app.arguments().size() == 1 && interactive;
-    if (M3Installation::activeConfig().isEmpty() &&
-        (app.arguments().contains(QStringLiteral("--startupmenu")) || (plainStart && M3ConfigChooser::showAtStart()))) {
+    const QStringList startArguments = app.arguments().mid(1);
+    const bool menuRequested = !startArguments.isEmpty() &&
+                               startArguments.count(QStringLiteral("--startupmenu")) == startArguments.size();
+    const bool plainStart = startArguments.isEmpty();
+    if (interactive && M3Installation::activeConfig().isEmpty() &&
+        (menuRequested || (plainStart && M3ConfigChooser::showAtStart()))) {
         QString chosen;
         if (!M3ConfigChooser::choose(&chosen)) return 0;
         M3Installation::activeConfig() = chosen;

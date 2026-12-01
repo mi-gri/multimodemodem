@@ -3288,8 +3288,13 @@ void AppSettingsDialog::accept()
             return;
         }
     }
-    if (m_chkShowStartMenu != nullptr && m_chkShowStartMenu->isChecked() != M3ConfigChooser::showAtStart())
-        M3ConfigChooser::setShowAtStart(m_chkShowStartMenu->isChecked());
+    if (m_chkShowStartMenu != nullptr && m_chkShowStartMenu->isChecked() != M3ConfigChooser::showAtStart() &&
+        !M3ConfigChooser::setShowAtStart(m_chkShowStartMenu->isChecked())) {
+        // Not written (folder not writable): say so and stay open, the setting must not look saved.
+        QMessageBox::warning(this, L(QStringLiteral("Program start")),
+                             L(QStringLiteral("The start menu setting could not be saved in the settings folder. Check that the folder is writable.")));
+        return;
+    }
     QDialog::accept();
 }
 

@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSettings>
 #include <QVBoxLayout>
 
@@ -171,15 +172,18 @@ bool showAtStart()
 {
     QFile file(showAtStartFile());
     if (!file.open(QIODevice::ReadOnly)) return true;
-    return QString::fromUtf8(file.readAll()).trimmed() != QLatin1String("off");
+    return QString::fromUtf8(file.read(16)).trimmed() != QLatin1String("off");
 }
 
 bool setShowAtStart(bool on)
 {
     QDir().mkpath(QFileInfo(showAtStartFile()).absolutePath());
-    QFile file(showAtStartFile());
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-    return file.write(on ? "on\n" : "off\n") > 0;
+    // Written whole or not at all: the old switch stays until the new one is complete on disk.
+    QSaveFile file(showAtStartFile());
+    if (!file.open(QIODevice::WriteOnly)) return false;
+    const QByteArray value = on ? QByteArrayLiteral("on\n") : QByteArrayLiteral("off\n");
+    if (file.write(value) != value.size()) { file.cancelWriting(); return false; }
+    return file.commit();
 }
 
 } // namespace M3ConfigChooser

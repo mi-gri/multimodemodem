@@ -80,6 +80,7 @@
 #include <QMainWindow>
 #include <QStackedWidget>
 #include <QSerialPort>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <memory>
 #include <QThread>
@@ -1987,7 +1988,6 @@ private:
     bool m_autoLeaveCqPending = false;   // a target came while my CQ was on air: leave the CQ phase after it
     QString m_autoLeaveCqCall;
     bool m_keepAutoCqEntriesOnStop = false;
-    bool m_ftRxFocusRefilterQueued = false;
     bool m_deferredRigRestore = false;     // Cancel after a CAT/PTT test during TX: restore the rig after it
     bool m_settingsRigTestActive = false;  // the rig controller runs a test configuration from Settings
     bool m_settingsTestPttOn = false;      // a PTT ON test ran (until the restore)
@@ -2466,6 +2466,10 @@ private:
     QTimer m_js8TxProgressTimer;
     enum class Js8TxEnd { OnAir, Complete, Stopped, Failed };
     Js8TxEnd m_js8TxEnd = Js8TxEnd::OnAir;   // how the audio of the JS8 transmission ended (not guessed from the time)
+    qint64 m_js8TxEndElapsedMs = -1;         // when it ended, ms after the start of the first slot
+    QElapsedTimer m_js8TxClock;              // monotonic: a clock correction during the TX does not move the end
+    qint64 m_js8TxClockOffsetMs = 0;         // ms after the first slot start at which m_js8TxClock was started
+    qint64 m_js8TxSignalMs = 0;              // end of a frame's signal after its slot start (delay + 79 symbols)
     void js8BeginTxProgress(qint64 startUtcMs);
     void updateJs8TxProgress();
     QString m_js8PendingText;
