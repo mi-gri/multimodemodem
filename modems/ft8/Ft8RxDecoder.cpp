@@ -523,6 +523,36 @@ const std::vector<double> &ft8RxRampOutTable()
     return ramp;
 }
 
+// P-08: cos/sin of the reference phase from a table with linear interpolation (16384 steps per turn). The error is
+// below 2e-8 of the amplitude, far under the noise the subtraction leaves; libm cos+sin cost about two thirds of each
+// subtraction (6 ms for the 151 680 samples of one FT8 signal).
+struct Ft8PhasorTable {
+    static constexpr int kSize = 16384;
+    std::array<double, kSize + 1> c{}, s{};
+    Ft8PhasorTable() {
+        for (int i = 0; i <= kSize; ++i) {
+            const double phi = kTwoPi * double(i) / double(kSize);
+            c[size_t(i)] = std::cos(phi);
+            s[size_t(i)] = std::sin(phi);
+        }
+    }
+};
+const Ft8PhasorTable &ft8PhasorTable()
+{
+    static const Ft8PhasorTable table;
+    return table;
+}
+inline std::complex<double> ft8Phasor(const Ft8PhasorTable &table, double phi)   // phi in [0, 2pi)
+{
+    const double x = phi * (double(Ft8PhasorTable::kSize) / kTwoPi);
+    int i = int(x);
+    if (i < 0) i = 0;
+    if (i >= Ft8PhasorTable::kSize) i = Ft8PhasorTable::kSize - 1;
+    const double f = x - double(i);
+    return {table.c[size_t(i)] + f * (table.c[size_t(i + 1)] - table.c[size_t(i)]),
+            table.s[size_t(i)] + f * (table.s[size_t(i + 1)] - table.s[size_t(i)])};
+}
+
 void makeFt8ReferenceWaveformRx(const int *itone,
                                   double baseHz,
                                   std::vector<std::complex<double>> &cwave,
@@ -557,9 +587,10 @@ void makeFt8ReferenceWaveformRx(const int *itone,
     }
 
     const double ofs = kTwoPi * baseHz / 12000.0;
+    const Ft8PhasorTable &phasors = ft8PhasorTable();
     double phi = 0.0;
     for (int n = 0; n < nwave; ++n) {
-        cwave[static_cast<size_t>(n)] = std::complex<double>(std::cos(phi), std::sin(phi));
+        cwave[static_cast<size_t>(n)] = ft8Phasor(phasors, phi);
         phi += dphi[static_cast<size_t>(n + nsps)] + ofs;
         if (phi >= kTwoPi) {
             phi -= kTwoPi;
