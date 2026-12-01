@@ -292,7 +292,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
         m_store->reload(m_logbook->fileName(), [self](int count, const QString &error) {
             if (!self) return;
             self->setEnabled(true);
-            if (count < 0) QMessageBox::warning(self, self->windowTitle(), error);
+            if (count < 0) QMessageBox::warning(self, self->windowTitle(), localizedLogbookMessage(error, *self->m_logbook));
             else if (!self->m_logbook->writeBlockReason().isEmpty())
                 QMessageBox::warning(self, self->windowTitle(), localizedWriteBlock(*self->m_logbook));
             self->refreshTable();
@@ -703,7 +703,7 @@ void LogbookDialog::importAdif()
         if (!self) return;
         self->setEnabled(true);
         if (imported < 0) {
-            QMessageBox::warning(self, self->L("Import ADIF"), self->L("Import failed:") + " " + error);
+            QMessageBox::warning(self, self->L("Import ADIF"), self->L("Import failed:") + " " + localizedLogbookMessage(error, *self->m_logbook));
             return;
         }
         self->refreshTable();
@@ -1139,7 +1139,7 @@ void LogbookDialog::deleteSelectedRecords()
         if (!self) return;
         self->setEnabled(true);
         if (removed < 0) {
-            QMessageBox::warning(self, self->L("Delete selected QSOs"), self->L("Delete failed:") + " " + error);
+            QMessageBox::warning(self, self->L("Delete selected QSOs"), self->L("Delete failed:") + " " + localizedLogbookMessage(error, *self->m_logbook));
             return;
         }
         self->refreshTable();
