@@ -2055,3 +2055,9 @@ SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
    'Innstillingen for startmenyen kunne ikke lagres i innstillingsmappen. Kontroller at mappen er skrivbar.',
    'Nastavení úvodní nabídky nebylo možné uložit do složky nastavení. Zkontrolujte, zda je složka zapisovatelná.'),
 }.items()})
+# ADIF import checks the whole source first (P-2026-12-01-14)
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'logbook_import_damaged':('The import file is damaged near byte %1 (%2); nothing was imported.',"Il file da importare è danneggiato vicino al byte %1 (%2); non è stato importato nulla.","Le fichier à importer est endommagé près de l'octet %1 (%2) ; rien n'a été importé.",'Die Importdatei ist bei Byte %1 beschädigt (%2); es wurde nichts importiert.','Importfilen er skadet nær byte %1 (%2); ingenting ble importert.','Importovaný soubor je poškozen u bajtu %1 (%2); nic nebylo importováno.'),
+ 'logbook_import_incomplete':('The import file ends with an incomplete record; nothing was imported.',"Il file da importare termina con un record incompleto; non è stato importato nulla.","Le fichier à importer se termine par un enregistrement incomplet ; rien n'a été importé.",'Die Importdatei endet mit einem unvollständigen Eintrag; es wurde nichts importiert.','Importfilen slutter med en ufullstendig post; ingenting ble importert.','Importovaný soubor končí neúplným záznamem; nic nebylo importováno.'),
+ 'logbook_import_unread':('The import file could not be read completely (%1); nothing was imported.',"Non è stato possibile leggere completamente il file da importare (%1); non è stato importato nulla.","Le fichier à importer n'a pas pu être lu entièrement (%1) ; rien n'a été importé.",'Die Importdatei konnte nicht vollständig gelesen werden (%1); es wurde nichts importiert.','Importfilen kunne ikke leses helt (%1); ingenting ble importert.','Importovaný soubor nebylo možné přečíst celý (%1); nic nebylo importováno.'),
+}.items()})

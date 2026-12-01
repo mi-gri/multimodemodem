@@ -80,6 +80,7 @@
 #include <QMainWindow>
 #include <QStackedWidget>
 #include <QSerialPort>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <memory>
 #include <QThread>
@@ -2459,6 +2460,8 @@ private:
     enum class Js8TxEnd { OnAir, Complete, Stopped, Failed };
     Js8TxEnd m_js8TxEnd = Js8TxEnd::OnAir;   // how the audio of the JS8 transmission ended (not guessed from the time)
     qint64 m_js8TxEndElapsedMs = -1;         // when it ended, ms after the start of the first slot
+    QElapsedTimer m_js8TxClock;              // monotonic: a clock correction during the TX does not move the end
+    qint64 m_js8TxClockOffsetMs = 0;         // ms after the first slot start at which m_js8TxClock was started
     qint64 m_js8TxSignalMs = 0;              // end of a frame's signal after its slot start (delay + 79 symbols)
     void js8BeginTxProgress(qint64 startUtcMs);
     void updateJs8TxProgress();

@@ -998,6 +998,8 @@ void MainWindow::js8BeginTxProgress(qint64 startUtcMs)
     m_js8TxStartUtcMs = startUtcMs;
     m_js8TxEnd = Js8TxEnd::OnAir;
     m_js8TxEndElapsedMs = -1;
+    m_js8TxClockOffsetMs = QDateTime::currentMSecsSinceEpoch() - startUtcMs;
+    m_js8TxClock.start();
     if (!m_js8TxProgressTimer.isActive()) {
         m_js8TxProgressTimer.setInterval(250);
         connect(&m_js8TxProgressTimer, &QTimer::timeout, this, &MainWindow::updateJs8TxProgress, Qt::UniqueConnection);

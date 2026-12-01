@@ -3,6 +3,7 @@
 #include "../utils/RuntimeI18n.h"
 
 #include <QDir>
+#include <QRegularExpression>
 
 namespace {
 QString uiText(const char *key, const char *fallback)
@@ -36,12 +37,28 @@ QString localizedWriteBlock(const AdifLogbook &book)
 QString localizedLogbookMessage(const QString &english, const AdifLogbook &book)
 {
     if (!english.isEmpty() && english == book.writeBlockReason()) return localizedWriteBlock(book);
+    if (const QString import = localizedImportProblem(english); !import.isEmpty()) return import;
     if (english.startsWith(QStringLiteral("Not enough free disk space")))
         return uiText("logbook_disk_full", "Not enough free disk space for the logbook; the QSO was not written.");
     if (english.contains(QStringLiteral("another program has not finished")))
         return uiText("logbook_foreign_unfinished", "The logbook %1 ends with a record another program has not finished; the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
             .arg(QDir::toNativeSeparators(book.fileName()));
     return english;
+}
+
+QString localizedImportProblem(const QString &english)
+{
+    static const QRegularExpression damaged(QStringLiteral("^The import file is damaged near byte (\\d+) \\((.*)\\); nothing was imported\\.$"));
+    const QRegularExpressionMatch m = damaged.match(english);
+    if (m.hasMatch())
+        return uiText("logbook_import_damaged", "The import file is damaged near byte %1 (%2); nothing was imported.").arg(m.captured(1), m.captured(2));
+    if (english == QLatin1String("The import file ends with an incomplete record; nothing was imported."))
+        return uiText("logbook_import_incomplete", "The import file ends with an incomplete record; nothing was imported.");
+    static const QRegularExpression unread(QStringLiteral("^The import file could not be read completely \\((.*)\\); nothing was imported\\.$"));
+    const QRegularExpressionMatch r = unread.match(english);
+    if (r.hasMatch())
+        return uiText("logbook_import_unread", "The import file could not be read completely (%1); nothing was imported.").arg(r.captured(1));
+    return QString();
 }
 
 QString localizedLogbookRewriteRule(const AdifLogbook::SharedWriters &shared, bool askContinue)
