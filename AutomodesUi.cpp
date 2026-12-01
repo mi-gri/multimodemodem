@@ -178,7 +178,7 @@ void MainWindow::buildAutomodesDialog()
     m_automodesWaitEdit->setReadOnly(true);
     m_automodesWaitEdit->setText(m_settings.ftWaitStations.join(QStringLiteral(", ")));
     m_automodesWaitEdit->setPlaceholderText(uiText("automodes_wait_none", "none - add stations in the FT queue"));
-    m_automodesWaitEdit->setToolTip(uiText("automodes_wait_tip", "Stage 1: stations you are waiting for. Their CQs and calls come first in the queue. With \"Answer only these stations\" the idle pause is suspended while one of them is not worked yet. A station leaves the list when the QSO with it is complete."));
+    m_automodesWaitEdit->setToolTip(uiText("automodes_wait_tip", "Stage 1: wanted stations. Their CQs and calls come first in the queue. With \"Answer only these stations\" the idle pause is suspended while one of them is not worked yet. A station leaves the list when the QSO with it is complete."));
     auto *waitRow = new QWidget(idleBox);
     auto *waitLayout = new QHBoxLayout(waitRow);
     waitLayout->setContentsMargins(0, 0, 0, 0);
@@ -187,7 +187,7 @@ void MainWindow::buildAutomodesDialog()
     openQueue->setObjectName(QStringLiteral("automodesOpenQueue"));
     connect(openQueue, &QPushButton::clicked, this, [this]() { showFtCqWorkList(); });
     waitLayout->addWidget(openQueue);
-    iform->addRow(uiText("automodes_wait", "Waiting for (stage 1)"), waitRow);
+    iform->addRow(uiText("automodes_wait", "Wanted stations (stage 1)"), waitRow);
     m_automodesWaitOnly = new QCheckBox(uiText("automodes_wait_only", "Answer only these stations"), idleBox);
     m_automodesWaitOnly->setChecked(m_settings.ftWaitOnlyThese);
     m_automodesWaitOnly->setToolTip(uiText("automodes_wait_only_tip", "Stage 1 with a station list: only the listed stations are answered, nobody else."));

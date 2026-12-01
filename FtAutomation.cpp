@@ -428,7 +428,8 @@ void MainWindow::persistFtQueueKeeps()
     for (const M3::FtQueueEntry &e : std::as_const(m_workQueue.entries)) {
         if (!e.kept) continue;
         kept << QStringList{e.call, e.band, e.mode, e.grid,
-                            e.workedUtc.isValid() ? e.workedUtc.toString(Qt::ISODate) : QString()}.join(QLatin1Char('|'));
+                            e.workedUtc.isValid() ? e.workedUtc.toString(Qt::ISODate) : QString(),
+                            e.autoBlocked ? QStringLiteral("manual") : QString()}.join(QLatin1Char('|'));
     }
     if (kept == m_settings.ftQueueKept) return;
     m_settings.ftQueueKept = kept;
@@ -458,6 +459,7 @@ void MainWindow::restoreFtQueueKeeps()
         e.kept = true;
         e.source = M3::QueueSource::Manual;
         e.workedUtc = QDateTime::fromString(f.at(4), Qt::ISODate);
+        e.autoBlocked = f.size() > 5 && f.at(5) == QLatin1String("manual");
         e.priorityText = uiText("ft_queue_kept_text", "kept by the operator");
         if (m_workQueue.indexOf(e.call) < 0 && m_workQueue.upsert(e, now)) ++restored;
     }
@@ -652,9 +654,9 @@ void MainWindow::updateAutoStageStatus()
     }
     if (m_ft8AutoModeEnabled && !m_autoStagePaused && !m_ft8OperatorStopLatched && m_autoPlanner.stage() != 0) {
         if (waitingForStation())
-            text += QStringLiteral(" - ") + uiText("ft_wait_status", "waiting for %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", ")));
+            text += QStringLiteral(" - ") + uiText("ft_wait_status", "wanted: %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", ")));
         else if (waitOnlyActive())
-            text += QStringLiteral(" - ") + uiText("ft_wait_empty_status", "paused: \"only the stations waited for\" with an empty list (add stations in the queue)");
+            text += QStringLiteral(" - ") + uiText("ft_wait_empty_status", "paused: \"only wanted stations\" without a wanted station (add stations in the queue)");
         const bool idleSuspended = waitOnlyActive();
         if (!idleSuspended && m_settings.ftAutoIdleMinutes > 0 && m_autoIdle.running()) {
             text += QStringLiteral(" - ") + uiText("ft_idle_status", "pause in %1 min without a QSO")
@@ -1676,7 +1678,7 @@ bool MainWindow::ftOwnActivityRecent() const
 QString MainWindow::ftQueuedCallerRefusal(const Ft8RxDecoder::Decode &decode, const QString &call, bool calledDuringActivity) const
 {
     if (decode.apDecode) return QStringLiteral("a-priori (AP) decode");
-    if (waitOnlyBlocks(call)) return QStringLiteral("only the stations you are waiting for are answered");
+    if (waitOnlyBlocks(call)) return QStringLiteral("only wanted stations are answered");
     if (ftOperatorBlocked(call)) return QStringLiteral("cleared by you (Clear DX), 15 minutes");
     if (!ftCallerPlausible(call)) return QStringLiteral("implausible callsign");
     const QString filter = ftAutoQsoFilterReason(call);
@@ -1707,6 +1709,10 @@ void MainWindow::markQueueNoReply(const QString &dx, bool countAttempt)
         // An automatic attempt without reply. After the second one the station is left to the operator's choice.
         const int attempts = m_workQueue.noteFailedAttempt(gone.call, gone.band, gone.mode, nowUtc);
         traceFtAutomation("queue.attempt_failed", gone.call, {{"attempts", attempts}, {"max", M3::FtWorkQueue::MaxAutoAttempts}}, true);
+        if (attempts >= M3::FtWorkQueue::MaxAutoAttempts) {
+            if (const int idx = m_workQueue.indexOf(gone.call); idx >= 0) m_workQueue.entries[idx].autoBlocked = true;
+            persistFtQueueKeeps();
+        }
         if (attempts >= M3::FtWorkQueue::MaxAutoAttempts)
             appendLog(uiText("ft_queue_manual_only_log", "FT queue: %1 gave no reply %2 times; no further automatic attempt, only your manual choice.")
                           .arg(gone.call).arg(attempts));

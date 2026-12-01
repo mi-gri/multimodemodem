@@ -3516,6 +3516,11 @@ void MainWindow::setupUiConnections()
                     dropDoubleMessage(true);
                     clearFt8CallerQueue(QStringLiteral("FT band changed"));
                     m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();
+                    // The stations waited for belong to the band they were set on (not during start-up).
+                    if (m_ftQueueRestoreAllowed && !m_settings.ftWaitStations.isEmpty()) {
+                        appendLog(uiText("ft_wait_band_log", "Band changed: the wanted stations (%1) are cleared.").arg(m_settings.ftWaitStations.join(QStringLiteral(", "))));
+                        setFtWaitStations({});
+                    }
                     clearFt8DecodeList();
                     applyFt8Settings();
                     qsyRigToSelectedFtBand();

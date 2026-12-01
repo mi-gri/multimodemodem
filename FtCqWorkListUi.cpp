@@ -85,14 +85,14 @@ void MainWindow::addSelectedFtCqsToWorkList()
         // Nothing selected in the decode table: a station not heard yet goes on the waiting list.
         bool ok=false;
         const QString text=QInputDialog::getText(m_ftCqDialog?static_cast<QWidget*>(m_ftCqDialog):this,uiText("ft_queue_add_call","Add call"),
-            uiText("ft_queue_add_wait_prompt","Callsigns to wait for (not heard yet), separated by commas:"),QLineEdit::Normal,QString(),&ok);
+            uiText("ft_queue_add_wait_prompt","Wanted callsigns (not heard yet), separated by commas:"),QLineEdit::Normal,QString(),&ok);
         if(!ok)return;
         QStringList calls=m_settings.ftWaitStations;QStringList rejected;
         for(const QString &part:text.split(QRegularExpression(QStringLiteral("[\\s,;]+")),Qt::SkipEmptyParts)){
             const QString c=part.trimmed().toUpper();
             if(!M3::isWaitListCall(c))rejected<<c;else if(!calls.contains(c)){calls<<c;++added;}
         }
-        if(!rejected.isEmpty())appendLog(uiText("ft_wait_rejected_log","Not a callsign, ignored in the waiting list: %1").arg(rejected.join(QStringLiteral(", "))));
+        if(!rejected.isEmpty())appendLog(uiText("ft_wait_rejected_log","Not a callsign, ignored in the wanted list: %1").arg(rejected.join(QStringLiteral(", "))));
         setFtWaitStations(calls);
         showFtCqWorkList();
         return;
@@ -119,16 +119,16 @@ void MainWindow::showFtCqWorkList()
         next->setToolTip(uiText("ft_queue_next_tip","Marks the selected station as the next one to work (again: removes the mark)."));
         auto *keep=new QPushButton(uiText("ft_queue_keep","Keep"),m_ftCqDialog);keep->setObjectName(QStringLiteral("ftQueueKeep"));
         keep->setToolTip(uiText("ft_queue_keep_tip","Keeps the selected stations in the queue (again: removes the mark): they do not expire and stay after a QSO attempt without reply. A worked kept station stays visible until you remove it. Keeping does not start TX."));
-        auto *wait=new QPushButton(uiText("ft_queue_wait","Waiting for"),m_ftCqDialog);wait->setObjectName(QStringLiteral("ftQueueWait"));
-        wait->setToolTip(uiText("ft_queue_wait_tip","Puts the selected stations on the list of stations you wait for (again: takes them off). Stage 1 answers them first; a station leaves the list when the QSO with it is complete."));
+        auto *wait=new QPushButton(uiText("ft_queue_wait","Wanted"),m_ftCqDialog);wait->setObjectName(QStringLiteral("ftQueueWait"));
+        wait->setToolTip(uiText("ft_queue_wait_tip","Marks the selected stations as wanted (again: removes the mark). Stage 1 answers them first; a station loses the mark when the QSO with it is complete."));
         auto *remove=new QPushButton(uiText("ft_cq_list_remove","Remove selected"),m_ftCqDialog);remove->setObjectName(QStringLiteral("ftCqRemove"));
         auto *clear=new QPushButton(uiText("ft_cq_list_clear","Clear list"),m_ftCqDialog);clear->setObjectName(QStringLiteral("ftCqClear"));
         auto *add=new QPushButton(uiText("ft_queue_add_call","Add call"),m_ftCqDialog);add->setObjectName(QStringLiteral("ftQueueAdd"));
         add->setToolTip(uiText("ft_queue_add_call_tip","Adds the sending stations of the lines selected in the decode table, whatever they sent; a station is called as soon as it calls CQ or ends a QSO. Ctrl + right click on a line adds its station directly."));
         auto *close=new QPushButton(uiText("automodes_close","Close"),m_ftCqDialog);
-        m_ftQueueWaitOnly=new QCheckBox(uiText("ft_queue_wait_only","Stage 1: answer only the stations waited for"),m_ftCqDialog);
+        m_ftQueueWaitOnly=new QCheckBox(uiText("ft_queue_wait_only","Stage 1: answer only wanted stations"),m_ftCqDialog);
         m_ftQueueWaitOnly->setObjectName(QStringLiteral("ftQueueWaitOnly"));
-        m_ftQueueWaitOnly->setToolTip(uiText("ft_queue_wait_only_tip","Rule for stage 1: only the stations marked \"Waiting for\" are answered, nobody else. With an empty list Auto waits (pause) until you add a station or switch this off."));
+        m_ftQueueWaitOnly->setToolTip(uiText("ft_queue_wait_only_tip","Rule for stage 1: only stations marked \"Wanted\" are answered, nobody else. Without a wanted station Auto waits (pause) until you add one or switch this off."));
         m_ftQueueWaitOnly->setChecked(m_settings.ftWaitOnlyThese);
         connect(m_ftQueueWaitOnly,&QCheckBox::toggled,this,[this](bool on){setFtWaitOnlyThese(on);});
         layout->addWidget(m_ftQueueWaitOnly);
@@ -152,7 +152,14 @@ void MainWindow::showFtCqWorkList()
             QSet<QString> calls;
             for(const auto &i:m_ftCqTable->selectionModel()->selectedRows())if(auto *cell=m_ftCqTable->item(i.row(),2))calls.insert(cell->text());
             for(const auto &call:std::as_const(calls)){
-                if(m_workQueue.indexOf(call)<0)continue;   // only on the waiting list: kept there anyway
+                if(m_workQueue.indexOf(call)<0){
+                    // Waited for, not heard yet: a queue line of its own that keeps the mark until a decode fills it.
+                    if(!isWaitedStation(call))continue;
+                    M3::FtQueueEntry e;e.call=call.trimmed().toUpper();e.valid=true;e.cq=false;e.source=M3::QueueSource::Manual;
+                    e.band=m_cmbFt8Band?m_cmbFt8Band->currentText().trimmed().toLower():m_settings.ft8Band.trimmed().toLower();
+                    e.mode=currentAdifMode().trimmed().toUpper();e.priorityText=uiText("ft_queue_kept_text","kept by the operator");
+                    if(!m_workQueue.upsert(e,QDateTime::currentDateTimeUtc()))continue;
+                }
                 const bool kept=m_workQueue.toggleKept(call);
                 appendLog(kept?uiText("ft_queue_keep_log","FT queue: %1 is kept.").arg(call):uiText("ft_queue_keep_off_log","FT queue: %1 is no longer kept.").arg(call));
             }
@@ -179,7 +186,9 @@ void MainWindow::showFtCqWorkList()
             if(waited!=m_settings.ftWaitStations)setFtWaitStations(waited);
             persistFtQueueKeeps();updateFt8SessionQueueUi();refreshFtCqWorkListUi();
         });
-        connect(clear,&QPushButton::clicked,this,[this]{m_workQueue.clear();m_ft8AutoCqBusySlots.clear();persistFtQueueKeeps();updateFt8SessionQueueUi();refreshFtCqWorkListUi();});
+        connect(clear,&QPushButton::clicked,this,[this]{m_workQueue.clear();m_ft8AutoCqBusySlots.clear();persistFtQueueKeeps();
+            if(!m_settings.ftWaitStations.isEmpty())setFtWaitStations({});   // the whole list, the stations waited for too
+            updateFt8SessionQueueUi();refreshFtCqWorkListUi();});
         // Double-click: switch to this station at once, like a double-click on his line in the decode table.
         connect(m_ftCqTable,&QTableWidget::cellDoubleClicked,this,[this](int row,int){
             auto *cell=m_ftCqTable->item(row,2);if(!cell||!m_tableFt8Rx)return;
@@ -239,7 +248,7 @@ void MainWindow::refreshFtCqWorkListUi()
         else state=uiText("ft_cq_list_heard","CQ heard");
         QStringList marks;
         if(e.pinned)marks<<uiText("ft_queue_state_next","Next");
-        if(isWaitedStation(e.call))marks<<uiText("ft_queue_wait","Waiting for");
+        if(isWaitedStation(e.call))marks<<uiText("ft_queue_wait","Wanted");
         if(e.kept)marks<<uiText("ft_queue_state_kept","Kept");
         else if(e.autoKept)marks<<uiText("ft_queue_state_valuable","Valuable, kept %1 min").arg(m_settings.ftQueueValuableKeepMinutes);
         if(!marks.isEmpty())state=marks.join(QStringLiteral(", "))+QStringLiteral(" - ")+state;
@@ -250,7 +259,7 @@ void MainWindow::refreshFtCqWorkListUi()
             ?QVector<Cell>{{QString::number(pos+1),pos+1},{sourceText(e.source),{}},{e.call,{}},{e.grid,{}},{QString::number(e.decode.frequencyHz),e.decode.frequencyHz},
               {QString::number(e.decode.snrDb),e.decode.snrDb},{e.distanceKm>=0?QString::number(qRound(e.distanceKm)):QString(),e.distanceKm},{e.priorityText,{}},
               {QStringLiteral("%1:%2").arg(age/60).arg(age%60,2,10,QLatin1Char('0')),age},{state,{}}}
-            :QVector<Cell>{{QString::number(pos+1),pos+1},{uiText("ft_queue_wait","Waiting for"),{}},{e.call,{}},{QString(),{}},{QString(),-1},{QString(),-99},{QString(),-1},
+            :QVector<Cell>{{QString::number(pos+1),pos+1},{uiText("ft_queue_wait","Wanted"),{}},{e.call,{}},{QString(),{}},{QString(),-1},{QString(),-99},{QString(),-1},
               {QString(),{}},{QString(),-1},{state,{}}};
         for(int col=0;col<cells.size();++col){
             auto *item=new QueueCell(cells[col].text);

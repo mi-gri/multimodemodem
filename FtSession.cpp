@@ -254,6 +254,13 @@ int MainWindow::selectBestFt8SequencerDecode(const QVector<Ft8RxDecoder::Decode>
         seqDecode.slotStartUtcMs = decodes.at(i).slotStartUtcMs;
         seqDecode.slotPeriodMs = decodes.at(i).slotPeriodMs;
         const FtQsoSequencer::Decision decision = FtQsoSequencer::evaluateDecode(seqDecode, context);
+        // The station I called works somebody else (anywhere in the passband): handled like a stop, but a clear reply
+        // of the same station to me in the same batch wins.
+        const bool targetBusy = decision.action != FtQsoSequencer::Action::StopTx && ftTargetWorksOther(decision.parsed, decodes.at(i));
+        if (targetBusy) {
+            if (bestScore < 100) { bestScore = 100; bestIndex = i; }
+            continue;
+        }
 
         if (decision.action != FtQsoSequencer::Action::StopTx) {
             if (decision.action == FtQsoSequencer::Action::Ignore ||
@@ -523,7 +530,7 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
     if (decision.startsQso && !m_ftSession.qsoActive && !ftOperatorEngaged()) {
         // Unsolicited caller: needs automatic TX, the switch "Answer calls without own
         // CQ" (Filter menu) and a country/continent that is not blocked.
-        const QString blockReason = waitOnlyBlocks(parsed.senderCall) ? QStringLiteral("only the stations you are waiting for are answered")
+        const QString blockReason = waitOnlyBlocks(parsed.senderCall) ? QStringLiteral("only wanted stations are answered")
                                                                      : ftAutoQsoFilterReason(parsed.senderCall);
         const bool answersCalls = m_settings.ftAnswerUnsolicited || m_ftServingSolicitedCaller || ftOwnActivityRecent();
         if (!(autoStageActive() && autoTxPermitted() && m_autoPlanner.stage() != 0 && answersCalls) || !blockReason.isEmpty()) {
@@ -895,7 +902,7 @@ void MainWindow::completeFt8Qso(const QString &reason)
             const QSignalBlocker block(m_automodesWaitEdit);
             m_automodesWaitEdit->setText(m_settings.ftWaitStations.join(QStringLiteral(", ")));
         }
-        appendLog(uiText("ft_wait_done_log", "%1 is worked: removed from the stations you are waiting for.").arg(completedCall));
+        appendLog(uiText("ft_wait_done_log", "%1 is worked: no longer wanted.").arg(completedCall));
     }
 
     m_ftSession.qsoActive = false;
@@ -999,7 +1006,9 @@ void MainWindow::finishFt8ResponseWait(quint64 retryGeneration, qint64 replySlot
                                  m_chkFt8FullAutoQso->isChecked();
     if (fullAutoEnabled && !dx.isEmpty()) {
         m_ft8AutoNoResponseCooldown.insert(dx, QDateTime::currentDateTimeUtc().addSecs(15 * 60));
-        markQueueNoReply(dx, true);
+        // Only an attempt the automation started from the queue counts; the operator's own pick does not.
+        markQueueNoReply(dx, !m_ftSession.operatorStarted && m_haveActiveQueueEntry &&
+                                 FtDecodedText::callMatches(m_activeQueueEntry.call, dx));
         appendLog(QString("FT Auto QSO: %1 gave no reply; skipping this call for 15 minutes and waiting for another CQ.")
                       .arg(dx));
     }

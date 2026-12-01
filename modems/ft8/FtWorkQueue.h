@@ -79,6 +79,7 @@ struct FtQueueEntry : Ft8FullAutoCqCandidate
     bool kept = false;              // "Keep": the operator keeps this station until he removes it
     bool autoKept = false;          // valuable (new DXCC, new DXCC on this band): kept longer than other CQs
     bool busyOther = false;         // answered another station after my call: waits for a fresh CQ
+    bool autoBlocked = false;       // automatic attempts used up: only the operator's manual choice (kept with the entry)
     QDateTime workedUtc;            // a kept station that was worked: stays visible until removed, never called again
 
     bool noReply(const QDateTime &now) const { return noReplyUntilUtc.isValid() && noReplyUntilUtc > now; }
@@ -135,7 +136,7 @@ public:
     }
     bool manualOnly(const FtQueueEntry &e, const QDateTime &now) const
     {
-        return attempts(e.call, e.band, e.mode, now) >= MaxAutoAttempts;
+        return e.autoBlocked || attempts(e.call, e.band, e.mode, now) >= MaxAutoAttempts;
     }
     // An automatic QSO attempt with @p call ended without a reply.
     int noteFailedAttempt(const QString &call, const QString &band, const QString &mode, const QDateTime &now)
@@ -216,6 +217,7 @@ public:
             entry.pinned = old.pinned || entry.pinned;
             entry.kept = old.kept || entry.kept;
             entry.autoKept = old.autoKept || entry.autoKept;
+            entry.autoBlocked = old.autoBlocked || entry.autoBlocked;
             if (!entry.workedUtc.isValid()) entry.workedUtc = old.workedUtc;
             entry.calledDuringActivity = old.calledDuringActivity || entry.calledDuringActivity;
             if (endsNoReplyPause(old, entry) && allowNoReplyLift(entry.call, entry.decode.slotStartUtcMs, now)) {
@@ -294,7 +296,8 @@ public:
         for (int i = entries.size() - 1; i >= 0; --i) {
             FtQueueEntry &e = entries[i];
             if (e.kept || e.worked()) {
-                if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) e.noReplyUntilUtc = QDateTime();
+                // The pause is over: only a CQ heard after it counts.
+                if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) { e.noReplyUntilUtc = QDateTime(); e.cq = false; }
                 continue;
             }
             const qint64 limit = e.autoKept ? qMax(maxAgeSecs, valuableKeepSecs) : maxAgeSecs;
@@ -303,6 +306,7 @@ public:
                 if (e.noReplyUntilUtc > now) continue;
                 if (!e.autoKept || tooOld) { entries.removeAt(i); continue; }
                 e.noReplyUntilUtc = QDateTime();
+                e.cq = false;
                 continue;
             }
             if (e.pinned) continue;
