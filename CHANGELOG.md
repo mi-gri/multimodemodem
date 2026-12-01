@@ -18,7 +18,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   logbook (<logbook>.m3-incomplete) for a restart. A logbook with two records grown together (a field such as CALL
   twice in one record, or a tag or value cut off by the next record) is not written to either; the message names the
   position. The file is read by its field lengths, so a comment that contains a tag as text does not block, and the end
-  counts as complete only after a real <EOR> (not one inside a value) with no value running past the end of the file.
+  counts as complete only after a real <EOR> (not one inside a value) with no value running past the end of the file;
+  a lone "<" at the end, a field length no file can hold and a logbook without header (an <EOH> inside a value does not
+  start the records) are handled too. Import and delete report the block in the UI language.
   The repair messages are translated.
 - Serial PTT: while an unconfirmed release blocks TX, the log says so once; moving PTT to another port or method (and Stop) ends the
   block with a warning. A QSO is not appended behind a record another program has not finished. After Refresh a kept QSO also

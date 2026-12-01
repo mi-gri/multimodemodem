@@ -460,7 +460,7 @@ bool adifTagAt(const QByteArray &b, qint64 pos, QByteArray *name, qint64 *length
     const qint64 n = b.size();
     const auto isName = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
     while (i < n && isName(d[i])) ++i;
-    if (i == pos + 1) return false;   // "<" in text
+    if (i == pos + 1) { *cut = i >= n; return false; }   // "<" in text, or the start of a tag cut off by the end
     *name = b.mid(int(pos + 1), int(i - pos - 1)).toUpper();
     if (i >= n || d[i] == '<') { *cut = true; return false; }
     if (d[i] == '>') { *length = -1; *after = i + 1; return true; }
@@ -468,7 +468,9 @@ bool adifTagAt(const QByteArray &b, qint64 pos, QByteArray *name, qint64 *length
     qint64 j = ++i;
     while (j < n && d[j] >= '0' && d[j] <= '9') ++j;
     if (j == i) { *cut = j >= n || d[j] == '<'; return false; }
-    *length = b.mid(int(i), int(j - i)).toLongLong();
+    bool ok = false;
+    *length = j - i <= 9 ? b.mid(int(i), int(j - i)).toLongLong(&ok) : -1;   // at most 999999999 characters
+    if (!ok) { *cut = true; return false; }   // a length no file of this size can hold: broken
     if (j < n && d[j] == ':') { ++j; while (j < n && isName(d[j])) ++j; }   // data type
     if (j >= n || d[j] == '<') { *cut = true; return false; }
     if (d[j] != '>') return false;
@@ -500,7 +502,7 @@ qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what)
             continue;
         }
         if (length < 0) {
-            if (name == "EOR" || name == "EOH") { seen.clear(); recordStart = after; }
+            if (name == "EOR") { seen.clear(); recordStart = after; }
             pos = after;
             continue;
         }
@@ -526,7 +528,7 @@ bool adifRecordWellFormedAt(const QByteArray &b, qint64 pos)
         QByteArray name; qint64 length = 0, after = 0; bool cut = false;
         if (!adifTagAt(b, pos, &name, &length, &after, &cut)) return false;
         if (length < 0) return name == "EOR";
-        if (seen.contains(name) || after + length > b.size()) return false;
+        if (seen.contains(name) || length > b.size() - after) return false;
         seen.insert(name);
         pos = after + length;
         if (adifTagTailAt(b, pos)) return false;
@@ -548,22 +550,40 @@ bool adifEndsCompleteByLength(const QByteArray &b, qint64 from)
             continue;
         }
         if (length < 0) {
-            if (name == "EOR" || name == "EOH") fieldsOpen = false;
+            if (name == "EOR") fieldsOpen = false;
             pos = after;
             continue;
         }
-        if (after + length > b.size()) return false;   // the value is cut off by the end of the file
+        if (length > b.size() - after) return false;   // the value is cut off by the end of the file
         fieldsOpen = true;
         pos = after + length;
     }
     return !fieldsOpen;
 }
 
+// Where the records begin. ADIF: a file whose first character is '<' has no header; otherwise the header ends
+// with the first <EOH> tag, read by the field lengths (an <EOH> inside a value does not count).
 qint64 adifRecordsStart(const QByteArray &b)
 {
-    static const QRegularExpression eoh(QStringLiteral("<eoh>"), QRegularExpression::CaseInsensitiveOption);
-    const QRegularExpressionMatch m = eoh.match(QString::fromLatin1(b));
-    return m.hasMatch() ? m.capturedEnd() : 0;
+    if (b.isEmpty() || b.at(0) == '<') return 0;
+    qint64 pos = 0;
+    while ((pos = b.indexOf('<', int(pos))) >= 0) {
+        QByteArray name; qint64 length = 0, after = 0; bool cut = false;
+        if (!adifTagAt(b, pos, &name, &length, &after, &cut)) {
+            if (cut) return 0;
+            ++pos;
+            continue;
+        }
+        if (length < 0) {
+            if (name == "EOH") return after;
+            if (name == "EOR") return 0;   // records without a header
+            pos = after;
+            continue;
+        }
+        if (length > b.size() - after) return 0;
+        pos = after + length;
+    }
+    return 0;
 }
 }
 
