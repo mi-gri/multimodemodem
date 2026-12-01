@@ -105,6 +105,8 @@ public:
     static QString extraFieldSummary(const LogbookEntry &entry, int maxFields = 12);
     // Non-empty while m³ must not write to the file (a short write or an incomplete last record): the reason.
     QString writeBlockReason() const { return m_writeBlockReason; }
+    // Tests only: called right before and right after the logbook file is replaced (save, delete, import).
+    static void (*replaceTestHook)(const QString &fileName, bool afterReplace);
     // The same, for a translated message (logbook/LogbookMessages): what blocks, where, and the error or field.
     enum class WriteBlock { None, ShortWrite, IncompleteEnd, Fragment, Merged };
     WriteBlock writeBlock() const { return m_writeBlockReason.isEmpty() ? WriteBlock::None : m_writeBlock; }
