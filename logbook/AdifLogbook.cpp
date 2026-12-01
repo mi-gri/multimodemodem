@@ -458,33 +458,97 @@ bool adifEndsComplete(const QByteArray &bytes)
     return tag == "<EOR>" || tag == "<EOH>";
 }
 
-// A record in which CALL, QSO_DATE or TIME_ON appears twice: two records grown together, typically the cut-off
-// start of one (a write that failed) followed by a complete one another program appended. -1 if none.
-qint64 adifMergedRecordAt(const QByteArray &bytes, QString *field)
+// ADIF read by its field lengths (never by searching text: a comment may contain "<CALL:5>").
+// adifTagAt: at bytes[pos] == '<'; the tag name, the value length (-1 for <EOR>/<EOH> style tags without one) and
+// the position after the tag. False if no tag starts here; *cut is set when it looks like a tag that was cut off
+// (a name, maybe ":<digits>", and then another '<' or the end of the file).
+bool adifTagAt(const QByteArray &b, qint64 pos, QByteArray *name, qint64 *length, qint64 *after, bool *cut)
 {
-    static const QRegularExpression eoh(QStringLiteral("<eoh>"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression eor(QStringLiteral("<eor>"), QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression tag(QStringLiteral("<(call|qso_date|time_on):\\d+"), QRegularExpression::CaseInsensitiveOption);
-    const QString text = QString::fromLatin1(bytes);   // byte offsets stay byte offsets
-    const QRegularExpressionMatch header = eoh.match(text);
-    qint64 start = header.hasMatch() ? header.capturedEnd() : 0;
-    while (start < text.size()) {
-        const QRegularExpressionMatch end = eor.match(text, int(start));
-        const qint64 stop = end.hasMatch() ? end.capturedStart() : text.size();
-        QSet<QString> seen;
-        QRegularExpressionMatchIterator it = tag.globalMatch(text.mid(int(start), int(stop - start)));
-        while (it.hasNext()) {
-            const QString name = it.next().captured(1).toUpper();
-            if (seen.contains(name)) {
-                if (field) *field = name;
-                return start;
-            }
-            seen.insert(name);
+    *cut = false;
+    const char *d = b.constData();
+    qint64 i = pos + 1;
+    const qint64 n = b.size();
+    const auto isName = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; };
+    while (i < n && isName(d[i])) ++i;
+    if (i == pos + 1) return false;   // "<" in text
+    *name = b.mid(int(pos + 1), int(i - pos - 1)).toUpper();
+    if (i >= n || d[i] == '<') { *cut = true; return false; }
+    if (d[i] == '>') { *length = -1; *after = i + 1; return true; }
+    if (d[i] != ':') return false;
+    qint64 j = ++i;
+    while (j < n && d[j] >= '0' && d[j] <= '9') ++j;
+    if (j == i) { *cut = j >= n || d[j] == '<'; return false; }
+    *length = b.mid(int(i), int(j - i)).toLongLong();
+    if (j < n && d[j] == ':') { ++j; while (j < n && isName(d[j])) ++j; }   // data type
+    if (j >= n || d[j] == '<') { *cut = true; return false; }
+    if (d[j] != '>') return false;
+    *after = j + 1;
+    return true;
+}
+
+// After a value: the rest of a tag whose '<' the value swallowed ("FT<call:5>" with <MODE:3>), i.e. a record cut
+// off inside a value and continued by another one.
+bool adifTagTailAt(const QByteArray &b, qint64 pos)
+{
+    static const QRegularExpression tail(QStringLiteral("^[A-Za-z_][A-Za-z0-9_]*:\\d+(?::[A-Za-z]+)?>"));
+    if (pos <= 0 || pos >= b.size() || b.at(int(pos)) == '<' || QChar(b.at(int(pos))).isSpace()) return false;
+    return tail.match(QString::fromLatin1(b.mid(int(pos), 40))).hasMatch();
+}
+
+// The first defect after the header: a record in which CALL, QSO_DATE or TIME_ON appears twice (two records grown
+// together), or a tag cut off by a following tag ("<CA<call:5>"). -1 if none. *what names it.
+qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what)
+{
+    qint64 pos = from;
+    qint64 recordStart = from;
+    QSet<QByteArray> seen;
+    while ((pos = b.indexOf('<', int(pos))) >= 0) {
+        QByteArray name; qint64 length = 0, after = 0; bool cut = false;
+        if (!adifTagAt(b, pos, &name, &length, &after, &cut)) {
+            if (cut) { if (what) *what = QString::fromLatin1(b.mid(int(pos), 12)); return pos; }
+            ++pos;
+            continue;
         }
-        if (!end.hasMatch()) break;
-        start = end.capturedEnd();
+        if (length < 0) {
+            if (name == "EOR" || name == "EOH") { seen.clear(); recordStart = after; }
+            pos = after;
+            continue;
+        }
+        if ((name == "CALL" || name == "QSO_DATE" || name == "TIME_ON") && seen.contains(name)) {
+            if (what) *what = QString::fromLatin1(name);
+            return recordStart;
+        }
+        seen.insert(name);
+        pos = after + length;   // the value is skipped, whatever it contains
+        if (adifTagTailAt(b, pos)) {
+            if (what) *what = QString::fromLatin1(b.mid(int(pos), 12));
+            return recordStart;
+        }
     }
     return -1;
+}
+
+// Whether a proper record starts at pos: only well-formed tags up to its <EOR>, no field twice.
+bool adifRecordWellFormedAt(const QByteArray &b, qint64 pos)
+{
+    QSet<QByteArray> seen;
+    while ((pos = b.indexOf('<', int(pos))) >= 0) {
+        QByteArray name; qint64 length = 0, after = 0; bool cut = false;
+        if (!adifTagAt(b, pos, &name, &length, &after, &cut)) return false;
+        if (length < 0) return name == "EOR";
+        if (seen.contains(name) || after + length > b.size()) return false;
+        seen.insert(name);
+        pos = after + length;
+        if (adifTagTailAt(b, pos)) return false;
+    }
+    return false;
+}
+
+qint64 adifRecordsStart(const QByteArray &b)
+{
+    static const QRegularExpression eoh(QStringLiteral("<eoh>"), QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch m = eoh.match(QString::fromLatin1(b));
+    return m.hasMatch() ? m.capturedEnd() : 0;
 }
 }
 
@@ -547,17 +611,17 @@ bool AdifLogbook::load(QString *errorMessage)
     m_fileSize = bytes.size();
     readIncompleteMarker();
     QString mergedField;
-    const qint64 merged = adifMergedRecordAt(bytes, &mergedField);
-    bool fragmentLeft = m_incompleteOffset >= 0 && bytes.mid(m_incompleteOffset, m_incompleteBytes.size()) == m_incompleteBytes;
+    const qint64 merged = adifFirstDefect(bytes, adifRecordsStart(bytes), &mergedField);
+    // The bytes of the failed write are still there, and no proper record starts with them (completed by hand to
+    // one, read by the field lengths, counts as repaired; a complete record of another program after a cut-off
+    // tag does not).
+    const bool fragmentLeft = m_incompleteOffset >= 0 &&
+        bytes.mid(m_incompleteOffset, m_incompleteBytes.size()) == m_incompleteBytes &&
+        !adifRecordWellFormedAt(bytes, bytes.indexOf('<', int(m_incompleteOffset)));
+    m_writeBlock = WriteBlock::None;
     if (fragmentLeft) {
-        // Completed by hand to a proper record (its own <EOR>, no field twice) counts as repaired.
-        static const QRegularExpression eor(QStringLiteral("<eor>"), QRegularExpression::CaseInsensitiveOption);
-        const QString rest = QString::fromLatin1(bytes.mid(m_incompleteOffset));
-        const QRegularExpressionMatch end = eor.match(rest);
-        QString twice;
-        fragmentLeft = !end.hasMatch() || adifMergedRecordAt(rest.left(end.capturedEnd()).toLatin1(), &twice) >= 0;
-    }
-    if (fragmentLeft) {
+        m_writeBlock = WriteBlock::Fragment;
+        m_writeBlockPosition = m_incompleteOffset;
         // The part of a record that a failed write of m³ left is still there (perhaps with a complete record of
         // another program after it, which hides it from the end-of-file check).
         m_writeBlockReason = QStringLiteral("The logbook %1 still contains the incomplete record of a failed write at byte %2. "
@@ -566,17 +630,21 @@ bool AdifLogbook::load(QString *errorMessage)
                                             "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file.")
                                  .arg(QDir::toNativeSeparators(m_fileName)).arg(m_incompleteOffset);
     } else if (merged >= 0) {
-        m_writeBlockReason = QStringLiteral("The logbook %1 contains two records grown together near byte %2 (%3 appears twice in one "
-                                            "record), usually an incomplete record followed by another one. m³ writes nothing to it until "
+        m_writeBlock = WriteBlock::Merged;
+        m_writeBlockPosition = merged;
+        m_writeBlockDetail = mergedField;
+        m_writeBlockReason = QStringLiteral("The logbook %1 contains a broken record near byte %2 (%3), usually an incomplete record followed by another one. m³ writes nothing to it until "
                                             "it is repaired: back up the file, stop WSJT-X, remove the incomplete part, then reload the "
                                             "logbook (Logbook window: Refresh).")
                                  .arg(QDir::toNativeSeparators(m_fileName)).arg(merged).arg(mergedField);
-    } else if (!adifEndsComplete(bytes))
+    } else if (!adifEndsComplete(bytes)) {
+        m_writeBlock = WriteBlock::IncompleteEnd;
         m_writeBlockReason = QStringLiteral("The logbook %1 ends with an incomplete record. m³ writes nothing to it until it is repaired: "
                                             "back up the file, stop WSJT-X, remove the incomplete last record, then reload the logbook "
                                             "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file. "
                                             "If another program was just writing, Refresh again is enough.")
                                  .arg(QDir::toNativeSeparators(m_fileName));
+    }
     if (m_incompleteOffset >= 0 && m_writeBlockReason.isEmpty()) {
         // repaired: the bytes of the failed write are gone
         m_incompleteOffset = -1;
@@ -708,6 +776,8 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         const QString error = file.errorString();
         // Nothing is cut: WSJT-X appends to the same file without the m³ lock, so a foreign QSO could land between any
         // check and the cut. The file stays as it is, m³ stops writing to it, and the QSO stays pending.
+        m_writeBlock = WriteBlock::ShortWrite;
+        m_writeBlockDetail = error;
         m_writeBlockReason = QStringLiteral("Writing a QSO to the logbook %1 failed (%2). The file may end with an incomplete record. "
                                             "m³ writes nothing more to it and keeps the QSO: back up the file, stop WSJT-X, check its end "
                                             "(remove an incomplete last record), then reload the logbook (Logbook window: Refresh). "

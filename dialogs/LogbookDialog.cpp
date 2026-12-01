@@ -1,4 +1,5 @@
 #include "../logbook/AsyncLogbook.h"
+#include "../logbook/LogbookMessages.h"
 #include <QPointer>
 #include "../logbook/CqWwRtty.h"
 #include "ContestExportWizard.h"
@@ -293,7 +294,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
             self->setEnabled(true);
             if (count < 0) QMessageBox::warning(self, self->windowTitle(), error);
             else if (!self->m_logbook->writeBlockReason().isEmpty())
-                QMessageBox::warning(self, self->windowTitle(), self->m_logbook->writeBlockReason());
+                QMessageBox::warning(self, self->windowTitle(), localizedWriteBlock(*self->m_logbook));
             self->refreshTable();
             emit self->logbookChanged();
         });
