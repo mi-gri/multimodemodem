@@ -80,6 +80,7 @@ struct FtQueueEntry : Ft8FullAutoCqCandidate
     bool autoKept = false;          // valuable (new DXCC, new DXCC on this band): kept longer than other CQs
     bool busyOther = false;         // answered another station after my call: waits for a fresh CQ
     bool autoBlocked = false;       // automatic attempts used up: only the operator's manual choice (kept with the entry)
+    QDateTime pauseEndedUtc;        // end of the last no-reply pause: a CQ from a slot before it does not count
     QDateTime workedUtc;            // a kept station that was worked: stays visible until removed, never called again
 
     bool noReply(const QDateTime &now) const { return noReplyUntilUtc.isValid() && noReplyUntilUtc > now; }
@@ -226,12 +227,16 @@ public:
             } else if (old.noReplyUntilUtc.isValid() && old.noReplyUntilUtc <= now) {
                 // The pause is over: this decode counts if it was heard after its end (else wait for the next CQ).
                 entry.noReplyUntilUtc = QDateTime();
-                if (entry.decode.slotStartUtcMs < old.noReplyUntilUtc.toMSecsSinceEpoch()) entry.cq = false;
+                entry.pauseEndedUtc = old.noReplyUntilUtc;
                 entry.firstSeenUtc = old.firstSeenUtc.isValid() ? old.firstSeenUtc : entry.firstSeenUtc;
             } else {
                 entry.noReplyUntilUtc = old.noReplyUntilUtc;
                 entry.firstSeenUtc = old.firstSeenUtc.isValid() ? old.firstSeenUtc : entry.firstSeenUtc;
             }
+            if (!entry.pauseEndedUtc.isValid() || (old.pauseEndedUtc.isValid() && old.pauseEndedUtc > entry.pauseEndedUtc))
+                entry.pauseEndedUtc = old.pauseEndedUtc;
+            // Whatever the order of expiry and late decodes: a CQ from a slot before the end of the pause does not count.
+            if (entry.pauseEndedUtc.isValid() && entry.decode.slotStartUtcMs < entry.pauseEndedUtc.toMSecsSinceEpoch()) entry.cq = false;
             if (old.source == QueueSource::Caller) entry.source = QueueSource::Caller;
             else if (old.source == QueueSource::Manual && entry.source == QueueSource::AutoCq) entry.source = QueueSource::Manual;
             entries[idx] = entry;
@@ -304,6 +309,7 @@ public:
                 // The pause is over: only a CQ heard after it counts.
                 if (e.noReplyUntilUtc.isValid() && e.noReplyUntilUtc <= now) {
                     if (e.decode.slotStartUtcMs < e.noReplyUntilUtc.toMSecsSinceEpoch()) e.cq = false;   // heard before its end
+                    e.pauseEndedUtc = e.noReplyUntilUtc;   // kept for decodes that arrive later
                     e.noReplyUntilUtc = QDateTime();
                 }
                 continue;
@@ -314,6 +320,7 @@ public:
                 if (e.noReplyUntilUtc > now) continue;
                 if (!e.autoKept || tooOld) { entries.removeAt(i); continue; }
                 if (e.decode.slotStartUtcMs < e.noReplyUntilUtc.toMSecsSinceEpoch()) e.cq = false;
+                e.pauseEndedUtc = e.noReplyUntilUtc;
                 e.noReplyUntilUtc = QDateTime();
                 continue;
             }
