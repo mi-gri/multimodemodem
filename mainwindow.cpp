@@ -474,22 +474,6 @@ MainWindow::MainWindow(QWidget *parent)
                               : configuredLogbookPath);
 
     m_logbookStore = new AsyncLogbook(&m_logbook, this);
-    {
-        // A QSO another program wrote into a logbook file m³ just replaced (delete, import): reported in the log.
-        static QPointer<MainWindow> noticeTarget;
-        noticeTarget = this;
-        AdifLogbook::replacedNotice = [](AdifLogbook::ReplacedNotice kind, const QString &file, const QString &saved) {
-            QCoreApplication *app = QCoreApplication::instance();
-            if (app == nullptr) return;
-            QMetaObject::invokeMethod(app, [kind, file, saved] {
-                MainWindow *window = noticeTarget.data();
-                if (window == nullptr) return;
-                const QString text = localizedReplacedNotice(kind, file, saved);
-                window->appendLog(text);
-                if (kind != AdifLogbook::ReplacedNotice::CarriedOver) window->statusBar()->showMessage(text, 30000);
-            }, Qt::QueuedConnection);
-        };
-    }
     m_logbookStore->setResetHandler([this] {
         queueLogbookIndexRebuild();
         refreshLogbookHighlights(true);

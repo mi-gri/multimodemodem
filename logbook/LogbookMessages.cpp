@@ -41,43 +41,15 @@ QString localizedLogbookMessage(const QString &english, const AdifLogbook &book)
     if (english.contains(QStringLiteral("another program has not finished")))
         return uiText("logbook_foreign_unfinished", "The logbook %1 ends with a record another program has not finished; the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
             .arg(QDir::toNativeSeparators(book.fileName()));
-    if (english.startsWith(QStringLiteral("The logbook was replaced, but a record another program wrote"))) {
-        const int at = english.indexOf(QStringLiteral(" saved to "));
-        if (at < 0)
-            return uiText("logbook_replaced_foreign_lost", "Done, but a record another program wrote into the old logbook file at the same time could not be carried over. Check the last QSO of the other program.");
-        const int end = english.indexOf(QStringLiteral("; check"), at);
-        const QString path = english.mid(at + 10, end > at ? end - at - 10 : -1);
-        return uiText("logbook_replaced_foreign_saved", "Done, but a record another program wrote into the old logbook file at the same time was incomplete. It was saved to %1; check the last QSO of the other program.").arg(path);
-    }
     return english;
 }
 
-QString localizedSharedWriterQuestion(const AdifLogbook::SharedWriters &shared)
+QString localizedLogbookRewriteRule(const AdifLogbook::SharedWriters &shared, bool askContinue)
 {
-    QStringList reasons;
-    if (!shared.processes.isEmpty())
-        reasons << uiText("logbook_shared_open", "another program has the file open now: %1").arg(shared.processes.join(QStringLiteral(", ")));
-    if (!shared.linkTarget.isEmpty())
-        reasons << uiText("logbook_shared_link", "the logbook is a link to %1").arg(shared.linkTarget);
-    if (shared.foreignRecords > 0)
-        reasons << uiText("logbook_shared_records", "%1 record(s) were written by another program").arg(shared.foreignRecords);
-    QString text = uiText("logbook_shared_intro", "Another program may write to this logbook as well (e.g. WSJT-X):");
-    for (const QString &reason : reasons) text += QStringLiteral("\n- ") + reason;
-    text += QStringLiteral("\n\n") + uiText("logbook_shared_advice", "This replaces the logbook file. Stop the other program first, or make sure it saves no QSO during the next 30 seconds. m³ carries over what it writes meanwhile as far as possible and saves an unfinished record aside. Continue?");
+    QString text = uiText("logbook_rewrite_rule", "This rewrites the whole logbook file. If another program (e.g. WSJT-X) uses the same file, finish its QSOs and close it first; reload the logbook in the program you continue with.");
+    if (shared.any())
+        text += QStringLiteral("\n\n") + uiText("logbook_shared_open", "Another program has the logbook file open right now: %1. Close it first.")
+                                             .arg(shared.processes.join(QStringLiteral(", ")));
+    if (askContinue) text += QStringLiteral("\n\n") + uiText("logbook_rewrite_continue", "Continue?");
     return text;
-}
-
-QString localizedReplacedNotice(AdifLogbook::ReplacedNotice kind, const QString &fileName, const QString &savedAs)
-{
-    const QString file = QDir::toNativeSeparators(fileName);
-    switch (kind) {
-    case AdifLogbook::ReplacedNotice::CarriedOver:
-        return uiText("logbook_replaced_carried", "Logbook %1: a QSO another program wrote into the replaced file was carried over.").arg(file);
-    case AdifLogbook::ReplacedNotice::SavedAside:
-        return uiText("logbook_replaced_saved", "Logbook %1: a record another program wrote into the replaced file was incomplete; it was saved to %2. Check the last QSO of the other program.")
-            .arg(file, QDir::toNativeSeparators(savedAs));
-    case AdifLogbook::ReplacedNotice::Lost:
-        return uiText("logbook_replaced_lost", "Logbook %1: a record another program wrote into the replaced file could not be carried over or saved. Check the last QSO of the other program.").arg(file);
-    }
-    return QString();
 }

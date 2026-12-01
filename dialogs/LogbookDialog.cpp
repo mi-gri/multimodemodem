@@ -695,10 +695,9 @@ void LogbookDialog::importAdif()
     if (fileName.isEmpty()) {
         return;
     }
-    // Importing replaces the logbook file: a program that writes to it as well must pause meanwhile.
-    const AdifLogbook::SharedWriters shared = m_logbook->sharedWriters();
-    if (shared.any() &&
-        QMessageBox::question(this, L("Import ADIF"), localizedSharedWriterQuestion(shared),
+    // Importing rewrites the logbook file: another program using it must be closed first (use it alternately).
+    if (QMessageBox::question(this, L("Import ADIF"),
+                              localizedLogbookRewriteRule(m_logbook->sharedWriters(), true),
                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
     }
@@ -716,8 +715,6 @@ void LogbookDialog::importAdif()
         self->refreshTable();
         emit self->logbookChanged();
         QMessageBox::information(self, self->L("Import ADIF"), self->L("Imported %1 QSO records.").arg(imported));
-        if (!error.isEmpty())
-            QMessageBox::warning(self, self->L("Import ADIF"), localizedLogbookMessage(error, *self->m_logbook));
     });
 }
 
@@ -1136,7 +1133,7 @@ void LogbookDialog::deleteSelectedRecords()
         this,
         L("Delete selected QSOs"),
         L("Delete %1 selected QSO record(s) from the logbook?\n\nThis rewrites the ADIF file and cannot be undone from MultiModeModem.").arg(records.size()) +
-            (shared.any() ? QStringLiteral("\n\n") + localizedSharedWriterQuestion(shared) : QString()),
+            QStringLiteral("\n\n") + localizedLogbookRewriteRule(shared),
         QMessageBox::Yes | QMessageBox::No,
         QMessageBox::No);
     if (answer != QMessageBox::Yes) {
@@ -1156,8 +1153,6 @@ void LogbookDialog::deleteSelectedRecords()
         self->refreshTable();
         emit self->logbookChanged();
         QMessageBox::information(self, self->L("Delete selected QSOs"), self->L("Deleted %1 QSO record(s).").arg(removed));
-        if (!error.isEmpty())
-            QMessageBox::warning(self, self->L("Delete selected QSOs"), localizedLogbookMessage(error, *self->m_logbook));
     });
 }
 
