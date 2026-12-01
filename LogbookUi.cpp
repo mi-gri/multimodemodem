@@ -16,6 +16,7 @@
 #include "callsign/QrzLookupPanel.h"
 #include "updates/UpdateController.h"
 #include "logbook/AsyncLogbook.h"
+#include "logbook/LogbookMessages.h"
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
@@ -1004,9 +1005,9 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
                                   sentSerial, serialSettingsKey, receivedExchange](int count, const QString &error) {
         if (form->addButton) form->addButton->setEnabled(true);
         if (count < 0) {
-            appendLog(QStringLiteral("QSO save failed: ") + error);
+            appendLog(QStringLiteral("QSO save failed: ") + localizedLogbookMessage(error, m_logbook));
             QMessageBox::warning(this, uiText("add_qso_to_log", "Add QSO to log"),
-                                 uiText("cannot_save_logbook", "Cannot save logbook: %1").arg(error));
+                                 uiText("cannot_save_logbook", "Cannot save logbook: %1").arg(localizedLogbookMessage(error, m_logbook)));
             return;
         }
         m_pendingLogForms.remove(form);
@@ -1692,7 +1693,7 @@ void MainWindow::finishAutoLogFt8Qso(const LogbookEntry &entry, const QString &r
             {{"trace_id",automationTrace},{"logged_call",entry.callsign},{"logged_qso_id",entry.callsign+QLatin1Char('|')+QString::number(entry.utc.toMSecsSinceEpoch())},
              {"adif_id",entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"))},{"error",error}});
         if (count < 0) {
-            appendLog(QStringLiteral("FT auto-log failed; QSO retained for retry: ") + error);
+            appendLog(QStringLiteral("FT auto-log failed; QSO retained for retry: ") + localizedLogbookMessage(error, m_logbook));
             return;
         }
         m_pendingFtLogKeys.remove(key);
