@@ -256,6 +256,10 @@ AppSettings MainWindow::mergeChangedSettings(const AppSettings &opened, const Ap
     }
     AppSettings merged = m_settings;   // fields save() does not write keep their current value
     merged.load(currentFile);
+    // Auto mode is never written to the file (load() always turns it off): keep the running state, unless the
+    // dialog itself changed it. Before, settings confirmed during a transmission switched a running Auto mode off.
+    merged.ftAutoModeEnabled = accepted.ftAutoModeEnabled != opened.ftAutoModeEnabled ? accepted.ftAutoModeEnabled
+                                                                                     : m_settings.ftAutoModeEnabled;
     return merged;
 }
 
