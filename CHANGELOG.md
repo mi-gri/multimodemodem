@@ -4,9 +4,20 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 
 ## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
-- Logbook: deleting or importing QSOs rewrites the ADIF file; a QSO another program (WSJT-X) appends meanwhile, even
-  while the file is being replaced, is now carried over into the new file instead of being lost. An unfinished foreign
-  record stops the operation without changing the file.
+- Logbook: the ADIF file may be used alternately with another program (WSJT-X): finish its QSOs and close it before
+  deleting or importing, which rewrite the whole file. The delete and import dialogs and the help say so; a program that
+  has the file open right now is named. A change m³ notices right before replacing the file stops without a change.
+- ADIF import checks the whole file first: a read error, a damaged field or a record cut off at the end imports nothing
+  and leaves the logbook unchanged (before, the readable part of a cut record was imported and reported as success).
+- Start menu: shown at every normal start with the m³ logo, version and build; Settings > Display / FT colours >
+  Program start switches it off for the installation. `--config NAME` starts directly, `--startupmenu` always asks;
+  calls with other arguments (version, help, tests) or without a screen never ask.
+- FT decode colours: a colour you chose is shown exactly as chosen, also in a dark theme (only the built-in light
+  defaults are darkened there); a chosen text colour is only replaced when it would be practically invisible.
+- FT queue: the Auto idle pause keeps the queue (entries still expire); "Next" during the pause only marks the station.
+- Auto dialog: "Wanted stations" instead of "Waiting for".
+- JS8: a transmission that ended normally is shown as done (before: "stopped", because a frame ends before its slot);
+  a stopped or failed one shows only the frames that went out whole.
 - Source: `mainwindow.cpp` (30 700 lines) is split into topic files (see docs/ARCHITECTURE.md); the program behaves as
   before. A change in one area now rebuilds one small file (decode table: 16 s instead of 126 s, 0.5 GB instead of
   1.9 GB of memory). A logbook answer recolours only the rows of the stations answered (600 rows: 0.8 ms instead
@@ -25,8 +36,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   the stage answering instead of starting a CQ series.
 - Tx1-Tx6 table fits again without scrolling (its height followed the header's size hint, not the header as laid out).
 - RX focus: the QSO activity table on the right now also shows every decode within 10 Hz of the RX marker, as the Rx Frequency window of
-  WSJT-X (before, only lines to me and my own transmissions). In the decode table these lines are never hidden by a view filter (CQ/RR73/73
-  only, countries, continents, worked stations); moving the marker shows the lines at the new place. Automatic answers keep their checks.
+  WSJT-X (before, only lines to me and my own transmissions). The view filters of the decode table apply there too. Automatic answers keep
+  their checks.
 - FT queue: "Add selected CQs" is now "Add call" and adds the sending station of any selected line, whatever it sent; the station is
   called as soon as it calls CQ or ends a QSO (RR73/73). Ctrl + right click on a decode line adds its station without opening the queue.
 - FT8/FT4 Tx1-Tx6 numbered and ordered as in WSJT-X and JTDX: Tx1 locator, Tx2 report, Tx3 R-report, Tx4 RR73, Tx5 73, Tx6 CQ at the
