@@ -1980,7 +1980,6 @@ private:
     bool m_autoLeaveCqPending = false;   // a target came while my CQ was on air: leave the CQ phase after it
     QString m_autoLeaveCqCall;
     bool m_keepAutoCqEntriesOnStop = false;
-    bool m_ftRxFocusRefilterQueued = false;
     bool m_deferredRigRestore = false;     // Cancel after a CAT/PTT test during TX: restore the rig after it
     bool m_settingsRigTestActive = false;  // the rig controller runs a test configuration from Settings
     bool m_settingsTestPttOn = false;      // a PTT ON test ran (until the restore)

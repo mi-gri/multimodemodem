@@ -3526,12 +3526,7 @@ void MainWindow::setupUiConnections()
     if (m_spinFt8RxFreq != nullptr) {
         connect(m_spinFt8RxFreq, QOverload<int>::of(&QSpinBox::valueChanged),
                 this, [this](int) {
-                    applyFt8Settings();
-                    // The rows at the new RX focus pass the view filters (once, after the marker came to rest).
-                    if (!m_ftRxFocusRefilterQueued) {
-                        m_ftRxFocusRefilterQueued = true;
-                        QTimer::singleShot(200, this, [this]() { m_ftRxFocusRefilterQueued = false; applyFt8DecodeFilter(); });
-                    }
+                    applyFt8Settings();   // the decode table's filters do not depend on the RX marker
                 });
     }
     if (m_spinFt8TxFreq != nullptr) {

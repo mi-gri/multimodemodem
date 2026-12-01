@@ -1042,11 +1042,8 @@ bool MainWindow::ft8DecodeRowPassesFilter(int row) const
     if (!numericDb) {
         return true;   // my own TX line (tag instead of a dB value)
     }
-    if (m_spinFt8RxFreq != nullptr) {
-        // The RX focus is what the operator listens to: never hidden by a view filter.
-        const int hz = messageItem->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>().frequencyHz;
-        if (hz > 0 && qAbs(hz - m_spinFt8RxFreq->value()) <= kFtRxFocusHz) return true;
-    }
+    // The RX focus (±10 Hz) is shown unfiltered in the QSO/RX window on the right; the decode table follows the
+    // view filters there too.
     QString message = messageItem->data(kFtOriginalMessageRole).toString();
     if (message.isEmpty()) message = messageItem->text();
     const QString myCall = stationCallsign();
