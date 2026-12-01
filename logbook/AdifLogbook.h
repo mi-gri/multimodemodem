@@ -105,11 +105,21 @@ public:
     static QString extraFieldSummary(const LogbookEntry &entry, int maxFields = 12);
     // Non-empty while m³ must not write to the file (a short write or an incomplete last record): the reason.
     QString writeBlockReason() const { return m_writeBlockReason; }
+    // A reload keeps knowing the bytes a short write left in the file (AsyncLogbook builds a new object).
+    void adoptIncompleteWrite(const AdifLogbook &previous) { m_incompleteOffset = previous.m_incompleteOffset;
+                                                            m_incompleteBytes = previous.m_incompleteBytes; }
 
 private:
     void rebuildCallsignIndex();
     bool refuseWhileBlocked(QString *errorMessage) const;
-    QString m_writeBlockReason;   // cleared only by load() of a file whose end is complete
+    QString incompleteMarkerPath() const { return m_fileName + QStringLiteral(".m3-incomplete"); }
+    void rememberIncompleteWrite(qint64 offset, const QByteArray &bytes);
+    void readIncompleteMarker();
+    QString m_writeBlockReason;   // cleared only by load() of a file without the problem that caused it
+    // Where a short write of m³ left part of a record, and those bytes. The block stays while they are in the file,
+    // also when another program appended a complete record after them. Kept in <logbook>.m3-incomplete for a restart.
+    qint64 m_incompleteOffset = -1;
+    QByteArray m_incompleteBytes;
 
     QString m_fileName;
     mutable QByteArray m_fileDigest;
