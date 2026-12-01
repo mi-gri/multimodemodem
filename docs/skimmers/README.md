@@ -1,4 +1,4 @@
-# CW and RTTY skimmers — MultiModeModem 0.26.12
+# CW and RTTY skimmers — MultiModeModem 0.27.1
 
 ## Ownership and data flow
 

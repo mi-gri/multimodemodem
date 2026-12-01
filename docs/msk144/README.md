@@ -1,4 +1,4 @@
-# MSK144 implementation status — 0.26.12
+# MSK144 implementation status — 0.27.1
 
 The active MSK144 decoder is the self-contained implementation in:
 

@@ -1,9 +1,13 @@
-# MultiModeModem (m³) 0.26.12
+# MultiModeModem (m³) 0.27.1
 
 MultiModeModem (m³) is a fork of MadModem 0.6.5 by Lucian-Ioan Papadopol, IZ6NNH,
 maintained by Michael Grigutsch, DO3BOX. From 0.6.6 on m³ numbers its own versions;
 the m³ build number counts on top. Source: https://github.com/mi-gri/MultiModeModem
 License: GPL-3.0-or-later (see LICENSE.md).
+
+## New in MultiModeModem 0.27.1
+
+- Beta of the next version; see CHANGELOG.md.
 
 ## New in MultiModeModem 0.26.12
 

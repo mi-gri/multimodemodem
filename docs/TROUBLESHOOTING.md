@@ -1,4 +1,4 @@
-# Troubleshooting — MultiModeModem 0.26.12
+# Troubleshooting — MultiModeModem 0.27.1
 
 Include the complete window title or `MultiModeModem --build-info`, operating system,
 mode, radio/audio configuration and the time of the problem in a report.

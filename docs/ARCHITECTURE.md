@@ -1,4 +1,4 @@
-# Architecture — MultiModeModem 0.26.12
+# Architecture — MultiModeModem 0.27.1
 
 MultiModeModem is a C++17 Qt Widgets application. Audio capture and bounded decoder
 queues run independently of GUI rendering. CAT/PTT, waveform preparation and
