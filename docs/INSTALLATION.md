@@ -39,6 +39,12 @@ same settings file shows a message and exits, because both would overwrite each
 other's settings and logbook. Instances with different configurations run side by
 side. A lock left by a crashed instance (`settings.m3cfg.instance`) is taken over.
 
+Start menu: a plain start without arguments shows a menu with version, build and the
+configurations to choose from (Settings → Display / FT colours → Program start switches it off for
+the whole installation; stored as `.startup-menu` in the settings folder). `--config NAME`
+starts that configuration directly, `--startupmenu` always shows the menu; help, version
+and test or analysis calls never show it. Cancel ends the program.
+
 Help provides update checking and its startup setting. Published prereleases are
 included; versions and build numbers determine ordering, independently of Latest.
 Downloads require a matching asset and SHA256SUMS. Managed installations use the

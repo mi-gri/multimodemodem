@@ -1,4 +1,5 @@
 #include "../runtime/SessionDiagnostics.h"
+#include "ConfigChooserDialog.h"
 #include "../dxcc/CtyCountryFile.h"
 #include <QFileDialog>
 #include <QDir>
@@ -1908,6 +1909,15 @@ QWidget *AppSettingsDialog::makeAppearancePage()
 
     layout->addWidget(themeGroup);
 
+    QGroupBox *startGroup = new QGroupBox(L(QStringLiteral("Program start")), holder);
+    auto *startLayout = new QVBoxLayout(startGroup);
+    m_chkShowStartMenu = new QCheckBox(L(QStringLiteral("Show the start menu (choice of configuration) when MultiModeModem starts")), startGroup);
+    m_chkShowStartMenu->setObjectName(QStringLiteral("chkShowStartMenu"));
+    m_chkShowStartMenu->setChecked(M3ConfigChooser::showAtStart());
+    m_chkShowStartMenu->setToolTip(L(QStringLiteral("Applies to every configuration of this installation. Starting with --config NAME opens that configuration directly, --startupmenu always shows the menu.")));
+    startLayout->addWidget(m_chkShowStartMenu);
+    layout->addWidget(startGroup);
+
     QGroupBox *waterfallGroup = new QGroupBox(L(QStringLiteral("Waterfall")), holder);
     auto *waterfallGrid = new QGridLayout(waterfallGroup);
     waterfallGrid->setColumnStretch(1, 1);
@@ -3278,6 +3288,8 @@ void AppSettingsDialog::accept()
             return;
         }
     }
+    if (m_chkShowStartMenu != nullptr && m_chkShowStartMenu->isChecked() != M3ConfigChooser::showAtStart())
+        M3ConfigChooser::setShowAtStart(m_chkShowStartMenu->isChecked());
     QDialog::accept();
 }
 

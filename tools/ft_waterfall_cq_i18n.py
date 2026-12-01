@@ -2078,3 +2078,24 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_wait_rejected_log':('Not a callsign, ignored in the wanted list: %1', "Non è un nominativo, ignorato nell'elenco delle desiderate: %1", 'Pas un indicatif, ignoré dans la liste des stations recherchées : %1', 'Kein Rufzeichen, in der Liste der gewünschten Stationen ignoriert: %1', 'Ikke et kallesignal, ignorert i listen over ønskede: %1', 'Není to značka, v seznamu hledaných ignorováno: %1'),
  'ft_wait_band_log':('Band changed: the wanted stations (%1) are cleared.', 'Banda cambiata: le stazioni desiderate (%1) sono state cancellate.', 'Bande changée : les stations recherchées (%1) sont effacées.', 'Band gewechselt: Die gewünschten Stationen (%1) wurden gelöscht.', 'Bånd endret: de ønskede stasjonene (%1) er fjernet.', 'Pásmo změněno: hledané stanice (%1) byly vymazány.'),
 }.items()})
+# Start menu at every plain start, switchable in Settings (P-2026-12-01-11)
+SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'Program start':('Program start','Avvio del programma','Démarrage du programme','Programmstart','Programstart','Spuštění programu'),
+ 'Show the start menu (choice of configuration) when MultiModeModem starts':('Show the start menu (choice of configuration) when MultiModeModem starts',
+   "Mostra il menu di avvio (scelta della configurazione) all'avvio di MultiModeModem",
+   'Afficher le menu de démarrage (choix de la configuration) au lancement de MultiModeModem',
+   'Startmenü (Auswahl der Konfiguration) beim Start von MultiModeModem anzeigen',
+   'Vis startmenyen (valg av konfigurasjon) når MultiModeModem starter',
+   'Při spuštění MultiModeModem zobrazit úvodní nabídku (výběr konfigurace)'),
+ 'Applies to every configuration of this installation. Starting with --config NAME opens that configuration directly, --startupmenu always shows the menu.':(
+   'Applies to every configuration of this installation. Starting with --config NAME opens that configuration directly, --startupmenu always shows the menu.',
+   "Vale per tutte le configurazioni di questa installazione. L'avvio con --config NOME apre direttamente quella configurazione, --startupmenu mostra sempre il menu.",
+   "S'applique à toutes les configurations de cette installation. Un démarrage avec --config NOM ouvre directement cette configuration, --startupmenu affiche toujours le menu.",
+   'Gilt für alle Konfigurationen dieser Installation. Ein Start mit --config NAME öffnet diese Konfiguration direkt, --startupmenu zeigt das Menü immer.',
+   'Gjelder alle konfigurasjoner i denne installasjonen. Start med --config NAVN åpner den konfigurasjonen direkte, --startupmenu viser alltid menyen.',
+   'Platí pro všechny konfigurace této instalace. Spuštění s --config NÁZEV otevře přímo tuto konfiguraci, --startupmenu zobrazí nabídku vždy.'),
+}.items()})
+# JS8 TX end from the audio path (P-2026-12-01-12)
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'js8_tx_failed_at':('JS8 TX failed in slot %1 of %2','JS8 TX non riuscita nello slot %1 di %2',"JS8 TX en échec dans le slot %1 sur %2",'JS8 TX fehlgeschlagen in Slot %1 von %2','JS8 TX feilet i slot %1 av %2','JS8 TX selhalo ve slotu %1 z %2'),
+}.items()})

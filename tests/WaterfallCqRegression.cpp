@@ -213,6 +213,12 @@ int main()
         check(contrast(readable(QColor(0, 0, 0), dark), dark) >= 3.0, "colours: CQ text is readable in a dark theme");
         check(contrast(readable(QColor(0x70, 0x70, 0x70), dark), dark) >= 3.0, "colours: grey text is readable in a dark theme");
         check(readable(QColor(255, 0, 0), white) == QColor(255, 0, 0), "colours: my call stays red");
+        check(themed(QColor(0xff, 0x00, 0x00), QColor(0xc0, 0x00, 0xc0), true) == QColor(0xff, 0x00, 0x00), "colours: a chosen background is shown as chosen in a dark theme");
+        check(themed(QColor(0xc0, 0x00, 0xc0), QColor(0xc0, 0x00, 0xc0), true) != QColor(0xc0, 0x00, 0xc0), "colours: the built-in light default is darkened in a dark theme");
+        check(readable(QColor(0x70, 0x70, 0x70), dark, false) == QColor(0x70, 0x70, 0x70) || contrast(QColor(0x70, 0x70, 0x70), dark) < 1.5,
+              "colours: a chosen text colour is kept unless practically invisible");
+        check(readable(QColor(0xf8, 0xe4, 0x5c), QColor(0x44, 0x5c, 0x1c), false) == QColor(0xf8, 0xe4, 0x5c), "colours: chosen yellow on chosen green stays");
+        check(contrast(readable(dark, dark, false), dark) >= 1.5, "colours: invisible chosen text falls back to black or white");
         check(forTheme(QColor(0xc0, 0x00, 0xc0), false) == QColor(0xc0, 0x00, 0xc0) &&
               forTheme(QColor(0xc0, 0x00, 0xc0), true).value() < 0xc0,
               "colours: the dark theme darkens the JTDX background");

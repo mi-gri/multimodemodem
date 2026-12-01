@@ -233,6 +233,7 @@ private:
     QCheckBox *m_chkSessionDiagnostics = nullptr;
     QLineEdit *m_editDiagnosticsFolder = nullptr;
     QCheckBox *m_chkUiUseThemeFont = nullptr;
+    QCheckBox *m_chkShowStartMenu = nullptr;   // installation-wide (M3ConfigChooser), not part of AppSettings
     QComboBox *m_comboUiFontFamily = nullptr;
     QSpinBox *m_spinUiFontSize = nullptr;
     QComboBox *m_comboDecodeTablePreset = nullptr;
