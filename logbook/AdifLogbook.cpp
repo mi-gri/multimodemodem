@@ -448,16 +448,6 @@ void AdifLogbook::setFileName(const QString &fileName)
 }
 
 namespace {
-// The last tag of an ADIF file must close a record (or the header): anything else is a record cut off while it was
-// written (full disk, I/O error, a crash of the writer).
-bool adifEndsComplete(const QByteArray &bytes)
-{
-    const int last = bytes.lastIndexOf('<');
-    if (last < 0) return true;
-    const QByteArray tag = bytes.mid(last, 5).toUpper();
-    return tag == "<EOR>" || tag == "<EOH>";
-}
-
 // ADIF read by its field lengths (never by searching text: a comment may contain "<CALL:5>").
 // adifTagAt: at bytes[pos] == '<'; the tag name, the value length (-1 for <EOR>/<EOH> style tags without one) and
 // the position after the tag. False if no tag starts here; *cut is set when it looks like a tag that was cut off
@@ -542,6 +532,31 @@ bool adifRecordWellFormedAt(const QByteArray &b, qint64 pos)
         if (adifTagTailAt(b, pos)) return false;
     }
     return false;
+}
+
+// Whether the records from `from` on end properly, read by the field lengths: no value runs past the end of the
+// file and no field follows the last <EOR> (an <EOR> inside a comment value does not count).
+bool adifEndsCompleteByLength(const QByteArray &b, qint64 from)
+{
+    qint64 pos = from;
+    bool fieldsOpen = false;
+    while ((pos = b.indexOf('<', int(pos))) >= 0) {
+        QByteArray name; qint64 length = 0, after = 0; bool cut = false;
+        if (!adifTagAt(b, pos, &name, &length, &after, &cut)) {
+            if (cut) return false;
+            ++pos;
+            continue;
+        }
+        if (length < 0) {
+            if (name == "EOR" || name == "EOH") fieldsOpen = false;
+            pos = after;
+            continue;
+        }
+        if (after + length > b.size()) return false;   // the value is cut off by the end of the file
+        fieldsOpen = true;
+        pos = after + length;
+    }
+    return !fieldsOpen;
 }
 
 qint64 adifRecordsStart(const QByteArray &b)
@@ -637,7 +652,7 @@ bool AdifLogbook::load(QString *errorMessage)
                                             "it is repaired: back up the file, stop WSJT-X, remove the incomplete part, then reload the "
                                             "logbook (Logbook window: Refresh).")
                                  .arg(QDir::toNativeSeparators(m_fileName)).arg(merged).arg(mergedField);
-    } else if (!adifEndsComplete(bytes)) {
+    } else if (!adifEndsCompleteByLength(bytes, adifRecordsStart(bytes))) {
         m_writeBlock = WriteBlock::IncompleteEnd;
         m_writeBlockReason = QStringLiteral("The logbook %1 ends with an incomplete record. m³ writes nothing to it until it is repaired: "
                                             "back up the file, stop WSJT-X, remove the incomplete last record, then reload the logbook "
@@ -745,7 +760,7 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
         digest.addData(appended);
         lastByte = appended.back();
         // A record another program is still writing (or broke off) would merge with ours: wait for a complete end.
-        if (!adifEndsComplete(appended)) {
+        if (!adifEndsCompleteByLength(appended, 0)) {
             if (errorMessage) *errorMessage = QStringLiteral("The logbook %1 ends with a record another program has not finished; "
                                                              "the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
                                                   .arg(QDir::toNativeSeparators(m_fileName));
