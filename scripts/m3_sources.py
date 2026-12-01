@@ -44,3 +44,15 @@ def split_files():
         if 'Split off mainwindow.cpp' in '\n'.join(f.read_text(encoding='utf-8', errors='replace').split('\n')[:4]):
             out.append(f)
     return out
+
+
+def function_bodies(*names):
+    """Bodies of the MainWindow member functions with these names (all overloads), wherever they live now."""
+    import re as _re
+    text = mainwindow_sources()
+    parts = []
+    for name in names:
+        for m in _re.finditer(r'^[A-Za-z_][^;{}()\n]*\bMainWindow::' + _re.escape(name) + r'\(', text, _re.M):
+            end = text.find('\n}\n', m.start())
+            parts.append(text[m.start():end + 3] if end > 0 else '')
+    return '\n'.join(parts)

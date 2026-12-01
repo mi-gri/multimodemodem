@@ -160,7 +160,7 @@ def find_helper(text, name):
         line = text[m.start():line_end]
         if 'MainWindow::' in line:
             continue
-        if m.group(1) == '(':
+        if m.group(1) == '(' and not re.match(r'(?:static\s+)?const\s', line):
             # function definition (not a declaration): its body follows
             head_end = text.find('\n{', m.start())
             semi = text.find(';', m.start())

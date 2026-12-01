@@ -73,14 +73,14 @@ part = function_body('void MainWindow::refreshFt8DecodeWorkedHighlights()')
 require(bool(part), 'FT table highlight: function body not found')
 require('m_logbook.records()' not in part and 'm_logbook.containsCallsign' not in part,
         'FT table highlight: synchronous GUI-thread logbook scan/lookup returned')
-for begin, end_marker, label in [
-    ('Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate', 'bool MainWindow::queueFt8FullAutoCqCandidate', 'FT AutoQSO priority'),
-    ('void MainWindow::autoLogFt8Qso', 'void MainWindow::handleFt8QsoHistoryDoubleClicked', 'FT auto-log'),
-    ('void MainWindow::handleFt8DecodeReady', 'void MainWindow::addFt8WaterfallOverlayForDecode', 'FT live decode UI'),
+from m3_sources import function_bodies
+# the functions of each former range of the unsplit mainwindow.cpp
+for names, label in [
+    (('buildFt8FullAutoCqCandidate',), 'FT AutoQSO priority'),
+    (('autoLogFt8Qso', 'autoLogFt8QsoFor', 'finishAutoLogFt8Qso'), 'FT auto-log'),
+    (('handleFt8DecodeReady',), 'FT live decode UI'),
 ]:
-    a = main.find(begin)
-    b = main.find(end_marker, a)
-    part = main[a:b] if a >= 0 and b > a else ''
+    part = function_bodies(*names)
     require(bool(part), f'{label}: function body not found')
     require('m_logbook.records()' not in part and 'm_logbook.containsCallsign' not in part,
             f'{label}: synchronous GUI-thread logbook scan/lookup returned')

@@ -81,9 +81,9 @@ require('if (m_config.txAudioRoute != QStringLiteral("default"))' in rig,
 require("m_txModeChangedByM3" in rig,
         "rig mode is restored only when MultiModeModem actually changed it")
 
-clock_setup_start = main.index("void MainWindow::setupFt8Page")
-clock_setup_end = main.index("void MainWindow::setupProcessingConnections", clock_setup_start)
-clock_setup = main[clock_setup_start:clock_setup_end]
+from m3_sources import function_bodies
+# setupFt8Page up to setupProcessingConnections in the unsplit mainwindow.cpp
+clock_setup = function_bodies("setupFt8Page", "loadFt8SettingsToUi", "setupHelpTooltips")
 require("settingsLayout->addWidget(clockGroup)" in clock_setup and
         "m_grpFt8UtcClock->setParent(ui->tabModeSettings)" in main and
         "ui->modeTabLayout->addWidget(m_grpFt8UtcClock, 0)" in main,

@@ -21,8 +21,12 @@ def section(start: str, end: str) -> str:
         return ""
     j = source.find(end, i + len(start))
     if j < 0:
-        errors.append(f"missing section end after: {start}")
-        return source[i:]
+        # the next function moved to another file (mainwindow.cpp split): the section is the function itself
+        k = source.find("\n}\n", i)
+        if k < 0:
+            errors.append(f"missing section end after: {start}")
+            return source[i:]
+        return source[i:k + 3]
     return source[i:j]
 
 cw_page = section("QWidget *MainWindow::createCwTerminalPage()", "void MainWindow::placeQsoFormInModePanel")

@@ -214,7 +214,17 @@ def harvest_keys() -> OrderedDict[str, str]:
             out.setdefault("text." + norm_key(source), source)
             out.setdefault("placeholder." + norm_key(source), source)
 
+    # Keys whose source text differs between call sites: the first one seen wins, and that depends on the file
+    # order. Pinned to the text they had before mainwindow.cpp was split into topic files.
+    for key, source in PINNED_KEY_SOURCES.items():
+        if key in out:
+            out[key] = source
     return out
+
+
+PINNED_KEY_SOURCES = {
+    "text.b": "<b>",
+}
 
 # ---------------------------------------------------------------------------
 # Curated phrase translations.  Technical mode names/callsigns/units are kept
