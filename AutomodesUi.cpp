@@ -213,13 +213,19 @@ void MainWindow::buildAutomodesDialog()
     blackEdit->setPlaceholderText(uiText("automodes_black_hint", "one callsign per line; hidden from FT traffic and never answered by Auto"));
     blackEdit->setPlainText(m_settings.ftBlacklistCalls.join(QLatin1Char('\n')));
     blackEdit->setMaximumHeight(110);
-    connect(blackEdit, &QPlainTextEdit::textChanged, this, [this, blackEdit]() {
+    // The decode table shows blacklisted stations in their own colour: recolour it once typing pauses.
+    auto *restyle = new QTimer(blackEdit);
+    restyle->setSingleShot(true);
+    restyle->setInterval(400);
+    connect(restyle, &QTimer::timeout, this, &MainWindow::refreshFt8DecodeWorkedHighlights);
+    connect(blackEdit, &QPlainTextEdit::textChanged, this, [this, blackEdit, restyle]() {
         QStringList calls;
         for (const QString &line : blackEdit->toPlainText().split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts))
             calls << line.trimmed().toUpper();
         calls.removeDuplicates();
         m_settings.ftBlacklistCalls = calls;
         m_settings.save();
+        restyle->start();
     });
     bl->addWidget(blackEdit);
     tl->addWidget(blackBox);

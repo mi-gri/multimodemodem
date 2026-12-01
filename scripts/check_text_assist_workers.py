@@ -78,7 +78,8 @@ from m3_sources import function_bodies
 for names, label in [
     (('buildFt8FullAutoCqCandidate',), 'FT AutoQSO priority'),
     (('autoLogFt8Qso', 'autoLogFt8QsoFor', 'finishAutoLogFt8Qso'), 'FT auto-log'),
-    (('handleFt8DecodeReady',), 'FT live decode UI'),
+    (('handleFt8DecodeReady', 'findFt8DecodeTableRow', 'updateFt8DecodeTableRow', 'appendFt8DecodeTableRow',
+      'trimFt8DecodeTable', 'styleFt8DecodeRow', 'refreshFt8DecodeRowsForCalls'), 'FT live decode UI'),
 ]:
     part = function_bodies(*names)
     require(bool(part), f'{label}: function body not found')

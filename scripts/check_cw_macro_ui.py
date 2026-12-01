@@ -21,9 +21,10 @@ def section(start: str, end: str) -> str:
         return ""
     j = source.find(end, i + len(start))
     if j < 0:
-        # the next function moved to another file (mainwindow.cpp split): the section is the function itself
+        # the next function moved to another file (mainwindow.cpp split): the section is the function itself,
+        # but the end marker must still exist somewhere
         k = source.find("\n}\n", i)
-        if k < 0:
+        if k < 0 or end not in source:
             errors.append(f"missing section end after: {start}")
             return source[i:]
         return source[i:k + 3]

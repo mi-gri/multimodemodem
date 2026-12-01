@@ -330,14 +330,14 @@ inline QString htmlEscaped(const QString &text)
     return out;
 }
 
-inline /**
+/**
  * @brief Builds a shorter display name for long PulseAudio/ALSA device names.
  *
  * Purpose:
  * - Keep combo boxes readable.
  * - Preserve the original backend name in itemData().
  */
-QString friendlyAudioName(const QString &backendName)
+inline QString friendlyAudioName(const QString &backendName)
 {
     if (backendName.trimmed().isEmpty()) {
         return "Unknown audio device";
@@ -607,13 +607,13 @@ inline RttyPreset rttyPresetByKey(const QString &key)
     return rttyPresets().first();
 }
 
-inline /**
+/**
  * @brief Returns a single-line hint that cannot grow beyond the useful hover area.
  *
  * The complete explanation remains available through What's This. Tooltips and
  * the status bar are operational hints, not a second copy of the manual.
  */
-QString compactHelpHint(const QString &text)
+inline QString compactHelpHint(const QString &text)
 {
     QString hint = text.simplified();
     constexpr int kMaximumHintCharacters = 132;
@@ -628,10 +628,10 @@ QString compactHelpHint(const QString &text)
     return hint.left(cut).trimmed() + QChar(0x2026);
 }
 
-inline /**
+/**
  * @brief Applies compact hover/status help and preserves full context help.
  */
-void setHelpText(QWidget *widget, const QString &text)
+inline void setHelpText(QWidget *widget, const QString &text)
 {
     if (widget == nullptr) {
         return;
@@ -650,10 +650,10 @@ void setHelpText(QWidget *widget, const QString &text)
     widget->setWhatsThis(translated);
 }
 
-inline /**
+/**
  * @brief Makes ordinary tooltips available through the old-school What's This help mode too.
  */
-void promoteToolTipsToContextHelp(QWidget *root)
+inline void promoteToolTipsToContextHelp(QWidget *root)
 {
     if (root == nullptr) {
         return;

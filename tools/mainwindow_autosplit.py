@@ -182,7 +182,7 @@ def find_helper(text, name):
 def adapt(block, kind):
     if kind == 'function':
         lines = block.split('\n')
-        i = next(k for k, l in enumerate(lines) if l and not l.lstrip().startswith('//'))
+        i = next(k for k, l in enumerate(lines) if l and not l.lstrip().startswith(('//', '/*', '*')))
         l = lines[i]
         if l.startswith('template'):
             return block
@@ -194,7 +194,7 @@ def adapt(block, kind):
         return '\n'.join(lines)
     if kind == 'variable':
         lines = block.split('\n')
-        i = next(k for k, l in enumerate(lines) if l and not l.lstrip().startswith('//'))
+        i = next(k for k, l in enumerate(lines) if l and not l.lstrip().startswith(('//', '/*', '*')))
         l = lines[i]
         if l.startswith('static const '):
             l = 'inline const ' + l[len('static const '):]
