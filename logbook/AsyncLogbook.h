@@ -70,6 +70,7 @@ public:
         submit(++m_sequence, [this, path](AdifLogbook &store, QString &error) {
             ++m_reloads;
             AdifLogbook next(path);
+            if (path == store.fileName()) next.adoptIncompleteWrite(store);
             if (!next.load(&error)) return -1;
             store = std::move(next);
             m_indexesValid = false;

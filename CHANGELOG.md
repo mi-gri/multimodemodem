@@ -13,6 +13,10 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   (WSJT-X may append to the same file meanwhile), stops writing to that logbook and keeps the QSO; a file that ends with an incomplete
   record is not written to either. After the repair, Refresh in the logbook window reloads the file and saves the kept QSOs, unless they
   are already in it.
+- Logbook: the block after a failed write stays while the incomplete record is in the file, also when another program
+  appended a complete record after it (which made the end of the file look complete); the position is kept beside the
+  logbook (<logbook>.m3-incomplete) for a restart. A logbook with two records grown together (a field such as CALL
+  twice in one record) is not written to either; the message names the position.
 - Serial PTT: while an unconfirmed release blocks TX, the log says so once; moving PTT to another port or method (and Stop) ends the
   block with a warning. A QSO is not appended behind a record another program has not finished. After Refresh a kept QSO also
   counts as saved when a record without m³ id (completed by hand) has the same call, band and mode within 2 min. The PTT test in
