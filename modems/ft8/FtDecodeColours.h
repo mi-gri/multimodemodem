@@ -79,16 +79,22 @@ inline QColor forTheme(const QColor &light, bool darkTheme)
                            qRound(light.value() * 0.62));
 }
 
-// Keep the configured text colour, but never let it vanish in the
-// background: grey/black text is mirrored on dark backgrounds, and anything
-// still too faint falls back to black or white.
-inline QColor readable(const QColor &text, const QColor &background)
+// A colour the operator chose is shown as chosen. Only the built-in light JTDX default is darkened in a dark theme.
+inline QColor themed(const QColor &configured, const QColor &lightDefault, bool darkTheme)
+{
+    return configured == lightDefault ? forTheme(configured, darkTheme) : configured;
+}
+
+// Keep the text colour, but never let it vanish in the background. The built-in default (@p isDefault): grey/black
+// text is mirrored on dark backgrounds, and anything below a contrast of 3 falls back to black or white. A colour the
+// operator chose stays as it is unless it is practically invisible (contrast below 1.5).
+inline QColor readable(const QColor &text, const QColor &background, bool isDefault = true)
 {
     QColor fg = text;
-    if (isDark(background) && fg.hslSaturation() < 60 && fg.lightness() < 128) {
+    if (isDefault && isDark(background) && fg.hslSaturation() < 60 && fg.lightness() < 128) {
         fg = QColor::fromHsl(qMax(0, fg.hslHue()), fg.hslSaturation(), 255 - fg.lightness());
     }
-    if (contrast(fg, background) < 3.0) {
+    if (contrast(fg, background) < (isDefault ? 3.0 : 1.5)) {
         const QColor black(0, 0, 0), white(255, 255, 255);
         fg = contrast(black, background) >= contrast(white, background) ? black : white;
     }

@@ -328,31 +328,38 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
     const QColor base = m_tableFt8Rx->palette().color(QPalette::Base);
     const bool dark = isDark(base);
     QColor newBackground;
+    QColor newDefault;   // the built-in colour of that kind (only that one is darkened in a dark theme)
     QString tip;
     const QString when = log.lastQsoUtc.isValid() ? log.lastQsoUtc.toUTC().toString(QStringLiteral("yyyy-MM-dd")) : QString();
     switch (n) {
     case Novelty::NewDxcc:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewDxccBackground, QColor(0xc0, 0x00, 0xc0));
+        newDefault = QColor(0xc0, 0x00, 0xc0);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewDxccBackground, newDefault);
         tip = uiText("ft_new_dxcc_country_tooltip", "New DXCC country not present in logbook: %1").arg(country);
         break;
     case Novelty::NewDxccBand:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewDxccBandBackground, QColor(0xd0, 0x80, 0xd0));
+        newDefault = QColor(0xd0, 0x80, 0xd0);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewDxccBandBackground, newDefault);
         tip = uiText("ft_new_dxcc_band_tooltip", "New DXCC on this band: %1").arg(country);
         break;
     case Novelty::NewGrid:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewGridBackground, QColor(0x00, 0xa0, 0xa0));
+        newDefault = QColor(0x00, 0xa0, 0xa0);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewGridBackground, newDefault);
         tip = uiText("ft_new_grid_tooltip", "New grid square: %1").arg(grid4);
         break;
     case Novelty::NewGridBand:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewGridBandBackground, QColor(0x80, 0xd0, 0xd0));
+        newDefault = QColor(0x80, 0xd0, 0xd0);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewGridBandBackground, newDefault);
         tip = uiText("ft_new_grid_band_tooltip", "New grid square on this band: %1").arg(grid4);
         break;
     case Novelty::NewCall:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewCallBackground, QColor(0xa0, 0xa0, 0x30));
+        newDefault = QColor(0xa0, 0xa0, 0x30);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewCallBackground, newDefault);
         tip = M3I18n::text(QStringLiteral("Needed station: %1 is not in the ADIF logbook yet. You can call it after the current QSO/73, even if this line is not CQ.")).arg(station);
         break;
     case Novelty::NewCallBand:
-        newBackground = mmColourFromSetting(m_settings.ftHighlightNewCallBandBackground, QColor(0xe0, 0xe0, 0x70));
+        newDefault = QColor(0xe0, 0xe0, 0x70);
+        newBackground = mmColourFromSetting(m_settings.ftHighlightNewCallBandBackground, newDefault);
         tip = uiText("ft_new_call_band_tooltip", "%1 is not yet worked on this band and mode (last QSO %2)").arg(station, when);
         break;
     case Novelty::Worked:
@@ -361,12 +368,14 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
     default:
         break;
     }
-    if (newBackground.isValid()) newBackground = forTheme(newBackground, dark);
+    if (newBackground.isValid()) newBackground = themed(newBackground, newDefault, dark);
 
     QColor text;
-    if (kind == FtDecodeFilter::LineKind::MyCall) text = mmColourFromSetting(m_settings.ftHighlightMyCallForeground, QColor(255, 0, 0));
-    else if (standard) text = mmColourFromSetting(m_settings.ftHighlightStandardForeground, QColor(0x70, 0x70, 0x70));
-    else text = mmColourFromSetting(m_settings.ftHighlightCqForeground, QColor(0, 0, 0));
+    QColor textDefault;
+    if (kind == FtDecodeFilter::LineKind::MyCall) textDefault = QColor(255, 0, 0), text = mmColourFromSetting(m_settings.ftHighlightMyCallForeground, textDefault);
+    else if (standard) textDefault = QColor(0x70, 0x70, 0x70), text = mmColourFromSetting(m_settings.ftHighlightStandardForeground, textDefault);
+    else textDefault = QColor(0, 0, 0), text = mmColourFromSetting(m_settings.ftHighlightCqForeground, textDefault);
+    bool textIsDefault = text == textDefault;
 
     QColor rowBackground = (!standard && newBackground.isValid()) ? newBackground : base;
     bool bold = kind == FtDecodeFilter::LineKind::MyCall || (!standard && newBackground.isValid());
@@ -374,6 +383,7 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
     if (blacklisted) {
         rowBackground = QColor(82, 0, 0);
         text = QColor(255, 92, 92);
+        textIsDefault = true;
         bold = true;
         tip = uiText("ft_blacklisted_decode_tooltip",
                      "Blacklisted call: decoded and shown with a skull, but ignored by AutoQSO and the sequencer.");
@@ -388,7 +398,7 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
         // station is new for (JTDX marker).
         const QColor bg = (!blacklisted && standard && col == 5 && newBackground.isValid()) ? newBackground : rowBackground;
         it->setBackground(QBrush(bg));
-        it->setForeground(QBrush(readable(text, bg)));
+        it->setForeground(QBrush(readable(text, bg, textIsDefault)));
         QFont f = m_tableFt8Rx->font();
         f.setBold(bold);
         f.setStrikeOut(strike);
@@ -1224,9 +1234,11 @@ void MainWindow::appendFt8LocalTxRow(const QString &message, int frequencyHz, co
           << new QTableWidgetItem(QString())
           << new QTableWidgetItem(QString())
           << new QTableWidgetItem(QString());
-    const QColor txBackground = FtDecodeColours::forTheme(mmColourFromSetting(m_settings.ftHighlightTxBackground, QColor(0xee, 0xee, 0x00)),
-                                                          FtDecodeColours::isDark(m_tableFt8Rx->palette().color(QPalette::Base)));
-    const QColor txForeground = FtDecodeColours::readable(mmColourFromSetting(m_settings.ftHighlightTxForeground, QColor(0, 0, 0)), txBackground);
+    const QColor txBackground = FtDecodeColours::themed(mmColourFromSetting(m_settings.ftHighlightTxBackground, QColor(0xee, 0xee, 0x00)),
+                                                        QColor(0xee, 0xee, 0x00),
+                                                        FtDecodeColours::isDark(m_tableFt8Rx->palette().color(QPalette::Base)));
+    const QColor txText = mmColourFromSetting(m_settings.ftHighlightTxForeground, QColor(0, 0, 0));
+    const QColor txForeground = FtDecodeColours::readable(txText, txBackground, txText == QColor(0, 0, 0));
     for (QTableWidgetItem *it : items) {
         it->setBackground(QBrush(txBackground));
         it->setForeground(QBrush(txForeground));
@@ -1652,7 +1664,8 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
                                decode.message,
                                m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white),
                                FtDecodeColours::readable(mmColourFromSetting(m_settings.ftHighlightMyCallForeground, QColor(255, 0, 0)),
-                                                         m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white)));
+                                                         m_tableFt8QsoHistory != nullptr ? m_tableFt8QsoHistory->palette().color(QPalette::Base) : QColor(Qt::white),
+                                                         mmColourFromSetting(m_settings.ftHighlightMyCallForeground, QColor(255, 0, 0)) == QColor(255, 0, 0)));
     } else if (m_spinFt8RxFreq != nullptr && decode.frequencyHz > 0 &&
                qAbs(decode.frequencyHz - m_spinFt8RxFreq->value()) <= kFtRxFocusHz) {
         // As the Rx Frequency window of WSJT-X: every line on my RX frequency, in the normal text colour.
