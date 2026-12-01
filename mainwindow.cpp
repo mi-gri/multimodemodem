@@ -207,20 +207,10 @@
 #include "widgets/Ft8SlotClockWidget.h"
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
 using namespace m3mw;
-// Compiled once instead of on every call (several run per decode).
-
-namespace {
-}
-
-
 
 namespace {
 
 constexpr int kFtGeneratedSignalAllowanceMs = M3FtTiming::generatedSignalAllowanceMs;
-// Forward declaration: contest-dupe highlighting is implemented before the
-// contest helper definitions later in this translation unit. Keep the helper
-// in the shared anonymous namespace but make it visible at the first use.
-
 QIcon makeLogbookPlusIcon()
 {
     QIcon icon;
@@ -251,37 +241,9 @@ QIcon makeLogbookPlusIcon()
     return icon;
 }
 
-/**
- * @brief Builds a shorter display name for long PulseAudio/ALSA device names.
- *
- * Purpose:
- * - Keep combo boxes readable.
- * - Preserve the original backend name in itemData().
- */
 
 
-/**
- * @brief Minimal parsed WAV stream metadata.
- */
-/**
- * @brief User-facing WEFAX station/preset entry.
- */
 
-/**
- * @brief User-facing RTTY preset entry.
- */
-/**
- * @brief Returns a single-line hint that cannot grow beyond the useful hover area.
- *
- * The complete explanation remains available through What's This. Tooltips and
- * the status bar are operational hints, not a second copy of the manual.
- */
-/**
- * @brief Applies compact hover/status help and preserves full context help.
- */
-/**
- * @brief Makes ordinary tooltips available through the old-school What's This help mode too.
- */
 bool isFt8ReportToken(const QString &token)
 {
     return FtDecodedText::isReport(token);
@@ -721,137 +683,3 @@ MainWindow::~MainWindow()
     ui = nullptr;
     qWarning().noquote() << QStringLiteral("[shutdown] MainWindow destructor done");
 }
-
-// -----------------------------------------------------------------------------
-// UI setup
-// -----------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-namespace {
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-namespace {
-}
-
-
-
-
-
-
-
-/**
- * @brief Prepares one text TX editor for live progress highlighting.
- *
- * Purpose:
- * - Reset old color/underline formatting from previous transmissions.
- * - Remember the editor that belongs to the currently active text TX.
- * - Let TX progress paint transmitted characters without moving user text.
- */
-/**
- * @brief Clears character formatting in one text TX editor.
- *
- * Purpose:
- * - Restore the active theme's normal, non-underlined input text before TX.
- * - Use bounded document positions to avoid QTextCursor range warnings.
- */
-/**
- * @brief Paints already-transmitted text characters in green.
- *
- * Purpose:
- * - Provide a contest-style visual TX progress cue for RTTY/BPSK.
- * - Avoid clearing the text box, so the operator can see what has been sent.
- * - Keep formatting updates idempotent and bounded for Qt cursor safety.
- */
-/**
- * @brief Clears the active text TX highlighter state.
- *
- * Purpose:
- * - Detach progress updates after TX stops or errors.
- * - Leave the already-painted text visible for operator review.
- */
-
-
-
-
-
-
-
-
-
-
-
-// -----------------------------------------------------------------------------
-// Log
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// Device enumeration
-// -----------------------------------------------------------------------------
-
-// -----------------------------------------------------------------------------
-// RX control
-// -----------------------------------------------------------------------------
-
-
-
-// -----------------------------------------------------------------------------
-// TX image preparation
-// -----------------------------------------------------------------------------
-
-
-
-
-
-

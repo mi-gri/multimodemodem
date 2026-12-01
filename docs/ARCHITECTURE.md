@@ -24,3 +24,26 @@ subsystems. Other audio/text/image modes retain their own workers and state.
 See [MSK144](msk144/README.md), [Q65](q65/README.md), [JS8](js8/README.md) and [skimmers](skimmers/README.md).
 Legal attribution and pinned source inventories are linked from
 [third-party notices](../THIRD_PARTY_NOTICES.md).
+
+## MainWindow source files
+
+`MainWindow` (`mainwindow.h`) is implemented in topic files; `mainwindow.cpp` keeps the
+constructor and destructor. Each file implements `MainWindow` members of one area:
+
+| File | Area |
+| --- | --- |
+| `SetupUi.cpp` | building the window: side panel, widgets, connections, help, mode menu |
+| `RuntimeSettings.cpp`, `SettingsUi.cpp` | settings applied and saved; Settings dialog (also deferred during TX) |
+| `RxControl.cpp`, `AudioWaterfallUi.cpp` | receiving, mode change; audio devices, DSP, waterfall |
+| `TxSession.cpp`, `WindowShutdown.cpp` | keying and releasing PTT, TX start/stop, Tune; program end |
+| `RigUi.cpp`, `BandSchedulerUi.cpp`, `BandTxUi.cpp`, `ModeFrequencyUi.cpp` | CAT, bands, QSY plan, TX band permission |
+| `FtPageUi.cpp`, `FtDecodeTableUi.cpp`, `FtSession.cpp`, `FtAutomation.cpp`, `FtTransmit.cpp`, `FtCqWorkListUi.cpp`, `FtAutomationLog.cpp` | FT8/FT4: page, decode table, QSO session, Auto mode and queue, FT TX |
+| `TextModesUi.cpp`, `ContestUi.cpp`, `RttyBrowserUi.cpp` | RTTY, PSK, MFSK, CW, Hell; contests |
+| `WeakSignalUi.cpp`, `Js8Ui.cpp`, `WsprUi.cpp`, `ImageModesUi.cpp`, `RadioTelescopeUi.cpp` | MSK144/Q65, JS8, WSPR, WEFAX/SSTV, radio telescope |
+| `LogbookUi.cpp`, `CatRotatorUi.cpp`, `LocalizationUi.cpp`, `AppMenus.cpp`, `AutomodesUi.cpp` | logbook and uploads, rotator, language, menus |
+
+Helpers shared by these files are in `MainWindowDetail.h` (namespace `m3mw`), the FT
+logbook state of the decode table in `logbook/FtLogbookLookup`. Source checks in
+`scripts/` read all MainWindow files through `scripts/m3_sources.py`.
+`tools/mainwindow_split.py verify <revision>` checks that every `MainWindow` function
+exists exactly once and unchanged.

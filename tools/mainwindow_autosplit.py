@@ -125,9 +125,16 @@ def block_end(text, start, closer):
 
 
 def with_comment(text, start):
+    """Start of the comment directly above: // lines and a /** ... */ block."""
     lines = text[:start].split('\n')[:-1]
     while lines and lines[-1].lstrip().startswith('//'):
         start -= len(lines.pop()) + 1
+    if lines and lines[-1].rstrip().endswith('*/'):
+        k = len(lines) - 1
+        while k >= 0 and not lines[k].lstrip().startswith('/*'):
+            k -= 1
+        if k >= 0:
+            start -= sum(len(l) + 1 for l in lines[k:])
     return start
 
 

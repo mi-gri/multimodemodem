@@ -2502,6 +2502,14 @@ void MainWindow::appendTextTerminal(QPlainTextEdit *terminal, const QString &pre
     }
 }
 
+/**
+ * @brief Prepares one text TX editor for live progress highlighting.
+ *
+ * Purpose:
+ * - Reset old color/underline formatting from previous transmissions.
+ * - Remember the editor that belongs to the currently active text TX.
+ * - Let TX progress paint transmitted characters without moving user text.
+ */
 void MainWindow::beginTextTxHighlight(QPlainTextEdit *editor)
 {
     m_activeTextTxEditor = editor;
@@ -2512,6 +2520,13 @@ void MainWindow::beginTextTxHighlight(QPlainTextEdit *editor)
     updateTextTxHighlight(0.0);
 }
 
+/**
+ * @brief Clears character formatting in one text TX editor.
+ *
+ * Purpose:
+ * - Restore the active theme's normal, non-underlined input text before TX.
+ * - Use bounded document positions to avoid QTextCursor range warnings.
+ */
 void MainWindow::resetTextTxHighlight(QPlainTextEdit *editor)
 {
     if (editor == nullptr || editor->document() == nullptr) {
@@ -2537,6 +2552,14 @@ void MainWindow::resetTextTxHighlight(QPlainTextEdit *editor)
     }
 }
 
+/**
+ * @brief Paints already-transmitted text characters in green.
+ *
+ * Purpose:
+ * - Provide a contest-style visual TX progress cue for RTTY/BPSK.
+ * - Avoid clearing the text box, so the operator can see what has been sent.
+ * - Keep formatting updates idempotent and bounded for Qt cursor safety.
+ */
 void MainWindow::updateTextTxHighlight(double progress, int characterPosition)
 {
     if (m_activeTextTxEditor == nullptr ||
@@ -2608,6 +2631,13 @@ void MainWindow::updateTextTxHighlight(double progress, int characterPosition)
     m_textTxHighlightedChars = wanted;
 }
 
+/**
+ * @brief Clears the active text TX highlighter state.
+ *
+ * Purpose:
+ * - Detach progress updates after TX stops or errors.
+ * - Leave the already-painted text visible for operator review.
+ */
 void MainWindow::endTextTxHighlight()
 {
     if (m_activeTextTxEditor != nullptr) {

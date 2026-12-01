@@ -156,6 +156,9 @@ def lines(rev):
     # helpers that now live in MainWindowDetail.h were dropped
     detail = (ROOT / 'MainWindowDetail.h').read_text(encoding='utf-8') if (ROOT / 'MainWindowDetail.h').exists() else ''
     for line in list(removed):
+        if not line.strip() or line.strip().startswith(('//', '/*', '*')) or line.strip() in ('namespace {', '}', '} // namespace'):
+            del removed[line]   # comments, section banners and emptied namespaces of mainwindow.cpp
+            continue
         m = re.match(r'^(?:static\s+|inline\s+)*[\w:<>,\*& ]+?\b(\w+)\s*\([^;{]*\);$', line)
         if line.startswith('#include "MainWindowDetail.h"') or (m and re.search(r'\b' + m.group(1) + r'\s*\(', detail)):
             del removed[line]
