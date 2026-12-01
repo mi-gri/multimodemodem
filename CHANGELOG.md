@@ -16,6 +16,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   defaults are darkened there); a chosen text colour is only replaced when it would be practically invisible.
 - FT queue: the Auto idle pause keeps the queue (entries still expire); "Next" during the pause only marks the station.
 - Auto dialog: "Wanted stations" instead of "Waiting for".
+- Logbook statistics: country and DXCC of QSOs without COUNTRY/DXCC fields (WSJT-X writes none) come from the
+  callsign (cty.csv); before, such QSOs counted as "Unknown" (here 13 507 of 13 756). Unique DXCC counts each entity once.
+- Auto mode is no longer switched off when settings confirmed with OK during a transmission are applied after it.
 - JS8: a transmission that ended normally is shown as done (before: "stopped", because a frame ends before its slot);
   a stopped or failed one shows only the frames that went out whole.
 - Source: `mainwindow.cpp` (30 700 lines) is split into topic files (see docs/ARCHITECTURE.md); the program behaves as
