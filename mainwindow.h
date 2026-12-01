@@ -883,7 +883,7 @@ private slots:
     bool autoStageActive() const;
     void applyAutoPhase();
     void rearmAutoStage();
-    void pauseAutoStage(const QString &reason);
+    void pauseAutoStage(const QString &reason, bool keepQueue = false);   // keepQueue: the idle pause keeps the FT queue
     void autoStageSlotTick();
     void autoStageQsoCompleted();
     void autoStageCqSeriesUnanswered();
@@ -2611,6 +2611,7 @@ private:
     qint64 m_lastFtTxOriginMs = 0;
     qint64 m_ft8StopLatchedSinceMs = 0;   // when STOP was pressed (the second click lifts it)
     bool m_autoStagePaused = false;       // STOP / mode or band change: select the stage again to continue
+    bool m_autoPauseKeepsQueue = false;   // the running pause is the idle pause: the FT queue stays
     bool m_applyingAutoPhase = false;
     qint64 m_autoTickSlotUtcMs = 0;
     QCheckBox *m_chkFt8CallerQueue = nullptr;
