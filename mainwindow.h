@@ -2642,6 +2642,10 @@ private:
     void appendFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text, bool presentationOnly);
     void trimFt8DecodeTable();   // at most 600 rows
     void refreshFt8DecodeRowsForCalls(const QSet<QString> &calls);   // restyle only the rows of these stations
+    // "Hide worked stations" with a number of days: a hidden row shows again when its last QSO gets older than that.
+    // One single-shot check at the earliest such moment (rows are not restyled for it).
+    void armFt8WorkedExpiry(int row);
+    void recheckFt8HiddenRows();
     bool m_ftCqResumeAfterQso = false;   // a CQ series was running when its reply became a QSO
     bool m_ft8SelectionOnly = false;
     QHash<QString, qint64> m_ft8AutoCqBusySlots;
@@ -3030,6 +3034,8 @@ private:
     QHash<QString, QVector<Ft8RxDecoder::Decode>> m_ftPendingAutoQsoByKey;
     bool m_ftHighlightRefreshPending = false;
     QSet<QString> m_ftHighlightRefreshCalls;   // stations whose logbook answer arrived, restyled together
+    qint64 m_ft8WorkedExpiryAtMs = 0;           // armed check of the worked filter, 0 = none
+    quint64 m_ft8WorkedExpiryGeneration = 0;
     QThread *m_textAssistThread = nullptr;
     TextAssistWorker *m_textAssistWorker = nullptr;
     quint64 m_textAssistRequestCounter = 0;

@@ -1125,8 +1125,44 @@ void MainWindow::scheduleFt8PendingFilterRecheck()
 void MainWindow::applyFt8DecodeFilterToRow(int row)
 {
     if (m_tableFt8Rx != nullptr && row >= 0 && row < m_tableFt8Rx->rowCount()) {
-        m_tableFt8Rx->setRowHidden(row, !ft8DecodeRowPassesFilter(row));
+        const bool hidden = !ft8DecodeRowPassesFilter(row);
+        m_tableFt8Rx->setRowHidden(row, hidden);
+        if (hidden) armFt8WorkedExpiry(row);
     }
+}
+
+void MainWindow::armFt8WorkedExpiry(int row)
+{
+    const int days = m_settings.ftDecodeFilterWorkedDays;
+    if (!m_settings.ftDecodeFilterWorked || days <= 0 || m_tableFt8Rx == nullptr) return;
+    const QTableWidgetItem *messageItem = m_tableFt8Rx->item(row, 4);
+    if (messageItem == nullptr || !messageItem->data(kFtWorkedRole).toBool()) return;
+    const QDateTime last = messageItem->data(kFtLastQsoUtcRole).toDateTime();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (!FtDecodeFilter::hiddenAsWorked(true, last, days, now)) return;   // hidden for another reason
+    const qint64 expiryMs = last.toMSecsSinceEpoch() + qint64{days} * 86400000 + 1000;
+    if (m_ft8WorkedExpiryAtMs != 0 && m_ft8WorkedExpiryAtMs <= expiryMs) return;   // an earlier check is armed
+    m_ft8WorkedExpiryAtMs = expiryMs;
+    const quint64 generation = ++m_ft8WorkedExpiryGeneration;
+    // At most one day ahead: a later moment is armed again by the check itself (rows still hidden re-arm it).
+    const qint64 delayMs = qBound(qint64{0}, expiryMs - now.toMSecsSinceEpoch(), qint64{86400000});
+    QTimer::singleShot(int(delayMs), this, [this, generation]() {
+        if (generation != m_ft8WorkedExpiryGeneration) return;
+        m_ft8WorkedExpiryAtMs = 0;
+        recheckFt8HiddenRows();
+    });
+}
+
+void MainWindow::recheckFt8HiddenRows()
+{
+    if (m_tableFt8Rx == nullptr) return;
+    bool shown = false;
+    for (int row = 0; row < m_tableFt8Rx->rowCount(); ++row) {
+        if (!m_tableFt8Rx->isRowHidden(row)) continue;
+        applyFt8DecodeFilterToRow(row);
+        shown = shown || !m_tableFt8Rx->isRowHidden(row);
+    }
+    if (shown && (m_chkFt8AutoScroll == nullptr || m_chkFt8AutoScroll->isChecked())) scheduleFt8DecodeScroll();
 }
 
 void MainWindow::applyFt8DecodeFilter()
