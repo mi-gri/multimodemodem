@@ -16,6 +16,7 @@
 #include "callsign/QrzLookupPanel.h"
 #include "updates/UpdateController.h"
 #include "logbook/AsyncLogbook.h"
+#include "logbook/LogbookMessages.h"
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
@@ -708,6 +709,10 @@ void MainWindow::applyAcceptedSettings(const AppSettings &accepted, const QList<
                 return;
             }
             appendLog(uiText("logbook_file_changed", "Logbook file changed:") + " " + QDir::toNativeSeparators(newLogbookPath));
+            if (!m_logbook.writeBlockReason().isEmpty()) {
+                appendLog(localizedWriteBlock(m_logbook));
+                QMessageBox::warning(this, uiText("logbook", "Logbook"), localizedWriteBlock(m_logbook));
+            }
             queueLogbookIndexRebuild();
             refreshLogbookHighlights(true);
             refreshQsoMaps();
