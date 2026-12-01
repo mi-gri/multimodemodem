@@ -2,9 +2,8 @@
 
 MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow below.
 
-## m³ 0.26.12 (beta, branch main)
+## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
-- New features go here; the release candidate 0.26.11 lives on branch release/0.26.11 (bug fixes only).
 - Source: `mainwindow.cpp` (30 700 lines) is split into topic files (see docs/ARCHITECTURE.md); the program behaves as
   before. A change in one area now rebuilds one small file (decode table: 16 s instead of 126 s, 0.5 GB instead of
   1.9 GB of memory). A logbook answer recolours only the rows of the stations answered (600 rows: 0.8 ms instead
