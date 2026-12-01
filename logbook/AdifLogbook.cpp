@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStorageInfo>
 #include <QTextStream>
 #include <QTime>
@@ -456,6 +457,58 @@ bool adifEndsComplete(const QByteArray &bytes)
     const QByteArray tag = bytes.mid(last, 5).toUpper();
     return tag == "<EOR>" || tag == "<EOH>";
 }
+
+// A record in which CALL, QSO_DATE or TIME_ON appears twice: two records grown together, typically the cut-off
+// start of one (a write that failed) followed by a complete one another program appended. -1 if none.
+qint64 adifMergedRecordAt(const QByteArray &bytes, QString *field)
+{
+    static const QRegularExpression eoh(QStringLiteral("<eoh>"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression eor(QStringLiteral("<eor>"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tag(QStringLiteral("<(call|qso_date|time_on):\\d+"), QRegularExpression::CaseInsensitiveOption);
+    const QString text = QString::fromLatin1(bytes);   // byte offsets stay byte offsets
+    const QRegularExpressionMatch header = eoh.match(text);
+    qint64 start = header.hasMatch() ? header.capturedEnd() : 0;
+    while (start < text.size()) {
+        const QRegularExpressionMatch end = eor.match(text, int(start));
+        const qint64 stop = end.hasMatch() ? end.capturedStart() : text.size();
+        QSet<QString> seen;
+        QRegularExpressionMatchIterator it = tag.globalMatch(text.mid(int(start), int(stop - start)));
+        while (it.hasNext()) {
+            const QString name = it.next().captured(1).toUpper();
+            if (seen.contains(name)) {
+                if (field) *field = name;
+                return start;
+            }
+            seen.insert(name);
+        }
+        if (!end.hasMatch()) break;
+        start = end.capturedEnd();
+    }
+    return -1;
+}
+}
+
+void AdifLogbook::rememberIncompleteWrite(qint64 offset, const QByteArray &bytes)
+{
+    m_incompleteOffset = offset;
+    m_incompleteBytes = bytes;
+    QFile marker(incompleteMarkerPath());   // may fail on a full disk: the copy in memory still holds for this run
+    if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        marker.write("M3-INCOMPLETE 1\n" + QByteArray::number(offset) + '\n' + bytes.toHex() + '\n');
+}
+
+void AdifLogbook::readIncompleteMarker()
+{
+    QFile marker(incompleteMarkerPath());
+    if (m_incompleteOffset >= 0 || !marker.open(QIODevice::ReadOnly)) return;
+    const QList<QByteArray> lines = marker.readAll().split('\n');
+    bool ok = false;
+    const qint64 offset = lines.size() >= 3 && lines.at(0) == "M3-INCOMPLETE 1" ? lines.at(1).toLongLong(&ok) : -1;
+    const QByteArray bytes = ok ? QByteArray::fromHex(lines.at(2)) : QByteArray();
+    if (ok && offset >= 0 && !bytes.isEmpty()) {
+        m_incompleteOffset = offset;
+        m_incompleteBytes = bytes;
+    }
 }
 
 bool AdifLogbook::refuseWhileBlocked(QString *errorMessage) const
@@ -492,12 +545,44 @@ bool AdifLogbook::load(QString *errorMessage)
     }
     m_fileDigest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
     m_fileSize = bytes.size();
-    if (!adifEndsComplete(bytes))
+    readIncompleteMarker();
+    QString mergedField;
+    const qint64 merged = adifMergedRecordAt(bytes, &mergedField);
+    bool fragmentLeft = m_incompleteOffset >= 0 && bytes.mid(m_incompleteOffset, m_incompleteBytes.size()) == m_incompleteBytes;
+    if (fragmentLeft) {
+        // Completed by hand to a proper record (its own <EOR>, no field twice) counts as repaired.
+        static const QRegularExpression eor(QStringLiteral("<eor>"), QRegularExpression::CaseInsensitiveOption);
+        const QString rest = QString::fromLatin1(bytes.mid(m_incompleteOffset));
+        const QRegularExpressionMatch end = eor.match(rest);
+        QString twice;
+        fragmentLeft = !end.hasMatch() || adifMergedRecordAt(rest.left(end.capturedEnd()).toLatin1(), &twice) >= 0;
+    }
+    if (fragmentLeft) {
+        // The part of a record that a failed write of m³ left is still there (perhaps with a complete record of
+        // another program after it, which hides it from the end-of-file check).
+        m_writeBlockReason = QStringLiteral("The logbook %1 still contains the incomplete record of a failed write at byte %2. "
+                                            "m³ writes nothing to it until it is removed: back up the file, stop WSJT-X, delete that "
+                                            "incomplete record (it ends where the next record begins), then reload the logbook "
+                                            "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file.")
+                                 .arg(QDir::toNativeSeparators(m_fileName)).arg(m_incompleteOffset);
+    } else if (merged >= 0) {
+        m_writeBlockReason = QStringLiteral("The logbook %1 contains two records grown together near byte %2 (%3 appears twice in one "
+                                            "record), usually an incomplete record followed by another one. m³ writes nothing to it until "
+                                            "it is repaired: back up the file, stop WSJT-X, remove the incomplete part, then reload the "
+                                            "logbook (Logbook window: Refresh).")
+                                 .arg(QDir::toNativeSeparators(m_fileName)).arg(merged).arg(mergedField);
+    } else if (!adifEndsComplete(bytes))
         m_writeBlockReason = QStringLiteral("The logbook %1 ends with an incomplete record. m³ writes nothing to it until it is repaired: "
                                             "back up the file, stop WSJT-X, remove the incomplete last record, then reload the logbook "
                                             "(Logbook window: Refresh). QSOs not saved meanwhile are kept and saved then, unless they are already in the file. "
                                             "If another program was just writing, Refresh again is enough.")
                                  .arg(QDir::toNativeSeparators(m_fileName));
+    if (m_incompleteOffset >= 0 && m_writeBlockReason.isEmpty()) {
+        // repaired: the bytes of the failed write are gone
+        m_incompleteOffset = -1;
+        m_incompleteBytes.clear();
+        QFile::remove(incompleteMarkerPath());
+    }
     m_records = parseAdifBytes(bytes, &m_headerText);
     rebuildCallsignIndex();
     return true;
@@ -629,6 +714,15 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
                                             "The QSO is saved then, unless it is already in the file.")
                                  .arg(QDir::toNativeSeparators(m_fileName), error);
         m_fileSize = 0;
+        if (written > 0) {
+            // Find our bytes: appends land at the end, another program may have written just before them.
+            const QByteArray ours = record.left(int(written));
+            if (file.seek(currentSize)) {
+                const QByteArray tail = file.read(file.size() - currentSize);
+                const int at = tail.indexOf(ours);
+                rememberIncompleteWrite(at >= 0 ? currentSize + at : currentSize, ours);
+            }
+        }
         if (errorMessage) *errorMessage = m_writeBlockReason;
         return false;
     }
