@@ -15,6 +15,7 @@
 #include <QStorageInfo>
 #include <QTextStream>
 #include <QTime>
+#include <QThread>
 #ifdef Q_OS_LINUX
 #include <cerrno>
 #include <fcntl.h>
@@ -340,10 +341,19 @@ QByteArray headerBytesForFile(const QString &headerText)
     return header.toUtf8();
 }
 
+// Defined further down (ADIF read by field lengths).
+bool adifEndsCompleteByLength(const QByteArray &b, qint64 from);
+qint64 adifFirstDefect(const QByteArray &b, qint64 from, QString *what);
+
+// Another program (WSJT-X appends without the m³ lock) may append while the new file is written or even while it
+// replaces the old one. Whatever it appended is carried over into the new file: up to the replacement from the
+// still open old file, and once more shortly after it (a writer that opened the old file just before the replacement
+// writes into the old one). The appended part must be complete records; *foreignTail receives it.
 bool writeLogbookAtomically(const QString &fileName,
                             const QString &headerText,
                             const QVector<LogbookEntry> &records,
-                            QString *errorMessage, QByteArray *expectedDigest, qint64 *expectedSize = nullptr)
+                            QString *errorMessage, QByteArray *expectedDigest, qint64 *expectedSize = nullptr,
+                            QByteArray *foreignTail = nullptr)
 {
     QDir dir(QFileInfo(fileName).absolutePath());
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
@@ -371,7 +381,6 @@ bool writeLogbookAtomically(const QString &fileName,
             return false;
         }
     }
-    existing.close(); // Release the read handle before atomic replacement on Windows.
     if (expectedDigest && QCryptographicHash::hash(currentBytes, QCryptographicHash::Sha256) != *expectedDigest) {
         if (errorMessage) *errorMessage = QStringLiteral("Logbook changed externally. Reload it before saving; no data was overwritten.");
         return false;
@@ -406,14 +415,67 @@ bool writeLogbookAtomically(const QString &fileName,
             return false;
         }
     }
+
+    // What another program appended to the old file since it was read (complete records only; a record still
+    // being written gets up to a second).
+    QByteArray tail;
+    qint64 copied = currentBytes.size();
+    const auto takeGrowth = [&](QIODevice *target) -> bool {
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            if (!existing.isOpen()) return true;
+            const qint64 size = existing.size();
+            if (size < copied) return false;   // shortened meanwhile: not ours to guess about
+            if (size == copied) return true;
+            if (!existing.seek(copied)) return false;
+            const QByteArray growth = existing.read(size - copied);
+            if (adifEndsCompleteByLength(growth, 0)) {
+                QString defect;
+                if (adifFirstDefect(growth, 0, &defect) >= 0) return false;
+                // (the new file ends with a line break: the records are written one per line)
+                if (target->write(growth) != growth.size()) return false;
+                digest.addData(growth);
+                written += growth.size();
+                tail += growth;
+                copied = size;
+                continue;
+            }
+            QThread::msleep(50);
+        }
+        return false;
+    };
+    const auto changedMeanwhile = [&] {
+        if (errorMessage) *errorMessage = QStringLiteral("Logbook changed externally. Reload it before saving; no data was overwritten.");
+    };
+    if (AdifLogbook::replaceTestHook) AdifLogbook::replaceTestHook(fileName, false);
+    if (!takeGrowth(&file)) { file.cancelWriting(); changedMeanwhile(); return false; }
+#ifdef Q_OS_WIN
+    existing.close();   // Windows replaces only a file nobody has open: from here on no carry-over is possible
+#endif
     if (file.error() != QFile::NoError || !file.commit()) {
         if (errorMessage != nullptr) {
             *errorMessage = file.errorString();
         }
         return false;
     }
+#ifndef Q_OS_WIN
+    // A writer that opened the old file just before the replacement writes into it: carry that over too.
+    if (AdifLogbook::replaceTestHook) AdifLogbook::replaceTestHook(fileName, true);
+    for (int pass = 0; pass < 2 && existing.isOpen(); ++pass) {
+        if (pass > 0) QThread::msleep(300);
+        if (existing.size() == copied) continue;
+        QFile replaced(fileName);
+        if (!replaced.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Unbuffered) || !takeGrowth(&replaced)) {
+            if (errorMessage) *errorMessage = QStringLiteral("A QSO another program wrote while the logbook was being replaced could "
+                                                             "not be carried over. Reload the logbook and check its last entries.");
+            existing.close();
+            return false;
+        }
+    }
+    existing.close();
+#endif
     if (expectedDigest) *expectedDigest = digest.result();
     if (expectedSize) *expectedSize = written;
+    if (foreignTail) *foreignTail = tail;
     return true;
 }
 
@@ -436,6 +498,8 @@ AdifLogbook::AdifLogbook(const QString &fileName)
     : m_fileName(fileName), m_fileDigest(QCryptographicHash::hash(QByteArray(), QCryptographicHash::Sha256))
 {
 }
+
+void (*AdifLogbook::replaceTestHook)(const QString &, bool) = nullptr;
 
 QString AdifLogbook::fileName() const
 {
@@ -711,7 +775,7 @@ bool AdifLogbook::load(QString *errorMessage)
 bool AdifLogbook::save(QString *errorMessage) const
 {
     if (refuseWhileBlocked(errorMessage)) return false;
-    return writeLogbookAtomically(m_fileName, m_headerText, m_records, errorMessage, &m_fileDigest, &m_fileSize);
+    return writeLogbookAtomically(m_fileName, m_headerText, m_records, errorMessage, &m_fileDigest, &m_fileSize);   // foreign QSOs: in the file, in memory after a reload
 }
 
 bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
@@ -738,9 +802,11 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
     if (!probe.exists() || probe.size() == 0) {
         QVector<LogbookEntry> nextRecords = m_records;
         nextRecords.append(normalized);
-        if (!writeLogbookAtomically(m_fileName, m_headerText, nextRecords, errorMessage, &m_fileDigest, &m_fileSize)) {
+        QByteArray foreign;
+        if (!writeLogbookAtomically(m_fileName, m_headerText, nextRecords, errorMessage, &m_fileDigest, &m_fileSize, &foreign)) {
             return false;
         }
+        nextRecords += parseAdifBytes(foreign);
         m_records.swap(nextRecords);
         m_callsignIndex.insert(normalized.callsign);
         return true;
@@ -923,9 +989,11 @@ int AdifLogbook::removeEntries(const QVector<LogbookEntry> &entries, QString *er
         return 0;
     }
 
-    if (!writeLogbookAtomically(m_fileName, m_headerText, remaining, errorMessage, &m_fileDigest, &m_fileSize)) {
+    QByteArray foreign;
+    if (!writeLogbookAtomically(m_fileName, m_headerText, remaining, errorMessage, &m_fileDigest, &m_fileSize, &foreign)) {
         return -1;
     }
+    remaining += parseAdifBytes(foreign);   // appended by another program meanwhile: kept
     m_records.swap(remaining);
     rebuildCallsignIndex();
     return removed;
@@ -951,12 +1019,14 @@ bool AdifLogbook::importAdif(const QString &fileName, int *importedCount, QStrin
             ++added;
         }
     }
-    if (!writeLogbookAtomically(m_fileName, m_headerText, nextRecords, errorMessage, &m_fileDigest, &m_fileSize)) {
+    QByteArray foreign;
+    if (!writeLogbookAtomically(m_fileName, m_headerText, nextRecords, errorMessage, &m_fileDigest, &m_fileSize, &foreign)) {
         if (importedCount != nullptr) {
             *importedCount = 0;
         }
         return false;
     }
+    nextRecords += parseAdifBytes(foreign);
     m_records.swap(nextRecords);
     rebuildCallsignIndex();
     if (importedCount != nullptr) {
