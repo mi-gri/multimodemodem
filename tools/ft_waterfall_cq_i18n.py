@@ -2046,3 +2046,12 @@ SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'js8_tx_failed_at':('JS8 TX failed in slot %1 of %2','JS8 TX non riuscita nello slot %1 di %2',"JS8 TX en échec dans le slot %1 sur %2",'JS8 TX fehlgeschlagen in Slot %1 von %2','JS8 TX feilet i slot %1 av %2','JS8 TX selhalo ve slotu %1 z %2'),
 }.items()})
+SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'The start menu setting could not be saved in the settings folder. Check that the folder is writable.':(
+   'The start menu setting could not be saved in the settings folder. Check that the folder is writable.',
+   "Non è stato possibile salvare l'impostazione del menu di avvio nella cartella delle impostazioni. Verifica che la cartella sia scrivibile.",
+   "Le réglage du menu de démarrage n'a pas pu être enregistré dans le dossier des réglages. Vérifiez que le dossier est accessible en écriture.",
+   'Die Einstellung für das Startmenü konnte im Einstellungsordner nicht gespeichert werden. Prüfe, ob der Ordner beschreibbar ist.',
+   'Innstillingen for startmenyen kunne ikke lagres i innstillingsmappen. Kontroller at mappen er skrivbar.',
+   'Nastavení úvodní nabídky nebylo možné uložit do složky nastavení. Zkontrolujte, zda je složka zapisovatelná.'),
+}.items()})

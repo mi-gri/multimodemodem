@@ -2459,6 +2459,8 @@ private:
     QTimer m_js8TxProgressTimer;
     enum class Js8TxEnd { OnAir, Complete, Stopped, Failed };
     Js8TxEnd m_js8TxEnd = Js8TxEnd::OnAir;   // how the audio of the JS8 transmission ended (not guessed from the time)
+    qint64 m_js8TxEndElapsedMs = -1;         // when it ended, ms after the start of the first slot
+    qint64 m_js8TxSignalMs = 0;              // end of a frame's signal after its slot start (delay + 79 symbols)
     void js8BeginTxProgress(qint64 startUtcMs);
     void updateJs8TxProgress();
     QString m_js8PendingText;
