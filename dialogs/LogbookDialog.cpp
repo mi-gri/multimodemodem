@@ -1,5 +1,6 @@
 #include "../logbook/AsyncLogbook.h"
 #include "../logbook/LogbookMessages.h"
+#include "../dxcc/CtyCountryFile.h"
 #include <QPointer>
 #include "../logbook/CqWwRtty.h"
 #include "ContestExportWizard.h"
@@ -1455,11 +1456,23 @@ QString LogbookDialog::htmlForStatistics(const QVector<LogbookEntry> &records,
         inc(&byMode, normalized(entry.mode.toUpper(), L("Unknown")));
         inc(&byBand, normalized(bandForEntry(entry), L("Other")));
 
-        const QString country = normalized(value(entry, QStringLiteral("COUNTRY")), L("Unknown"));
+        // WSJT-X and most loggers write no COUNTRY/DXCC fields: derive them from the callsign (cty.csv), as the
+        // decode table does. Before, every such QSO counted as an unknown country.
+        QString countryField = value(entry, QStringLiteral("COUNTRY")).trimmed();
+        QString dxccField = entry.adifFields.value(QStringLiteral("DXCC")).trimmed();
+        if (countryField.isEmpty() || dxccField.isEmpty()) {
+            const CtyCountryFile::LookupResult cty = CtyCountryFile::instance().lookupCallsign(AdifLogbook::normalizeCallsign(entry.callsign));
+            if (cty.valid) {
+                if (countryField.isEmpty()) countryField = cty.entity.name;
+                if (dxccField.isEmpty()) dxccField = cty.entity.dxcc;
+            }
+        }
+        const QString country = normalized(countryField, L("Unknown"));
         inc(&byCountry, country);
         if (country != L("Unknown")) uniqueCountries.insert(country);
 
-        const QString dxcc = normalized(entry.adifFields.value(QStringLiteral("DXCC")), country);
+        // One DXCC entity counts once: by its number where known, otherwise by the country name.
+        const QString dxcc = !dxccField.isEmpty() ? dxccField : country;
         inc(&byDxcc, dxcc);
         if (dxcc != L("Unknown") && dxcc != QStringLiteral("—")) uniqueDxcc.insert(dxcc);
 
@@ -1535,7 +1548,7 @@ QString LogbookDialog::htmlForStatistics(const QVector<LogbookEntry> &records,
     html += QStringLiteral("<div class='kpi'><table><tr>");
     html += QStringLiteral("<td><span class='muted'>%1</span><br><span class='big'>%2</span></td>").arg(L("QSO total").toHtmlEscaped()).arg(total);
     html += QStringLiteral("<td><span class='muted'>%1</span><br><span class='big'>%2</span></td>").arg(L("Unique calls").toHtmlEscaped()).arg(uniqueCalls.size());
-    html += QStringLiteral("<td><span class='muted'>%1</span><br><span class='big'>%2</span></td>").arg(L("Unique DXCC/countries").toHtmlEscaped()).arg(qMax(uniqueDxcc.size(), uniqueCountries.size()));
+    html += QStringLiteral("<td><span class='muted'>%1</span><br><span class='big'>%2</span></td>").arg(L("Unique DXCC/countries").toHtmlEscaped()).arg(uniqueDxcc.size());
     html += QStringLiteral("<td><span class='muted'>%1</span><br><span class='big'>%2</span></td>").arg(L("Unique grids").toHtmlEscaped()).arg(uniqueGrids.size());
     html += QStringLiteral("</tr><tr>");
     html += QStringLiteral("<td colspan='2'><span class='muted'>%1</span><br><b>%2</b></td>").arg(L("First QSO").toHtmlEscaped(), firstText.toHtmlEscaped());
