@@ -2457,6 +2457,8 @@ private:
     qint64 m_js8TxStartUtcMs = 0;
     int m_js8TxPeriodMs = 0;
     QTimer m_js8TxProgressTimer;
+    enum class Js8TxEnd { OnAir, Complete, Stopped, Failed };
+    Js8TxEnd m_js8TxEnd = Js8TxEnd::OnAir;   // how the audio of the JS8 transmission ended (not guessed from the time)
     void js8BeginTxProgress(qint64 startUtcMs);
     void updateJs8TxProgress();
     QString m_js8PendingText;

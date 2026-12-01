@@ -1979,6 +1979,10 @@ void MainWindow::handleTxStopped()
     const bool restartRx = m_returnToRxAfterTx;
     const bool naturalFinish = m_txFinishedNaturally;
     if (ftModeAtStop) traceFtAutomation("tx.audio",naturalFinish ? "finished" : "stopped");
+    if (m_js8TxEnd == Js8TxEnd::OnAir && m_js8TxProgressTimer.isActive()) {
+        m_js8TxEnd = naturalFinish ? Js8TxEnd::Complete : Js8TxEnd::Stopped;   // the audio path says how it ended
+        updateJs8TxProgress();
+    }
     if (ftModeAtStop && naturalFinish) m_ft8TxStartFailureCount = 0;
     const bool textTx = m_currentTxIsTextMode;
     const bool fastResumeCwRtty = restartRx && textTx &&
@@ -2115,6 +2119,10 @@ void MainWindow::handleTxError(const QString &message)
     const bool ftModeAtError = Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
     const qint64 erroredFtTxSlotBoundaryMs = ftModeAtError ? m_pendingFt8TxPlan.slotBoundaryUtcMs : 0;
     if (ftModeAtError) traceFtAutomation("tx.audio","error",{{"error",message}});
+    if (m_js8TxEnd == Js8TxEnd::OnAir && m_js8TxProgressTimer.isActive()) {
+        m_js8TxEnd = Js8TxEnd::Failed;
+        updateJs8TxProgress();
+    }
     appendLog("TX audio error: " + message);
     unkeyPttAfterTx();
     const bool restartRx = m_returnToRxAfterTx;

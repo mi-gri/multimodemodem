@@ -2042,3 +2042,7 @@ SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
    'Gjelder alle konfigurasjoner i denne installasjonen. Start med --config NAVN åpner den konfigurasjonen direkte, --startupmenu viser alltid menyen.',
    'Platí pro všechny konfigurace této instalace. Spuštění s --config NÁZEV otevře přímo tuto konfiguraci, --startupmenu zobrazí nabídku vždy.'),
 }.items()})
+# JS8 TX end from the audio path (P-2026-12-01-12)
+KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'js8_tx_failed_at':('JS8 TX failed in slot %1 of %2','JS8 TX non riuscita nello slot %1 di %2',"JS8 TX en échec dans le slot %1 sur %2",'JS8 TX fehlgeschlagen in Slot %1 von %2','JS8 TX feilet i slot %1 av %2','JS8 TX selhalo ve slotu %1 z %2'),
+}.items()})

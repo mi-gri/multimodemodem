@@ -994,6 +994,7 @@ void MainWindow::js8BeginTxProgress(qint64 startUtcMs)
         m_js8TxFrameTexts << Js8Message::unpack(f.frame, f.bits, submode).text;
     m_js8TxPeriodMs = Js8Mode::parameters(submode).periodSeconds * 1000;
     m_js8TxStartUtcMs = startUtcMs;
+    m_js8TxEnd = Js8TxEnd::OnAir;
     if (!m_js8TxProgressTimer.isActive()) {
         m_js8TxProgressTimer.setInterval(250);
         connect(&m_js8TxProgressTimer, &QTimer::timeout, this, &MainWindow::updateJs8TxProgress, Qt::UniqueConnection);
@@ -1011,7 +1012,7 @@ void MainWindow::updateJs8TxProgress()
     }
     const qint64 elapsed = QDateTime::currentMSecsSinceEpoch() - m_js8TxStartUtcMs;
     const qint64 total = qint64(n) * m_js8TxPeriodMs;
-    const bool onAir = m_txRunning || m_txPreparationPending;
+    const bool onAir = (m_txRunning || m_txPreparationPending) && m_js8TxEnd == Js8TxEnd::OnAir;
     const int current = int(qBound<qint64>(qint64{0}, elapsed / m_js8TxPeriodMs, qint64(n - 1)));
     const auto mmss = [](qint64 ms) {
         const qint64 s = qMax<qint64>(qint64{0}, ms / 1000);
@@ -1019,12 +1020,15 @@ void MainWindow::updateJs8TxProgress()
     };
     QString html;
     bool finished = false;
+    // The end is what the audio path reported: the audio ran out (complete; a frame ends before its slot), it was
+    // stopped, or it failed. Without such a report (ended before audio started) it counts as stopped.
+    const bool complete = !onAir && m_js8TxEnd == Js8TxEnd::Complete;
     if (!onAir && elapsed >= 0) {
-        // Ended (or stopped): everything up to the last frame begun counts as sent.
         finished = true;
-        const bool complete = elapsed >= total - 1000;
-        html = (complete ? uiText("js8_tx_done", "JS8 TX done: %1 slot(s)").arg(n)
-                         : uiText("js8_tx_stopped_at", "JS8 TX stopped in slot %1 of %2").arg(current + 1).arg(n)).toHtmlEscaped();
+        if (complete) html = uiText("js8_tx_done", "JS8 TX done: %1 slot(s)").arg(n).toHtmlEscaped();
+        else if (m_js8TxEnd == Js8TxEnd::Failed)
+            html = uiText("js8_tx_failed_at", "JS8 TX failed in slot %1 of %2").arg(current + 1).arg(n).toHtmlEscaped();
+        else html = uiText("js8_tx_stopped_at", "JS8 TX stopped in slot %1 of %2").arg(current + 1).arg(n).toHtmlEscaped();
     } else {
         html = uiText("js8_tx_progress", "JS8 TX: slot %1 of %2 · %3 / %4")
                    .arg(current + 1).arg(n).arg(mmss(elapsed), mmss(total)).toHtmlEscaped();
@@ -1032,7 +1036,8 @@ void MainWindow::updateJs8TxProgress()
     html += QStringLiteral(" &nbsp;—&nbsp; ");   // one line: the status field is single-line
     for (int i = 0; i < n; ++i) {
         const QString part = m_js8TxFrameTexts.at(i).toHtmlEscaped();
-        const bool sent = finished ? i <= current : i < current;
+        // Complete: every frame went out. Stopped or failed: the frame on air at that moment did not go out whole.
+        const bool sent = complete ? true : i < current;
         if (sent) html += QStringLiteral("<span style=\"color:#2e9b57;text-decoration:line-through\">%1</span>").arg(part);
         else if (i == current && !finished)
             html += QStringLiteral("<span style=\"background:#c03030;color:#ffffff;font-weight:bold\">%1</span>").arg(part);
