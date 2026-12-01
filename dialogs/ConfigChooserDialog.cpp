@@ -4,6 +4,7 @@
 #include "../utils/InstallationPaths.h"
 #include "../utils/InstanceLock.h"
 #include "../utils/RuntimeI18n.h"
+#include "../utils/ApplicationIdentity.h"
 
 #include <QCoreApplication>
 #include <QDialog>
@@ -11,6 +12,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -87,8 +89,21 @@ bool choose(QString *config)
 
     QDialog dialog;
     dialog.setObjectName(QStringLiteral("configChooserDialog"));
-    dialog.setWindowTitle(tr("cfgchooser_title", "Select configuration"));
+    dialog.setWindowTitle(tr("cfgchooser_title", "Select configuration") + QStringLiteral(" — %1 " M3_VERSION_STRING).arg(ProductName::shortName()));
+    // Larger text than the program's default: the menu is read at a glance before anything else starts.
+    QFont font = dialog.font();
+    if (font.pointSizeF() > 0) font.setPointSizeF(font.pointSizeF() * 1.35);
+    else font.setPixelSize(qRound(font.pixelSize() * 1.35));
+    dialog.setFont(font);
     auto *layout = new QVBoxLayout(&dialog);
+    // Which program and version starts: version and build, as in the main window's title bar.
+    auto *version = new QLabel(QStringLiteral("%1 " M3_VERSION_STRING " — %2").arg(ProductName::longName(), M3Identity::buildLabel()), &dialog);
+    version->setObjectName(QStringLiteral("configChooserVersion"));
+    QFont bold = font;
+    bold.setBold(true);
+    version->setFont(bold);
+    version->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(version);
     layout->addWidget(new QLabel(tr("cfgchooser_text", "Which configuration should MultiModeModem start with?"), &dialog));
     auto *listWidget = new QListWidget(&dialog);
     listWidget->setObjectName(QStringLiteral("configChooserList"));
@@ -104,7 +119,7 @@ bool choose(QString *config)
         for (int i = 0; i < list.size(); ++i) if (!list.at(i).running) { preselect = i; break; }
     }
     if (preselect >= 0) listWidget->setCurrentRow(preselect);
-    listWidget->setMinimumSize(360, 220);
+    listWidget->setMinimumSize(480, 280);
     layout->addWidget(listWidget, 1);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
     QPushButton *start = buttons->addButton(tr("cfgchooser_start", "Start"), QDialogButtonBox::AcceptRole);
