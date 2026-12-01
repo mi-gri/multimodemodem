@@ -5,6 +5,13 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.27.1 (beta, branch main)
 
 - New features go here; the release candidate 0.26.12 lives on branch release/0.26.12 (bug fixes only).
+- FT queue: "Keep" for any number of stations (they do not expire and stay after an attempt without reply; a worked kept
+  station stays visible until removed); kept stations survive a restart on the same band. Valuable CQs (new DXCC, new
+  DXCC on this band) stay 60 minutes (Auto dialog). Two automatic attempts without reply per station, then manual only.
+- FT queue window: "Wanted" marks stations to wait for (also ones not heard yet) and "Stage 1: answer only wanted
+  stations" is set there; with that rule and no wanted station Auto stage 1 pauses. A band change clears them.
+- FT: when the station I called after its CQ starts a QSO with somebody else, my call ends and the station goes back to
+  the queue (no attempt counted) until it calls CQ again; a reply to me in the same slot wins.
 
 ## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
