@@ -107,6 +107,23 @@ public:
     QString writeBlockReason() const { return m_writeBlockReason; }
     // Tests only: called right before and right after the logbook file is replaced (save, delete, import).
     static void (*replaceTestHook)(const QString &fileName, bool afterReplace);
+    // After the last delete or import (or save): what the replacement of the file could not carry over cleanly
+    // (English; translated in logbook/LogbookMessages). Empty when all went well.
+    QString lastWarning() const { return m_lastWarning; }
+    // Why another program may write to this logbook as well. Delete and import replace the file, so they ask first.
+    struct SharedWriters {
+        QString linkTarget;        // the logbook is a link (e.g. to the WSJT-X log)
+        QStringList processes;     // other processes that have the file open now (Linux)
+        int foreignRecords = 0;    // records without m³ fields (written by another program)
+        bool any() const { return !linkTarget.isEmpty() || !processes.isEmpty() || foreignRecords > 0; }
+    };
+    SharedWriters sharedWriters() const;
+    // After a replacement the old file is watched this long (ms) for a QSO another program still writes into it; such
+    // QSOs are appended to the new file, an unfinished record is saved aside. Not on Windows.
+    static int replacedWatchMs;
+    enum class ReplacedNotice { CarriedOver, SavedAside, Lost };
+    // Called from a background thread for each such event; set by the application (thread-safe on its side).
+    static void (*replacedNotice)(ReplacedNotice kind, const QString &fileName, const QString &savedAs);
     // The same, for a translated message (logbook/LogbookMessages): what blocks, where, and the error or field.
     enum class WriteBlock { None, ShortWrite, IncompleteEnd, Fragment, Merged };
     WriteBlock writeBlock() const { return m_writeBlockReason.isEmpty() ? WriteBlock::None : m_writeBlock; }
@@ -123,6 +140,7 @@ private:
     void rememberIncompleteWrite(qint64 offset, const QByteArray &bytes);
     void readIncompleteMarker();
     QString m_writeBlockReason;   // cleared only by load() of a file without the problem that caused it
+    mutable QString m_lastWarning;
     WriteBlock m_writeBlock = WriteBlock::None;
     qint64 m_writeBlockPosition = -1;
     QString m_writeBlockDetail;
