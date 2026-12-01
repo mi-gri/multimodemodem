@@ -717,6 +717,7 @@ add_executable(MultiModeModem
     dialogs/SstvImageEditorDialog.cpp
     logbook/AdifLogbook.h
     logbook/AdifLogbook.cpp
+    logbook/LogbookMessages.cpp
     network/QsoUdpBroadcaster.h
     network/QsoUdpBroadcaster.cpp
     network/WavelogClient.h
@@ -1557,7 +1558,7 @@ if(BUILD_TESTING)
         tests/LogbookWorkflowRegression.cpp tests/i18n.qrc
         dialogs/LogbookDialog.cpp dialogs/LogbookDialog.h
         dialogs/ContestExportWizard.cpp dialogs/ContestExportWizard.h
-        logbook/ContestExchange.cpp logbook/AdifLogbook.cpp
+        logbook/ContestExchange.cpp logbook/AdifLogbook.cpp logbook/LogbookMessages.cpp
         widgets/QsoMapWidget.cpp widgets/QsoMapWidget.h
         settings/AppSettings.cpp rotator/RotatorPeakSearch.cpp
         dxcc/CtyCountryFile.cpp utils/RuntimeI18n.cpp utils/CockpitTheme.cpp utils/WindowResize.cpp)
