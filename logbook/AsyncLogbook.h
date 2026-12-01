@@ -57,13 +57,17 @@ public:
         submit(++m_sequence, [this, path](AdifLogbook &store, QString &error) {
             m_indexesValid = false;
             int count = 0;
-            return store.importAdif(path, &count, &error) ? count : -1;
+            if (!store.importAdif(path, &count, &error)) return -1;
+            error = store.lastWarning();   // done; a foreign record that could not be carried over is reported
+            return count;
         }, std::move(done), false, true);
     }
     void remove(const QVector<LogbookEntry> &records, Completion done) {
         submit(++m_sequence, [this, records](AdifLogbook &store, QString &error) {
             m_indexesValid = false;
-            return store.removeEntries(records, &error);
+            const int removed = store.removeEntries(records, &error);
+            if (removed >= 0) error = store.lastWarning();   // done; see importFile
+            return removed;
         }, std::move(done), false, true);
     }
     void reload(const QString &path, Completion done) {
