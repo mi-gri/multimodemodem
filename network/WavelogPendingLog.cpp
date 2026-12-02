@@ -108,11 +108,17 @@ QString fieldValue(const QString &adifRecord, const QString &field)
 
 QString qsoKey(const QString &adifRecord)
 {
+    // m³ gives every logged QSO a unique id: two QSOs with the same station in
+    // the same minute (e.g. a repeated contact) stay separate entries.
+    const QString id = fieldValue(adifRecord, QStringLiteral("APP_M3_QSO_ID"));
+    if (!id.isEmpty()) return QStringLiteral("ID|") + id.toLower();
     QStringList parts;
     for (const char *field : {"CALL", "QSO_DATE", "TIME_ON", "BAND", "MODE"})
         parts << fieldValue(adifRecord, QString::fromLatin1(field)).toUpper();
-    // TIME_ON may be HHMM or HHMMSS: compare minutes.
-    parts[2] = parts.at(2).left(4);
+    // Older records without id: full time resolution; HHMM counts as HHMM00.
+    QString time = parts.at(2);
+    if (time.size() == 4) time += QStringLiteral("00");
+    parts[2] = time;
     return parts.join(QLatin1Char('|'));
 }
 
