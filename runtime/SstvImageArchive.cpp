@@ -1,4 +1,5 @@
 #include "SstvImageArchive.h"
+#include "../utils/SaveFileCommit.h"
 #include <QDir>
 #include <QFileInfo>
 #include <QFile>
@@ -99,7 +100,7 @@ SstvImageArchive::Result SstvImageArchive::write(const Job &job)
         reservation.close();
         // Replace the own empty placeholder with the complete image in one step.
         QSaveFile out(path);
-        if(out.open(QIODevice::WriteOnly) && out.write(png)==png.size() && out.commit())
+        if(out.open(QIODevice::WriteOnly) && out.write(png)==png.size() && m3CommitSaveFile(out))
             return {path,{}};
         const QString error=out.errorString();
         QFile::remove(path);

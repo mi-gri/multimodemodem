@@ -1,4 +1,5 @@
 #include "WavelogPendingLog.h"
+#include "../utils/SaveFileCommit.h"
 
 #include <QDir>
 #include <QFile>
@@ -71,7 +72,7 @@ bool writeAll(const QString &path, const QStringList &records, QString *error)
     stream << kHeader;
     for (const QString &record : records) stream << record << '\n';
     stream.flush();
-    if (!file.commit()) {
+    if (!m3CommitSaveFile(file)) {
         if (error) *error = file.errorString();
         return false;
     }

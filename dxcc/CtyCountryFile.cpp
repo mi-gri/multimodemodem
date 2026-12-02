@@ -1,4 +1,5 @@
 #include "CtyCountryFile.h"
+#include "../utils/SaveFileCommit.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -94,7 +95,7 @@ CtyCountryFile::InstallResult CtyCountryFile::installDownloaded(const QByteArray
     const QString target = userFilePath();
     QDir().mkpath(QFileInfo(target).absolutePath());
     QSaveFile out(target);
-    if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !out.commit()) {
+    if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size() || !m3CommitSaveFile(out)) {
         result.message = QStringLiteral("cty.csv could not be saved to %1: %2").arg(target, out.errorString());
         return result;
     }

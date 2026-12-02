@@ -1,4 +1,5 @@
 #include "BandSchedulerDialog.h"
+#include "../utils/SaveFileCommit.h"
 
 #include <QColor>
 #include <QFont>
@@ -542,7 +543,7 @@ void BandSchedulerDialog::exportPlan()
     if (path.isEmpty()) return;
     const QJsonDocument doc = QJsonDocument::fromJson(serializeEntries(entries()).toUtf8());
     QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(doc.toJson(QJsonDocument::Indented)) < 0 || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || file.write(doc.toJson(QJsonDocument::Indented)) < 0 || !m3CommitSaveFile(file)) {
         QMessageBox::warning(this, windowTitle(),
             L(QStringLiteral("scheduler_export_failed"), QStringLiteral("Could not write %1: %2")).arg(path, file.errorString()));
     }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Js8Inbox.h"
+#include "../../utils/SaveFileCommit.h"
 
 #include "Js8Message.h"
 
@@ -104,7 +105,7 @@ bool Js8Inbox::save() const
     QSaveFile file(m_path);
     if (!file.open(QIODevice::WriteOnly)) return false;
     file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    return file.commit();
+    return m3CommitSaveFile(file);
 }
 
 int Js8Inbox::add(const Js8StoredMessage &message)

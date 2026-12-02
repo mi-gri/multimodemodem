@@ -1,4 +1,5 @@
 #include "../logbook/AsyncLogbook.h"
+#include "../utils/SaveFileCommit.h"
 #include "../logbook/LogbookMessages.h"
 #include "../dxcc/CtyCountryFile.h"
 #include <QPointer>
@@ -1084,7 +1085,7 @@ void LogbookDialog::exportCabrilloWizard()
         wizard.suggestedFileName(), L("Cabrillo log (*.log);;All files (*)"));
     if (path.isEmpty()) return;
     QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(generated) != generated.size() || !file.commit())
+    if (!file.open(QIODevice::WriteOnly) || file.write(generated) != generated.size() || !m3CommitSaveFile(file))
         QMessageBox::warning(this, L("Cabrillo"), file.errorString());
     else
         QMessageBox::information(this, L("Cabrillo"), L("Cabrillo log exported successfully."));

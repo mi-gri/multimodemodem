@@ -1,4 +1,5 @@
 #include "../utils/InstallationPaths.h"
+#include "../utils/SaveFileCommit.h"
 #include "AdifLogbook.h"
 
 #include <QByteArray>
@@ -438,7 +439,7 @@ bool writeLogbookAtomically(const QString &fileName,
         changedMeanwhile();
         return false;
     }
-    if (file.error() != QFile::NoError || !file.commit()) {
+    if (file.error() != QFile::NoError || !m3CommitSaveFile(file)) {
         if (errorMessage != nullptr) {
             *errorMessage = file.errorString();
         }
@@ -1074,7 +1075,7 @@ bool AdifLogbook::exportRecordsAdif(const QString &fileName,
         }
         return false;
     }
-    if (!file.commit()) {
+    if (!m3CommitSaveFile(file)) {
         if (errorMessage != nullptr) {
             *errorMessage = file.errorString();
         }

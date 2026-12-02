@@ -1,4 +1,5 @@
 #include "SstvImageEditorDialog.h"
+#include "../utils/SaveFileCommit.h"
 #include "../modems/sstv/tx/SstvTransmitter.h"
 #include "../utils/UiScale.h"
 #include "../utils/RuntimeI18n.h"
@@ -844,7 +845,7 @@ void SstvImageEditorDialog::savePng()
     }
 
     QSaveFile file(fileName);
-    if (!file.open(QIODevice::WriteOnly) || !m_canvas->composedImage().save(&file, "PNG") || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || !m_canvas->composedImage().save(&file, "PNG") || !m3CommitSaveFile(file)) {
         QMessageBox::warning(this, L18n(QStringLiteral("SSTV editor")), L18n(QStringLiteral("Unable to save the PNG image.")));
     }
 }
@@ -1090,7 +1091,7 @@ void SstvImageEditorDialog::saveProject()
     const QString path=QFileDialog::getSaveFileName(this,L18n("Save project..."),"SSTV.mmsstv","MultiModeModem SSTV (*.mmsstv)");
     if (path.isEmpty()) return;
     QSaveFile file(path);const QByteArray data=projectData();
-    if (!file.open(QIODevice::WriteOnly) || file.write(data)!=data.size() || !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || file.write(data)!=data.size() || !m3CommitSaveFile(file)) {
         QMessageBox::warning(this,L18n("SSTV editor"),L18n("Unable to save SSTV project."));return;
     }
     m_savedDocument=projectData();

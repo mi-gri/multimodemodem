@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ConfigChooserDialog.h"
+#include "../utils/SaveFileCommit.h"
 
 #include "../utils/InstallationPaths.h"
 #include "../utils/InstanceLock.h"
@@ -183,7 +184,7 @@ bool setShowAtStart(bool on)
     if (!file.open(QIODevice::WriteOnly)) return false;
     const QByteArray value = on ? QByteArrayLiteral("on\n") : QByteArrayLiteral("off\n");
     if (file.write(value) != value.size()) { file.cancelWriting(); return false; }
-    return file.commit();
+    return m3CommitSaveFile(file);
 }
 
 } // namespace M3ConfigChooser
