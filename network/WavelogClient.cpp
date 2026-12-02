@@ -15,6 +15,27 @@
 
 namespace {
 constexpr int kTimeoutMs = 20000;
+// Reply size limits per endpoint: the replies are small JSON objects; a larger
+// body (misconfigured URL, proxy page, hostile server) is cut off unread.
+constexpr qint64 kQsoReplyLimit = 64 * 1024;
+constexpr qint64 kRadioReplyLimit = 16 * 1024;
+constexpr qint64 kStationReplyLimit = 1024 * 1024;
+const char *const kTooLargeProperty = "m3ReplyTooLarge";
+
+void limitReply(QNetworkReply *reply, qint64 limit)
+{
+    QObject::connect(reply, &QNetworkReply::downloadProgress, reply, [reply, limit](qint64 received, qint64 total) {
+        if ((received > limit || total > limit) && !reply->property(kTooLargeProperty).toBool()) {
+            reply->setProperty(kTooLargeProperty, true);
+            reply->abort();
+        }
+    });
+}
+
+bool replyTooLarge(const QNetworkReply *reply)
+{
+    return reply->property(kTooLargeProperty).toBool();
+}
 
 QString jsonText(const QJsonValue &value)
 {
@@ -98,6 +119,11 @@ bool WavelogClient::isInsecureUrl(const QString &baseUrl)
     for (const auto &net : privateNets)
         if (address.isInSubnet(net)) return false;
     return true;
+}
+
+QString WavelogClient::replyTooLargeMessage(qint64 limitBytes)
+{
+    return QStringLiteral("reply too large (over %1 KiB) - check the Wavelog/Cloudlog URL").arg(limitBytes / 1024);
 }
 
 QString WavelogClient::insecureUrlMessage()
@@ -226,11 +252,18 @@ void WavelogClient::postQso(const Config &config, const QString &callsign, const
         return;
     }
     QNetworkReply *reply = postJson(endpoint(config.url, QStringLiteral("qso")), qsoPayload(config, adifRecord));
+    limitReply(reply, kQsoReplyLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply, config, callsign, adifRecord, attempt, retries]() {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QsoResult result = parseQsoReply(status, reply->readAll(),
-                                               reply->error() != QNetworkReply::NoError, reply->errorString());
+        QsoResult result;
+        if (replyTooLarge(reply)) {
+            // Not retried: the same server would answer the same way. The QSO stays pending.
+            result.message = replyTooLargeMessage(kQsoReplyLimit);
+        } else {
+            result = parseQsoReply(status, reply->readAll(),
+                                   reply->error() != QNetworkReply::NoError, reply->errorString());
+        }
         const bool willRetry = retries && !result.ok && result.retry && attempt < m_retryDelaysMs.size();
         emit qsoUploaded(callsign, result.ok, result.message, willRetry, adifRecord, result.duplicate);
         if (willRetry) {
@@ -257,13 +290,17 @@ void WavelogClient::fetchStations(const Config &config)
     request.setTransferTimeout(kTimeoutMs);
 #endif
     QNetworkReply *reply = m_network.get(request);
+    limitReply(reply, kStationReplyLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray body = reply->readAll();
+        const bool tooLarge = replyTooLarge(reply);
+        const QByteArray body = tooLarge ? QByteArray() : reply->readAll();
         QString error;
         QVector<Station> stations;
-        if (status == 0) {
+        if (tooLarge) {
+            error = replyTooLargeMessage(kStationReplyLimit);
+        } else if (status == 0) {
             error = reply->errorString();
         } else {
             stations = parseStations(body, &error);
@@ -282,14 +319,18 @@ void WavelogClient::sendRadio(const Config &config, const QString &radio, qint64
     }
     QNetworkReply *reply = postJson(endpoint(config.url, QStringLiteral("radio")),
                                     radioPayload(config.apiKey, radio, frequencyHz, mode, watts));
+    limitReply(reply, kRadioReplyLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QJsonObject object = QJsonDocument::fromJson(reply->readAll()).object();
-        const bool ok = status >= 200 && status < 300 &&
+        const bool tooLarge = replyTooLarge(reply);
+        const QJsonObject object = tooLarge ? QJsonObject() : QJsonDocument::fromJson(reply->readAll()).object();
+        const bool ok = !tooLarge && status >= 200 && status < 300 &&
                         object.value(QStringLiteral("status")).toString() == QStringLiteral("success");
         QString error;
-        if (!ok) {
+        if (tooLarge) {
+            error = replyTooLargeMessage(kRadioReplyLimit);
+        } else if (!ok) {
             error = status == 0 ? reply->errorString() : reasonFrom(object);
             if (error.isEmpty()) error = QStringLiteral("HTTP %1").arg(status);
         }

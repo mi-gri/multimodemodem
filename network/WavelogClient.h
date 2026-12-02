@@ -60,6 +60,7 @@ public:
     /// Plain http to a host outside this computer / the local network would
     /// send the API key unencrypted; such URLs are refused.
     static bool isInsecureUrl(const QString &baseUrl);
+    static QString replyTooLargeMessage(qint64 limitBytes);
     static QByteArray qsoPayload(const Config &config, const QString &adifRecord);
     static QByteArray radioPayload(const QString &apiKey, const QString &radio, qint64 frequencyHz,
                                    const QString &mode, double watts);

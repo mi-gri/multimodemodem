@@ -26,6 +26,7 @@ class FakeServer : public QObject
 public:
     std::function<QPair<int, QByteArray>(const Request &)> handler;
     QVector<Request> requests;
+    bool omitContentLength = false;   // body ends with the connection only
     FakeServer()
     {
         connect(&server, &QTcpServer::newConnection, this, [this]() {
@@ -47,9 +48,10 @@ public:
                     request.body = buffer->mid(headerEnd + 4, length);
                     requests.append(request);
                     const auto reply = handler(request);
-                    socket->write("HTTP/1.1 " + QByteArray::number(reply.first) + " X\r\nContent-Type: application/json\r\n"
-                                  "Content-Length: " + QByteArray::number(reply.second.size()) +
-                                  "\r\nConnection: close\r\n\r\n" + reply.second);
+                    socket->write("HTTP/1.1 " + QByteArray::number(reply.first) + " X\r\nContent-Type: application/json\r\n" +
+                                  (omitContentLength ? QByteArray()
+                                                     : "Content-Length: " + QByteArray::number(reply.second.size()) + "\r\n") +
+                                  "Connection: close\r\n\r\n" + reply.second);
                     socket->disconnectFromHost();
                     delete buffer;
                 });
@@ -202,15 +204,49 @@ int main(int argc, char **argv)
         QObject::disconnect(c);
     }
 
+    // Oversized replies are cut off and reported, with and without Content-Length.
+    for (const bool noLength : {false, true}) {
+        server.omitContentLength = noLength;
+        server.handler = [](const Request &) -> QPair<int, QByteArray> {
+            return {200, "{\"status\":\"created\",\"pad\":\"" + QByteArray(2 * 1024 * 1024, 'x') + "\"}"};
+        };
+        bool okFlag = true, retryFlag = true; QString message;
+        QMetaObject::Connection c = QObject::connect(&client, &WavelogClient::qsoUploaded,
+            [&](const QString &, bool ok, const QString &text, bool willRetry) { okFlag = ok; retryFlag = willRetry; message = text; });
+        client.uploadQso(config, "DL4A", "<CALL:4>DL4A<EOR>");
+        check(waitFor(&client, &WavelogClient::qsoUploaded) && !okFlag && !retryFlag &&
+              message == WavelogClient::replyTooLargeMessage(64 * 1024),
+              noLength ? "oversized qso reply without length rejected" : "oversized qso reply rejected");
+        QObject::disconnect(c);
+        QString stationError;
+        QMetaObject::Connection d = QObject::connect(&client, &WavelogClient::stationsFetched,
+            [&](bool, const QVector<WavelogClient::Station> &, const QString &error) { stationError = error; });
+        client.fetchStations(config);
+        check(waitFor(&client, &WavelogClient::stationsFetched) &&
+              stationError == WavelogClient::replyTooLargeMessage(1024 * 1024), "oversized station list rejected");
+        QObject::disconnect(d);
+        QString radioError;
+        QMetaObject::Connection e = QObject::connect(&client, &WavelogClient::radioSent,
+            [&](bool, const QString &error) { radioError = error; });
+        client.sendRadio(config, "MultiModeModem", 14074000, "FT8", -1);
+        check(waitFor(&client, &WavelogClient::radioSent) &&
+              radioError == WavelogClient::replyTooLargeMessage(16 * 1024), "oversized radio reply rejected");
+        QObject::disconnect(e);
+    }
+    server.omitContentLength = false;
+
     // Second ADIF file with the QSOs whose upload failed.
     {
         QTemporaryDir dir;
         const QString path = dir.filePath("pending.adi");
         const QString a = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:6>010203 <BAND:3>80m <MODE:3>FT8 <COMMENT:12>not <EOR> me <EOR>";
-        const QString aAgain = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:4>0102 <BAND:3>80m <MODE:3>FT8 <EOR>";
+        const QString aAgain = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:6>010203 <BAND:3>80m <MODE:3>FT8 <EOR>";
+        const QString aSameMinute = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:6>010245 <BAND:3>80m <MODE:3>FT8 <EOR>";
         const QString b = "<CALL:5>G4XEE <QSO_DATE:8>20261115 <TIME_ON:6>020000 <BAND:3>80m <MODE:3>FT8 <EOR>";
         check(WavelogPendingLog::add(path, a) && WavelogPendingLog::add(path, b), "failed QSOs added");
         check(!WavelogPendingLog::add(path, aAgain), "same QSO not added twice");
+        check(WavelogPendingLog::add(path, aSameMinute) && WavelogPendingLog::remove(path, aSameMinute),
+              "older record without id: second QSO in the same minute kept apart");
         const QStringList list = WavelogPendingLog::records(path);
         check(list.size() == 2 && WavelogPendingLog::fieldValue(list.at(0), "COMMENT") == "not <EOR> me", "records read back, <EOR> in a comment kept");
         check(QFile::permissions(path) == (QFileDevice::ReadOwner | QFileDevice::WriteOwner |
@@ -221,6 +257,14 @@ int main(int argc, char **argv)
         check(WavelogPendingLog::remove(path, aAgain) && WavelogPendingLog::records(path).size() == 1, "uploaded QSO removed");
         check(WavelogPendingLog::remove(path, b) && !QFile::exists(path), "file removed when empty");
         check(!WavelogPendingLog::remove(path, b), "removing from a missing file is harmless");
+        const QString id1 = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:6>010203 <BAND:3>80m <MODE:3>FT8 <APP_M3_QSO_ID:3>abc <EOR>";
+        const QString id2 = "<CALL:4>DL1X <QSO_DATE:8>20261115 <TIME_ON:6>010203 <BAND:3>80m <MODE:3>FT8 <APP_M3_QSO_ID:3>def <EOR>";
+        check(WavelogPendingLog::add(path, id1) && WavelogPendingLog::add(path, id2) &&
+              WavelogPendingLog::records(path).size() == 2, "same call and second, different id: both kept");
+        check(!WavelogPendingLog::add(path, id1), "same id not added twice (idempotent retry)");
+        check(WavelogPendingLog::remove(path, id1) && WavelogPendingLog::records(path).size() == 1 &&
+              WavelogPendingLog::fieldValue(WavelogPendingLog::records(path).at(0), "APP_M3_QSO_ID") == "def",
+              "upload of one id removes only that QSO");
     }
 
     std::cout << "PASS endpoint/payloads/replies/stations/upload+retry/rejection/radio/pending file\n";
