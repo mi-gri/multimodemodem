@@ -2127,3 +2127,6 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_auto_stage_3':('CQ and respond alternately', 'CQ e risposta alternati', 'CQ et réponse en alternance', 'Abwechselnd CQ und reagieren', 'CQ og svar vekselvis', 'CQ a odpovídání střídavě'),
  'ft_auto_stage_4':('Answer, CQ when idle', 'Risposte, CQ se inattivo', 'Réponses, CQ si inactif', 'Antworten, bei Leerlauf CQ', 'Svar, CQ ved tomgang', 'Odpovědi, CQ při nečinnosti'),
 }.items()})
+SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'Tile image exceeded the pixel safety limit':('Tile image exceeded the pixel safety limit', "L'immagine della tile supera il limite di sicurezza dei pixel", "L'image de la tuile dépasse la limite de sécurité en pixels", 'Kachelbild überschreitet das Pixel-Sicherheitslimit', 'Flisbildet overskred sikkerhetsgrensen for piksler', 'Obrázek dlaždice překročil bezpečnostní limit pixelů'),
+}.items()})

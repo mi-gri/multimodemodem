@@ -30,6 +30,8 @@
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QImageReader>
+#include <QBuffer>
 #include <QSharedPointer>
 #include <QNetworkRequest>
 #include <QPainter>
@@ -1160,6 +1162,10 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
     request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
 #endif
 
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    request.setTransferTimeout(15000);   // a stalled tile server must not keep the slot pending
+#endif
+
     QNetworkReply *reply = m_tileNetwork->get(request);
     const auto tilePayload = QSharedPointer<QByteArray>::create();
     reply->setReadBufferSize(256 * 1024);
@@ -1230,15 +1236,38 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
             self->m_onlineMapFailureReason = self->m_osmLastNetworkError;
             providerShouldAdvance = true;
         } else if (reply->error() == QNetworkReply::NoError) {
+            // Check the pixel size before decoding: a small compressed file can
+            // expand to a huge image. Map tiles are 256 or 512 px.
+            constexpr int kMaximumTileSide = 1024;
+            constexpr qint64 kTileCacheBudgetBytes = 160LL * 1024 * 1024;
+            QBuffer tileBuffer(tilePayload.data());
+            tileBuffer.open(QIODevice::ReadOnly);
+            QImageReader tileReader(&tileBuffer);
+            const QSize tileSize = tileReader.size();
+            const bool sizeOk = tileSize.isValid() && tileSize.width() <= kMaximumTileSide &&
+                                tileSize.height() <= kMaximumTileSide;
             QPixmap pixmap;
-            if (pixmap.loadFromData(*tilePayload)) {
+            if (!sizeOk && tileSize.isValid()) {
+                ++self->m_osmTileFailureCount;
+                self->m_osmLastNetworkError = M3I18n::text(QStringLiteral("Tile image exceeded the pixel safety limit"));
+                self->m_onlineMapFailureReason = self->m_osmLastNetworkError;
+                providerShouldAdvance = true;
+            } else if (sizeOk && pixmap.convertFromImage(tileReader.read())) {
+                auto pixmapBytes = [](const QPixmap &p) { return qint64(p.width()) * p.height() * 4; };
+                const auto old = self->m_osmTileCache.constFind(key);
+                if (old != self->m_osmTileCache.constEnd()) self->m_osmTileCacheBytes -= pixmapBytes(old.value());
                 self->m_osmTileCache.insert(key, pixmap);
+                self->m_osmTileCacheBytes += pixmapBytes(pixmap);
                 self->m_osmTileFailureCount = 0;
                 self->m_onlineMapFailureReason.clear();
                 self->m_osmLastNetworkError.clear();
                 self->m_osmLastRedirectTarget.clear();
-                while (self->m_osmTileCache.size() > 640) {
-                    self->m_osmTileCache.erase(self->m_osmTileCache.begin());
+                while (self->m_osmTileCache.size() > 1 &&
+                       (self->m_osmTileCache.size() > 640 || self->m_osmTileCacheBytes > kTileCacheBudgetBytes)) {
+                    auto victim = self->m_osmTileCache.begin();
+                    if (victim.key() == key) ++victim;
+                    self->m_osmTileCacheBytes -= pixmapBytes(victim.value());
+                    self->m_osmTileCache.erase(victim);
                 }
             } else {
                 ++self->m_osmTileFailureCount;

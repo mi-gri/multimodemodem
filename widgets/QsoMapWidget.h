@@ -208,6 +208,7 @@ private:
     QPixmap m_worldMap;
     QNetworkAccessManager *m_tileNetwork = nullptr;
     mutable QHash<QString, QPixmap> m_osmTileCache;
+    mutable qint64 m_osmTileCacheBytes = 0;   // approx. RGBA bytes held in m_osmTileCache
     mutable QSet<QString> m_osmTilePending;
     mutable bool m_osmTileRequestBlocked = false;
     mutable bool m_osmUseHttpFallback = false;
