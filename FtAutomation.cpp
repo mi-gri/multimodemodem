@@ -1152,7 +1152,12 @@ bool MainWindow::processWorkQueue()
             continue;
         }
         const qint64 slot = entry.decode.slotStartUtcMs;
-        if (!entry.cq || slot <= 0 || slot > nowMs || nowMs - slot > 2 * slotMs + 1000) {
+        // The operator's "Next" pick is called on its stored CQ (or QSO end) even when that is older than two slots,
+        // unless the station was decoded in traffic with another station since then (entry.cq is cleared for that).
+        // All other checks stay: band and mode, the 5-minute age above, Auto/STOP, no-reply pause, attempt limit, TX
+        // permission. "Keep" alone does not do this.
+        const bool operatorNextOnOlderCq = entry.pinned && entry.cq && slot > 0 && slot <= nowMs;
+        if (!entry.cq || slot <= 0 || slot > nowMs || (nowMs - slot > 2 * slotMs + 1000 && !operatorNextOnOlderCq)) {
             traceFtAutomation("candidate.wait", entry.cq ? "fresh_cq_required" : "directed_traffic",
                               {{"candidate_call",entry.call},{"rx_slot_utc_ms",slot}},true);
             continue;
