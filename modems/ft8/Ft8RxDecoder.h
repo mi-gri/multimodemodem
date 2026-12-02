@@ -104,6 +104,9 @@ public:
         double residualSearchMs = 0.0;
         double residualSelectMs = 0.0;
         double residualFirstAttemptMs = 0.0;
+        // Attempts/decodes started after the live recovery deadline (reply - 190 ms).
+        int residualAttemptsAfterRecovery = 0;
+        int residualDecodesAfterRecovery = 0;
         QString adaptiveDecision;
         QStringList adaptiveReasons;
         bool timeBudgetHit = false;

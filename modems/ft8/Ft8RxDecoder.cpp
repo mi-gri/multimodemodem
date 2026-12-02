@@ -3995,16 +3995,21 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     int residualSelectedCount = 0;
     int residualTriedCount = 0;
     int residualAcceptedCount = 0;
+    int residualAttemptsAfterRecovery = 0;
+    int residualDecodesAfterRecovery = 0;
     if (((!liveRealtimeDecode) || (liveAdaptiveDeepTriggered && liveAllowResidual && elapsedLiveMs() <= kLiveResidualLatestStartMs)) &&
         m_dspPlusDecodeEnabled && !decodedSoFar.isEmpty()) {
         const bool liveAdaptiveResidual = liveRealtimeDecode && liveAdaptiveDeepTriggered && liveAllowResidual;
         residualEntered = true;
         residualEntryElapsedMs = elapsedLiveMs();
+        qint64 residualRecoveryDeadline = 0;
         if (liveRealtimeDecode) {
             const Ft8Mode::Profile entryProfile = Ft8Mode::profileForMode(m_modeName);
             residualEntryReplyMarginMs = M3FtTiming::replyArmDeadlineUtcMs(slotStartUtc.toMSecsSinceEpoch(),
                                                                            entryProfile.slotMs, entryProfile.signalMs) -
                                          QDateTime::currentMSecsSinceEpoch();
+            residualRecoveryDeadline = M3FtTiming::recoveryDeadlineUtcMs(slotStartUtc.toMSecsSinceEpoch(),
+                                                                         entryProfile.slotMs, entryProfile.signalMs);
         }
         const auto subStart = Clock::now();
         // v4.12: residual recovery reuses the pass-2 working buffer whenever
@@ -4131,6 +4136,9 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
 
             ++residualTried;
             ++diagAttemptedCandidates;
+            const bool residualAfterRecovery = residualRecoveryDeadline > 0 &&
+                QDateTime::currentMSecsSinceEpoch() >= residualRecoveryDeadline;
+            if (residualAfterRecovery) ++residualAttemptsAfterRecovery;
             Decode decode;
             Candidate refinedCandidate = candidate;
             DecodeRejectReason rejectReason = DecodeRejectReason::None;
@@ -4184,6 +4192,7 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
                     const auto oneSubEnd = Clock::now();
                     subtractionMs += std::chrono::duration<double, std::milli>(oneSubEnd - oneSubStart).count();
                     ++residualAccepted;
+                    if (residualAfterRecovery) ++residualDecodesAfterRecovery;
                 } else {
                     ++dedupDropped;
                 }
@@ -4450,6 +4459,8 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
         stats->residualSearchMs = residualSearchMs;
         stats->residualSelectMs = residualSelectMs;
         stats->residualFirstAttemptMs = residualFirstAttemptMs;
+        stats->residualAttemptsAfterRecovery = residualAttemptsAfterRecovery;
+        stats->residualDecodesAfterRecovery = residualDecodesAfterRecovery;
         stats->attemptedCandidates = diagAttemptedCandidates.load();
         stats->boundaryRejects = diagBoundaryRejects.load();
         stats->softMetricRejects = diagSoftMetricRejects.load();
