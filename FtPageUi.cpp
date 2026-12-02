@@ -19,6 +19,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/AutoStageBadge.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -648,15 +649,41 @@ void MainWindow::setupFt8Page()
     m_chkFt8FullAutoQso->hide();
     m_cmbAutoStage = new QComboBox(controlGroup);
     m_cmbAutoStage->setObjectName(QStringLiteral("ftAutoStage"));
-    m_cmbAutoStage->addItem(uiText("ft_auto_stage_0", "0 No automatic answers"), 0);
-    m_cmbAutoStage->addItem(uiText("ft_auto_stage_1", "1 Respond (CQ/RR73/73)"), 1);
-    m_cmbAutoStage->addItem(uiText("ft_auto_stage_2", "2 Call CQ"), 2);
-    m_cmbAutoStage->addItem(uiText("ft_auto_stage_3", "3 CQ and respond alternately"), 3);
-    m_cmbAutoStage->addItem(uiText("ft_auto_stage_4", "4 CQ if no target"), 4);
-    m_cmbAutoStage->setToolTip(uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 answers nothing and calls no CQ by itself (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 answers and calls CQ only when no target was there for the set number of slots. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue."));
+    // Each stage: its number as a mark (icon) beside a short text; screen readers and text output get "Stage N: text".
+    m_cmbAutoStage->setIconSize(QSize(18, 18));
+    const QStringList stageTexts{uiText("ft_auto_stage_0", "No automatic answers"), uiText("ft_auto_stage_1", "Respond (CQ/RR73/73)"),
+                                 uiText("ft_auto_stage_2", "Call CQ"), uiText("ft_auto_stage_3", "CQ and respond alternately"),
+                                 uiText("ft_auto_stage_4", "Answer, CQ when idle")};
+    for (int stage = 0; stage <= 4; ++stage) {
+        const QString text = stageTexts.at(stage);
+        m_cmbAutoStage->addItem(M3AutoStage::badge(stage), text, stage);
+        m_cmbAutoStage->setItemData(stage, uiText("automodes_ft_stage_box", "Stage") + QStringLiteral(" %1: ").arg(stage) + text,
+                                    Qt::AccessibleTextRole);
+    }
+    // The closed field reports its current item text only: its accessible name carries the stage number of the
+    // selected entry ("Stage 4: Answer, CQ when idle").
+    const auto nameStage = [](QComboBox *combo) {
+        if (combo == nullptr) return;
+        combo->setAccessibleName(combo->currentData(Qt::AccessibleTextRole).toString());
+        // Qt 5 on Linux reports the item text as the name of a closed combo box: the description carries the number.
+        combo->setAccessibleDescription(combo->currentData(Qt::AccessibleTextRole).toString());
+    };
+    nameStage(m_cmbAutoStage);
+    connect(m_cmbAutoStage, QOverload<int>::of(&QComboBox::currentIndexChanged), m_cmbAutoStage,
+            [this, nameStage](int) { nameStage(m_cmbAutoStage); });
+    m_cmbAutoStage->setToolTip(uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 answers nothing and calls no CQ by itself (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue."));
     m_cmbAutoStage->setStyleSheet(QStringLiteral(
         "QComboBox#ftAutoStage { border: 2px solid #F28C00; border-radius: 4px; padding: 3px 6px; }"
         "QComboBox#ftAutoStage:disabled { border-color: palette(mid); }"));
+    // Wide enough for the longest stage text beside its number mark in every language, with frame, padding and arrow
+    // (the size hint alone cut the last letter of stage 0 in German).
+    {
+        int widest = 0;
+        for (int i = 0; i < m_cmbAutoStage->count(); ++i)
+            widest = qMax(widest, m_cmbAutoStage->fontMetrics().horizontalAdvance(m_cmbAutoStage->itemText(i)));
+        m_cmbAutoStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        m_cmbAutoStage->setMinimumWidth(widest + m_cmbAutoStage->iconSize().width() + 64);
+    }
     controlGrid->addWidget(m_cmbAutoStage, 0, 5);
     // The list of stages is wider than the combo in the panel: make the pop-up as wide as its longest entry.
     m_cmbAutoStage->view()->setMinimumWidth(m_cmbAutoStage->view()->sizeHintForColumn(0) + 36);

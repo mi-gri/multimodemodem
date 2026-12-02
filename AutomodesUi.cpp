@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QSignalBlocker>
 #include <QGroupBox>
+#include <QKeySequence>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -38,9 +40,18 @@ void MainWindow::buildAutomodesMenu()
         QAction *action = m_menuAutomodes->addAction(QString());
         action->setCheckable(true);
         action->setData(stage);
+        // Ctrl+0 ... Ctrl+4 select the stage like the menu entry (main window only; a held key does not repeat).
+        action->setShortcut(QKeySequence(int(Qt::CTRL) | int(Qt::Key_0 + stage)));
+        action->setShortcutContext(Qt::WindowShortcut);
+        action->setAutoRepeat(false);
         m_automodesStageGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, stage]() {
             if (m_cmbAutoStage == nullptr) return;
+            if (m_offlineAnalysisActive || ui == nullptr || ui->cmbMode == nullptr ||
+                !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+                refreshAutomodesDialog();   // FT8/FT4 only: the checked entry stays the current stage
+                return;
+            }
             const int idx = m_cmbAutoStage->findData(stage);
             if (idx >= 0) m_cmbAutoStage->setCurrentIndex(idx);
             rearmAutoStage();
@@ -106,7 +117,16 @@ void MainWindow::buildAutomodesDialog()
     auto *sf = new QFormLayout(stageBox);
     m_automodesStageCombo = new QComboBox(stageBox);
     for (int i = 0; i < (m_cmbAutoStage ? m_cmbAutoStage->count() : 0); ++i)
-        m_automodesStageCombo->addItem(m_cmbAutoStage->itemText(i), m_cmbAutoStage->itemData(i));
+    {
+        m_automodesStageCombo->addItem(m_cmbAutoStage->itemIcon(i), m_cmbAutoStage->itemText(i), m_cmbAutoStage->itemData(i));
+        m_automodesStageCombo->setItemData(i, m_cmbAutoStage->itemData(i, Qt::AccessibleTextRole), Qt::AccessibleTextRole);
+    }
+    m_automodesStageCombo->setIconSize(QSize(18, 18));
+    m_automodesStageCombo->setAccessibleName(m_automodesStageCombo->currentData(Qt::AccessibleTextRole).toString());
+    connect(m_automodesStageCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), m_automodesStageCombo, [this](int) {
+        m_automodesStageCombo->setAccessibleName(m_automodesStageCombo->currentData(Qt::AccessibleTextRole).toString());
+        m_automodesStageCombo->setAccessibleDescription(m_automodesStageCombo->currentData(Qt::AccessibleTextRole).toString());
+    });
     m_automodesStageCombo->setToolTip(m_cmbAutoStage ? m_cmbAutoStage->toolTip() : QString());
     connect(m_automodesStageCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
         if (m_cmbAutoStage == nullptr) return;
@@ -314,7 +334,13 @@ void MainWindow::refreshAutomodesDialog()
             const int stage = action->data().isValid() ? action->data().toInt() : -1;
             if (stage >= 0 && m_cmbAutoStage != nullptr) {
                 const int idx = m_cmbAutoStage->findData(stage);
-                if (idx >= 0) action->setText(m_cmbAutoStage->itemText(idx));
+                if (idx >= 0) {
+                    // The number mark as menu icon; where menus show no icons the number goes in front: "[4] text".
+                    action->setIcon(m_cmbAutoStage->itemIcon(idx));
+                    const bool icons = !QCoreApplication::testAttribute(Qt::AA_DontShowIconsInMenus) && action->isIconVisibleInMenu();
+                    action->setText(icons ? m_cmbAutoStage->itemText(idx)
+                                          : QStringLiteral("[%1] %2").arg(stage).arg(m_cmbAutoStage->itemText(idx)));
+                }
                 const QSignalBlocker block(action);
                 action->setChecked(m_autoPlanner.stage() == stage);
             }
