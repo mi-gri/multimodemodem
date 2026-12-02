@@ -14,6 +14,7 @@
 #include <QTimer>
 #include <QSignalBlocker>
 #include <QGroupBox>
+#include <QKeySequence>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -39,9 +40,18 @@ void MainWindow::buildAutomodesMenu()
         QAction *action = m_menuAutomodes->addAction(QString());
         action->setCheckable(true);
         action->setData(stage);
+        // Ctrl+0 ... Ctrl+4 select the stage like the menu entry (main window only; a held key does not repeat).
+        action->setShortcut(QKeySequence(int(Qt::CTRL) | int(Qt::Key_0 + stage)));
+        action->setShortcutContext(Qt::WindowShortcut);
+        action->setAutoRepeat(false);
         m_automodesStageGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, stage]() {
             if (m_cmbAutoStage == nullptr) return;
+            if (m_offlineAnalysisActive || ui == nullptr || ui->cmbMode == nullptr ||
+                !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+                refreshAutomodesDialog();   // FT8/FT4 only: the checked entry stays the current stage
+                return;
+            }
             const int idx = m_cmbAutoStage->findData(stage);
             if (idx >= 0) m_cmbAutoStage->setCurrentIndex(idx);
             rearmAutoStage();
