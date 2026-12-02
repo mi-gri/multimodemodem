@@ -1060,7 +1060,12 @@ bool MainWindow::processWorkQueue()
             continue;
         }
         const qint64 slot = entry.decode.slotStartUtcMs;
-        if (!entry.cq || slot <= 0 || slot > nowMs || nowMs - slot > 2 * slotMs + 1000) {
+        // The operator's "Next" pick is called on its stored CQ (or QSO end) even when that is older than two slots,
+        // unless the station was decoded in traffic with another station since then (entry.cq is cleared for that).
+        // All other checks stay: band and mode, the 5-minute age above, Auto/STOP, no-reply pause, attempt limit, TX
+        // permission. "Keep" alone does not do this.
+        const bool operatorNextOnOlderCq = entry.pinned && entry.cq && slot > 0 && slot <= nowMs;
+        if (!entry.cq || slot <= 0 || slot > nowMs || (nowMs - slot > 2 * slotMs + 1000 && !operatorNextOnOlderCq)) {
             traceFtAutomation("candidate.wait", entry.cq ? "fresh_cq_required" : "directed_traffic",
                               {{"candidate_call",entry.call},{"rx_slot_utc_ms",slot}},true);
             continue;
@@ -1656,4 +1661,40 @@ bool MainWindow::activateQueuedCaller(const M3::FtQueueEntry &queued)
         return false;
     }
     return m_ftSession.qsoActive || m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan;
+}
+
+// P-17: my answer to a CQ waits for the first reply, and the station I called is decoded starting or continuing a QSO
+// with another call. Only a decode newer than the CQ (or QSO end) the call answers and still current counts - not its
+// RR73/73 to somebody else (it may answer me next), not a message in which it is only the receiver, not an a-priori
+// decode. Audio offsets play no part.
+bool MainWindow::ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode) const
+{
+    if (!m_ftSession.qsoActive || m_ftSession.operatorStarted || !m_haveActiveQueueEntry || decode.apDecode) return false;
+    const QString dx = m_ftSession.dxCall.trimmed().toUpper();
+    if (dx.isEmpty() || !FtDecodedText::callMatches(m_activeQueueEntry.call, dx) || !m_activeQueueEntry.cq) return false;
+    if (!m_ftSession.reportReceived.trimmed().isEmpty() ||
+        (m_ftSession.state != Ft8SequencerState::SendingLocator && m_ftSession.state != Ft8SequencerState::SendingReport))
+        return false;
+    if (!parsed.directed || !FtDecodedText::callMatches(parsed.senderCall, dx) || parsed.receiverCall.isEmpty() ||
+        !FtDecodedText::isCallsign(parsed.receiverCall) || FtDecodedText::callMatches(parsed.receiverCall, stationCallsign()) ||
+        parsed.final73 || parsed.rr73 || parsed.rrr) return false;
+    const qint64 slotMs = decode.slotPeriodMs > 0 ? decode.slotPeriodMs : 15000;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    return decode.slotStartUtcMs > m_activeQueueEntry.decode.slotStartUtcMs && decode.slotStartUtcMs <= nowMs &&
+           nowMs - decode.slotStartUtcMs <= 2 * slotMs + 1000;
+}
+
+void MainWindow::requeueFtTargetWorkingOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode)
+{
+    if (!m_haveActiveQueueEntry) return;
+    M3::FtQueueEntry entry = m_activeQueueEntry;
+    m_haveActiveQueueEntry = false;
+    entry.cq = false;            // waits for a fresh CQ (or his RR73/73 to the other station)
+    entry.noReplyUntilUtc = QDateTime();
+    m_workQueue.upsert(entry, QDateTime::currentDateTimeUtc());
+    m_ft8AutoCqBusySlots.insert(entry.call, decode.slotStartUtcMs);   // his CQs heard before this message do not count
+    traceFtAutomation("queue.target_busy", entry.call, {{"other_call", parsed.receiverCall}, {"rx_message", decode.message},
+                                                        {"rx_slot_utc_ms", decode.slotStartUtcMs}}, true);
+    updateFt8SessionQueueUi();
+    refreshFtCqWorkListUi();
 }

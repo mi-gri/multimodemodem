@@ -254,6 +254,13 @@ int MainWindow::selectBestFt8SequencerDecode(const QVector<Ft8RxDecoder::Decode>
         seqDecode.slotStartUtcMs = decodes.at(i).slotStartUtcMs;
         seqDecode.slotPeriodMs = decodes.at(i).slotPeriodMs;
         const FtQsoSequencer::Decision decision = FtQsoSequencer::evaluateDecode(seqDecode, context);
+        // The station I called works somebody else (anywhere in the passband): handled like a stop, but a clear reply
+        // of the same station to me in the same batch wins.
+        const bool targetBusy = decision.action != FtQsoSequencer::Action::StopTx && ftTargetWorksOther(decision.parsed, decodes.at(i));
+        if (targetBusy) {
+            if (bestScore < 100) { bestScore = 100; bestIndex = i; }
+            continue;
+        }
 
         if (decision.action != FtQsoSequencer::Action::StopTx) {
             if (decision.action == FtQsoSequencer::Action::Ignore ||
@@ -275,6 +282,11 @@ int MainWindow::selectBestFt8SequencerDecode(const QVector<Ft8RxDecoder::Decode>
             continue;
         }
 
+        // The station I work talks to somebody else near my TX frequency: stop, unless it answers me in the same batch.
+        if (decision.action == FtQsoSequencer::Action::StopTx) {
+            if (bestScore < 100) { bestScore = 100; bestIndex = i; }
+            continue;
+        }
         int score = actionRank(decision.action);
         score += static_cast<int>(decision.nextState) * 20;
         if (decision.parsed.addressedToMe) score += 300;
@@ -412,6 +424,14 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
 
     FtQsoSequencer::Decision decision = FtQsoSequencer::evaluateDecode(seqDecode, seqContext);
     const FtQsoSequencer::ParsedMessage &parsed = decision.parsed;
+    // The station I answered starts or continues a QSO with somebody else before it answered me: my call ends, the
+    // station goes back to the queue with its "Next" mark and waits for a fresh CQ or its QSO end (P-17).
+    const bool targetBusy = ftTargetWorksOther(parsed, decode);
+    if (targetBusy) {
+        decision.action = FtQsoSequencer::Action::StopTx;
+        decision.logLine = QStringLiteral("FT: %1 is working %2 instead of answering me; my call ends, %1 stays in the queue until a fresh CQ.")
+                               .arg(parsed.senderCall, parsed.receiverCall);
+    }
     if (decision.action != FtQsoSequencer::Action::Ignore || parsed.addressedToMe ||
         (!m_ftSession.dxCall.isEmpty() && FtDecodedText::callMatches(parsed.senderCall,m_ftSession.dxCall)))
         traceFtAutomation("qso.rx_decision",decision.logLine.isEmpty() ? "sequencer_evaluation" : decision.logLine,
@@ -574,6 +594,7 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         if (m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
             stopImageTx();
         }
+        if (targetBusy) requeueFtTargetWorkingOther(parsed, decode);
         updateFt8SequencerUi();
         return;
     }

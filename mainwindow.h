@@ -1192,6 +1192,9 @@ private:
     void finishReverseDoubleMessage();
     void dropReverseDoubleMessage(bool restorePausedQso);
     void markQueueNoReply(const QString &dx);
+    // The station called from the queue works somebody else before it answered me (P-17): stop, back into the queue.
+    bool ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode) const;
+    void requeueFtTargetWorkingOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode);
     bool activateQueuedCaller(const M3::FtQueueEntry &queued);
 
     /**
