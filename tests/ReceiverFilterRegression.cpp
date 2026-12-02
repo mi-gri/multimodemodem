@@ -177,7 +177,7 @@ int main()
             if (f > 1455.0 && f < 1490.0) inside = std::max(inside, int(last[x]));
             if (f < 1440.0 || f > 1505.0) outside += last[x];
         }
-        const int outsideMean = outside / std::max(1, last.size() / 2);
+        const int outsideMean = outside / std::max(1, static_cast<int>(last.size() / 2));
         std::cout << "zoom rows " << rowMin << "-" << rowMax << " fft " << dsp.m_fftSize << " signal " << inside << " noise " << outsideMean << '\n';
         check(std::abs(rowMin - 1420.0) < 0.5 && std::abs(rowMax - 1520.0) < 0.5 && dsp.m_fftSize == 65536,
               "zoom: rows cover the zoomed part with a longer FFT");
