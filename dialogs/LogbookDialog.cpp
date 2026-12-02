@@ -1443,7 +1443,7 @@ QString LogbookDialog::htmlForStatistics(const QVector<LogbookEntry> &records,
     QMap<QString, int> byYear;
     QMap<QString, int> byMonth;
     QSet<QString> uniqueCalls;
-    QSet<QString> uniqueCountries;
+    QHash<QString, CtyCountryFile::LookupResult> ctyByCall;   // one cty.csv lookup per call and report
     QSet<QString> uniqueDxcc;
     QSet<QString> uniqueGrids;
     QDateTime firstUtc;
@@ -1461,15 +1461,21 @@ QString LogbookDialog::htmlForStatistics(const QVector<LogbookEntry> &records,
         QString countryField = value(entry, QStringLiteral("COUNTRY")).trimmed();
         QString dxccField = entry.adifFields.value(QStringLiteral("DXCC")).trimmed();
         if (countryField.isEmpty() || dxccField.isEmpty()) {
-            const CtyCountryFile::LookupResult cty = CtyCountryFile::instance().lookupCallsign(AdifLogbook::normalizeCallsign(entry.callsign));
-            if (cty.valid) {
-                if (countryField.isEmpty()) countryField = cty.entity.name;
-                if (dxccField.isEmpty()) dxccField = cty.entity.dxcc;
+            const QString normalizedCall = AdifLogbook::normalizeCallsign(entry.callsign);
+            auto cached = ctyByCall.constFind(normalizedCall);
+            if (cached == ctyByCall.constEnd())
+                cached = ctyByCall.insert(normalizedCall, CtyCountryFile::instance().lookupCallsign(normalizedCall));
+            if (cached->valid) {
+                if (countryField.isEmpty()) countryField = cached->entity.name;
+                if (dxccField.isEmpty()) dxccField = cached->entity.dxcc;
             }
         }
+        // A DXCC number is one entity however it is written ("0230" and "230").
+        bool numeric = false;
+        const int dxccNumber = dxccField.toInt(&numeric);
+        if (numeric) dxccField = QString::number(dxccNumber);
         const QString country = normalized(countryField, L("Unknown"));
         inc(&byCountry, country);
-        if (country != L("Unknown")) uniqueCountries.insert(country);
 
         // One DXCC entity counts once: by its number where known, otherwise by the country name.
         const QString dxcc = !dxccField.isEmpty() ? dxccField : country;
