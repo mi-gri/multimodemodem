@@ -36,6 +36,13 @@ inline void recordFtPerformance(const Ft8RxDecoder::PerfStats &s,const QString &
     data.insert("residualRawCandidates",s.residualRawCandidates);
     data.insert("residualSelectedCandidates",s.residualSelectedCandidates);
     data.insert("residualAcceptedDecodes",s.residualAcceptedDecodes);
+    data.insert("residualEntered",s.residualEntered);
+    data.insert("residualEntryElapsedMs",s.residualEntryElapsedMs);
+    data.insert("residualEntryReplyMarginMs",static_cast<double>(s.residualEntryReplyMarginMs));
+    data.insert("residualSubtractMs",s.residualSubtractMs);
+    data.insert("residualSearchMs",s.residualSearchMs);
+    data.insert("residualSelectMs",s.residualSelectMs);
+    data.insert("residualFirstAttemptMs",s.residualFirstAttemptMs);
     data.insert("adaptiveDecision",s.adaptiveDecision);
     data.insert("adaptiveReasons",QJsonArray::fromStringList(s.adaptiveReasons));
     data.insert("timeBudgetHit",s.timeBudgetHit);

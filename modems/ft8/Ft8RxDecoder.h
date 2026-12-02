@@ -95,6 +95,15 @@ public:
         int residualRawCandidates = 0;
         int residualSelectedCandidates = 0;
         int residualAcceptedDecodes = 0;
+        // Optional residual stage (P-08): entry time relative to the job start
+        // and to the absolute reply deadline, plus the preparation cost split.
+        bool residualEntered = false;
+        double residualEntryElapsedMs = 0.0;
+        qint64 residualEntryReplyMarginMs = 0;
+        double residualSubtractMs = 0.0;
+        double residualSearchMs = 0.0;
+        double residualSelectMs = 0.0;
+        double residualFirstAttemptMs = 0.0;
         QString adaptiveDecision;
         QStringList adaptiveReasons;
         bool timeBudgetHit = false;

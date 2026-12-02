@@ -3794,18 +3794,22 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
                 decodedSoFar = deduplicate(rawPairs, &dedupDropped);
                 passCount = 1;
 
+                // Keep the hit as values: iterating a non-const QVector may
+                // detach it (even when empty) and invalidate a stored iterator.
                 const auto targetIt = std::find_if(decodedSoFar.cbegin(),
                                                    decodedSoFar.cend(),
                                                    isQsoTargetDecode);
+                const bool targetDecoded = targetIt != decodedSoFar.cend();
+                const int targetFrequencyHz = targetDecoded ? targetIt->decode.frequencyHz : 0;
                 if (publish) {
                     QVector<Decode> ready;
-                    for (const auto &pair : decodedSoFar) ready.append(pair.decode);
+                    for (const auto &pair : std::as_const(decodedSoFar)) ready.append(pair.decode);
                     publish(ready);
                 }
-                if (targetIt != decodedSoFar.cend()) {
+                if (targetDecoded) {
                     earlyStopReason = QStringLiteral("FT8 QSO deadline: %1 decoded first at %2 Hz; wideband gate deferred")
                         .arg(qsoTargetCall)
-                        .arg(targetIt->decode.frequencyHz);
+                        .arg(targetFrequencyHz);
                     break;
                 }
             }
@@ -3978,9 +3982,30 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     // residual scan is changed: fewer residual candidates are sent to LDPC,
     // and the heavy ft8b-style multi-metric retry is reserved for overlap or
     // top-ranked candidates.  This is a cost reduction, not a wall-clock abort.
+    // Residual telemetry (read-only, P-08): counters and cost split of the
+    // optional residual stage, published in PerfStats/runlog.
+    bool residualEntered = false;
+    double residualEntryElapsedMs = 0.0;
+    qint64 residualEntryReplyMarginMs = 0;
+    double residualSubtractMs = 0.0;
+    double residualSearchMs = 0.0;
+    double residualSelectMs = 0.0;
+    double residualFirstAttemptMs = 0.0;
+    int residualRawCount = 0;
+    int residualSelectedCount = 0;
+    int residualTriedCount = 0;
+    int residualAcceptedCount = 0;
     if (((!liveRealtimeDecode) || (liveAdaptiveDeepTriggered && liveAllowResidual && elapsedLiveMs() <= kLiveResidualLatestStartMs)) &&
         m_dspPlusDecodeEnabled && !decodedSoFar.isEmpty()) {
         const bool liveAdaptiveResidual = liveRealtimeDecode && liveAdaptiveDeepTriggered && liveAllowResidual;
+        residualEntered = true;
+        residualEntryElapsedMs = elapsedLiveMs();
+        if (liveRealtimeDecode) {
+            const Ft8Mode::Profile entryProfile = Ft8Mode::profileForMode(m_modeName);
+            residualEntryReplyMarginMs = M3FtTiming::replyArmDeadlineUtcMs(slotStartUtc.toMSecsSinceEpoch(),
+                                                                           entryProfile.slotMs, entryProfile.signalMs) -
+                                         QDateTime::currentMSecsSinceEpoch();
+        }
         const auto subStart = Clock::now();
         // v4.12: residual recovery reuses the pass-2 working buffer whenever
         // possible.  v4.10/v4.11 rebuilt the residual from the original slot and
@@ -4005,12 +4030,15 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
         subtractDecodeList(residual, missingSubtract);
         const auto subEnd = Clock::now();
         subtractionMs += std::chrono::duration<double, std::milli>(subEnd - subStart).count();
+        residualSubtractMs = std::chrono::duration<double, std::milli>(subEnd - subStart).count();
 
         const auto searchStart = Clock::now();
         QVector<Candidate> residualCandidates = findCandidates(residual,
                                                                  offlineAnalysis ? 0.90 : (liveAdaptiveResidual ? 0.96 : 0.92));
         const auto searchEnd = Clock::now();
         searchMs += std::chrono::duration<double, std::milli>(searchEnd - searchStart).count();
+        residualSearchMs = std::chrono::duration<double, std::milli>(searchEnd - searchStart).count();
+        residualRawCount = residualCandidates.size();
 
         auto residualProximity = [&decodedSoFar](const Candidate &c) {
             double proximity = 0.0;
@@ -4071,6 +4099,8 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
 
         totalCandidates += selectedResidualCandidates.size();
         secondPassCandidates += selectedResidualCandidates.size();
+        residualSelectedCount = selectedResidualCandidates.size();
+        residualSelectMs = std::chrono::duration<double, std::milli>(Clock::now() - searchEnd).count();
 
         auto alreadyHaveExactMessage = [](const QVector<CandidateDecode> &decoded, const QString &message) {
             const QString key = message.trimmed().toUpper();
@@ -4123,6 +4153,9 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
             }
             const auto decodeEnd = Clock::now();
             decodeMs += std::chrono::duration<double, std::milli>(decodeEnd - decodeStart).count();
+            if (residualTried == 1) {
+                residualFirstAttemptMs = std::chrono::duration<double, std::milli>(decodeEnd - decodeStart).count();
+            }
 
             if (decoded || rejectReason == DecodeRejectReason::Ldpc ||
                 rejectReason == DecodeRejectReason::Crc ||
@@ -4165,6 +4198,8 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
         if (residualAccepted > 0) {
             passCount = qMax(passCount, liveAdaptiveResidual ? 3 : 3);
         }
+        residualTriedCount = residualTried;
+        residualAcceptedCount = residualAccepted;
     }
 
     QVector<CandidateDecode> finalPairs = deduplicate(rawPairs, &dedupDropped);
@@ -4403,6 +4438,18 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
         stats->subtractionMs = subtractionMs;
         stats->timeBudgetHit = timeBudgetHit;
         stats->earlyStopReason = earlyStopReason;
+        stats->residualRawCandidates = residualRawCount;
+        stats->residualSelectedCandidates = residualSelectedCount;
+        stats->residualAttempts = residualTriedCount;
+        stats->residualAcceptedDecodes = residualAcceptedCount;
+        stats->residualDecodes = residualAcceptedCount;
+        stats->residualEntered = residualEntered;
+        stats->residualEntryElapsedMs = residualEntryElapsedMs;
+        stats->residualEntryReplyMarginMs = residualEntryReplyMarginMs;
+        stats->residualSubtractMs = residualSubtractMs;
+        stats->residualSearchMs = residualSearchMs;
+        stats->residualSelectMs = residualSelectMs;
+        stats->residualFirstAttemptMs = residualFirstAttemptMs;
         stats->attemptedCandidates = diagAttemptedCandidates.load();
         stats->boundaryRejects = diagBoundaryRejects.load();
         stats->softMetricRejects = diagSoftMetricRejects.load();
