@@ -1777,10 +1777,11 @@ bool MainWindow::ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed,
     if (!parsed.directed || !FtDecodedText::callMatches(parsed.senderCall, dx) || parsed.receiverCall.isEmpty() ||
         !FtDecodedText::isCallsign(parsed.receiverCall) || FtDecodedText::callMatches(parsed.receiverCall, stationCallsign()) ||
         parsed.final73 || parsed.rr73 || parsed.rrr) return false;
-    const qint64 startMs = m_ftSession.qsoStartUtc.isValid() ? m_ftSession.qsoStartUtc.toMSecsSinceEpoch() : 0;
+    // Newer than the CQ (or QSO end) the call answers - also a decode of the slot right before the selection that
+    // arrives late, and the reports after an older CQ the operator picked with "Next" (P-17) - and still current.
     const qint64 slotMs = decode.slotPeriodMs > 0 ? decode.slotPeriodMs : 15000;
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
-    return startMs > 0 && decode.slotStartUtcMs >= startMs - 1000 && decode.slotStartUtcMs <= nowMs &&
+    return decode.slotStartUtcMs > m_activeQueueEntry.decode.slotStartUtcMs && decode.slotStartUtcMs <= nowMs &&
            nowMs - decode.slotStartUtcMs <= 2 * slotMs + 1000;
 }
 
