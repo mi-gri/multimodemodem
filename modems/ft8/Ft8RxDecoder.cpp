@@ -3997,7 +3997,24 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     int residualAcceptedCount = 0;
     int residualAttemptsAfterRecovery = 0;
     int residualDecodesAfterRecovery = 0;
-    if (((!liveRealtimeDecode) || (liveAdaptiveDeepTriggered && liveAllowResidual && elapsedLiveMs() <= kLiveResidualLatestStartMs)) &&
+    // P-08: the optional boundary residual search also ends at the live
+    // recovery deadline (reply arm - 190 ms). Attempts started later finish
+    // too late for the next reply (dev 28: 94 % of boundary attempts). The
+    // early gate keeps its relative limits only.
+    constexpr qint64 kBoundaryResidualPrepReserveMs = 40;   // prep + first attempt, p95 40 ms
+    qint64 boundaryRecoveryDeadline = 0;
+    if (liveBoundaryDecode) {
+        const Ft8Mode::Profile recoveryProfile = Ft8Mode::profileForMode(m_modeName);
+        boundaryRecoveryDeadline = M3FtTiming::recoveryDeadlineUtcMs(slotStartUtc.toMSecsSinceEpoch(),
+                                                                     recoveryProfile.slotMs, recoveryProfile.signalMs);
+    }
+    const bool boundaryResidualTooLate = boundaryRecoveryDeadline > 0 &&
+        QDateTime::currentMSecsSinceEpoch() >= boundaryRecoveryDeadline - kBoundaryResidualPrepReserveMs;
+    if (boundaryResidualTooLate && liveAdaptiveDeepTriggered && liveAllowResidual) {
+        earlyStopReason += QStringLiteral("; boundary residual skipped at recovery deadline");
+    }
+    if (((!liveRealtimeDecode) || (liveAdaptiveDeepTriggered && liveAllowResidual && elapsedLiveMs() <= kLiveResidualLatestStartMs &&
+                                   !boundaryResidualTooLate)) &&
         m_dspPlusDecodeEnabled && !decodedSoFar.isEmpty()) {
         const bool liveAdaptiveResidual = liveRealtimeDecode && liveAdaptiveDeepTriggered && liveAllowResidual;
         residualEntered = true;
@@ -4124,6 +4141,10 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
             if (liveAdaptiveResidual && elapsedLiveMs() >= kLiveAdaptiveBudgetMs) {
                 timeBudgetHit = true;
                 earlyStopReason = QStringLiteral("live adaptive budget hit during residual");
+                break;
+            }
+            if (boundaryRecoveryDeadline > 0 && QDateTime::currentMSecsSinceEpoch() >= boundaryRecoveryDeadline) {
+                earlyStopReason = QStringLiteral("live boundary residual stopped at recovery deadline");
                 break;
             }
 
