@@ -1240,10 +1240,17 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
             // expand to a huge image. Map tiles are 256 or 512 px.
             constexpr int kMaximumTileSide = 1024;
             constexpr qint64 kTileCacheBudgetBytes = 160LL * 1024 * 1024;
+            // Only PNG and JPEG tiles, chosen from the file header: no automatic
+            // format detection, so no other image plugin (e.g. SVG) is reached.
+            QByteArray tileFormat;
+            if (tilePayload->startsWith(QByteArray::fromRawData("\x89PNG\r\n\x1a\n", 8))) tileFormat = "png";
+            else if (tilePayload->startsWith(QByteArray::fromRawData("\xff\xd8\xff", 3))) tileFormat = "jpeg";
             QBuffer tileBuffer(tilePayload.data());
             tileBuffer.open(QIODevice::ReadOnly);
-            QImageReader tileReader(&tileBuffer);
-            const QSize tileSize = tileReader.size();
+            QImageReader tileReader(&tileBuffer, tileFormat.isEmpty() ? QByteArray("png") : tileFormat);
+            tileReader.setAutoDetectImageFormat(false);
+            tileReader.setDecideFormatFromContent(false);
+            const QSize tileSize = tileFormat.isEmpty() ? QSize() : tileReader.size();
             const bool sizeOk = tileSize.isValid() && tileSize.width() <= kMaximumTileSide &&
                                 tileSize.height() <= kMaximumTileSide;
             QPixmap pixmap;

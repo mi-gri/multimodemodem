@@ -23,9 +23,14 @@ const QRegularExpression kRegexQrzCallsign(QStringLiteral("^(?:[A-Z0-9]{1,4}/)?[
 namespace {
 QString uiText(const char* key, const char* fallback) { return M3I18n::translate(QString::fromUtf8(key), QString::fromUtf8(fallback)); }
 }
+namespace {
+// A QRZ XML reply is about 2 KB. The limit keeps the XML parser (UI thread)
+// away from large hostile input; a library parser flaw then stays bounded too.
+constexpr int kQrzReplyLimit = 64 * 1024;
+}
 QrzResponse QrzResponse::parse(const QByteArray& xml) {
     QrzResponse result;
-    if (xml.size() > 1024*1024 || xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY")) return result;
+    if (xml.size() > kQrzReplyLimit || xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY")) return result;
     QXmlStreamReader reader(xml);
     if (!reader.readNextStartElement() || reader.name() != QLatin1String("QRZDatabase")) return result;
     while (reader.readNextStartElement()) {
@@ -108,11 +113,11 @@ void QrzLookupPanel::request(const QList<QPair<QString,QString>>& query, std::fu
         body += QUrl::toPercentEncoding(item.first) + '=' + QUrl::toPercentEncoding(item.second);
     }
     auto *reply = m_network.post(request, body); m_reply = reply;
-    reply->setReadBufferSize(1024*1024);
+    reply->setReadBufferSize(kQrzReplyLimit);
     auto data = std::make_shared<QByteArray>();
     auto *timeout = new QTimer(reply); timeout->setSingleShot(true); timeout->start(15000);
     connect(timeout, &QTimer::timeout, reply, &QNetworkReply::abort);
-    connect(reply, &QNetworkReply::readyRead, this, [reply, data] { data->append(reply->readAll()); if (data->size()>1024*1024) reply->abort(); });
+    connect(reply, &QNetworkReply::readyRead, this, [reply, data] { data->append(reply->readAll()); if (data->size()>kQrzReplyLimit) reply->abort(); });
     connect(reply, &QNetworkReply::finished, this, [this, reply, data, generation, done] {
         const bool ok = reply->error()==QNetworkReply::NoError && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt()==200;
         reply->deleteLater(); if (generation != m_generation) return; m_reply = nullptr;
