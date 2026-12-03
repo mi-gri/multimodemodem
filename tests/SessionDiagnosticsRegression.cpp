@@ -23,6 +23,7 @@ static QVector<QJsonObject> read(const QString &p){QVector<QJsonObject> rows;for
 int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicationName("M3DiagnosticsRegression");
  if(argc==3&&QString(argv[1])=="--messages"){
   auto &capture=SessionDiagnostics::instance();
+  capture.setLevel(M3::LogLevel::Debug);
   SessionDiagnostics::installQtCapture();
   check(capture.start(QString::fromLocal8Bit(argv[2])),"message capture start");
   qDebug("diagnostic debug regression");
@@ -78,6 +79,30 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicatio
  const auto captured=readGzipLog(QDir(messageFolder).filePath(messageLogs.first()));
  check(captured.contains("diagnostic debug regression")&&captured.contains("diagnostic info regression")&&
        captured.contains("diagnostic warning regression")&&captured.contains("diagnostic critical regression"),"all severities are recorded");
+ {
+  using M3::LogLevel;
+  SessionDiagnostics levels;
+  check(levels.start(dir.path()+"/levels"),"verbosity fixture opens");
+  levels.setLevel(LogLevel::Error);
+  levels.record("tx.swr_abort", {{"marker", "kept_error"}});
+  levels.record("rx.message.delivery", {{"marker", "excluded_info"}});
+  levels.setLevel(LogLevel::Info);
+  levels.record("rx.message.delivery", {{"marker", "kept_info"}});
+  levels.record("ft.automation", {{"marker", "excluded_detail"}});
+  levels.setLevel(LogLevel::Detail);
+  levels.record("ft.automation", {{"marker", "kept_detail"}});
+  levels.record("hamlib.trace", {{"marker", "excluded_debug"}});
+  levels.setLevel(LogLevel::Debug);
+  levels.record("hamlib.trace", {{"marker", "kept_debug"}});
+  levels.setLevel(LogLevel::Off);
+  levels.record("tx.swr_abort", {{"marker", "excluded_off"}});
+  const auto path = levels.path();
+  levels.stop();
+  const auto data = readGzipLog(path);
+  check(data.contains("kept_error") && data.contains("kept_info") &&
+        data.contains("kept_detail") && data.contains("kept_debug"), "enabled event classes");
+  check(!data.contains("excluded_"), "disabled event classes");
+ }
  {const auto keep=dir.path()+"/retention";QDir().mkpath(keep);const auto now=QDateTime::currentDateTimeUtc();
   const QStringList names{"MultiModeModem_1.jsonl.gz","MultiModeModem_2.jsonl.gz","MadModem_3.jsonl.gz","MultiModeModem_4.jsonl.gz","notes.jsonl.gz","readme.txt"};
   for(int i=0;i<names.size();++i){QFile f(keep+"/"+names[i]);check(f.open(QIODevice::WriteOnly)&&f.write(QByteArray(100,'x'))==100,"retention fixture");f.flush();f.setFileTime(now.addSecs(-3600*(names.size()-i)),QFileDevice::FileModificationTime);f.close();}
