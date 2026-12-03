@@ -209,6 +209,36 @@
 
 using namespace m3mw;
 
+namespace {
+class FtOperatingLayoutObserver final : public QObject
+{
+public:
+    explicit FtOperatingLayoutObserver(QTimer *refresh) : QObject(refresh), m_refresh(refresh) {}
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::Resize:
+        case QEvent::Show:
+        case QEvent::Hide:
+        case QEvent::LayoutRequest:
+        case QEvent::FontChange:
+        case QEvent::StyleChange:
+            if (!m_refresh->isActive()) m_refresh->start();
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
+
+private:
+    QTimer *m_refresh;
+};
+}
+
+
 void MainWindow::setupFt8Page()
 {
     if (m_mainDisplayStack == nullptr || ui->stkModeSettings == nullptr) {
@@ -523,18 +553,16 @@ void MainWindow::setupFt8Page()
         static_cast<QVBoxLayout *>(page->layout())->insertWidget(0, pane);
         connect(m_cmbFt8Band, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { refreshFrequencyPickers(); });
     }
-    qsoGrid->addWidget(new QLabel(uiText("dx_call", "DX Call"), qsoGroup), 0, 0);
+    auto *dxCallLabel = new QLabel(uiText("dx_call", "DX Call"), qsoGroup);
+    auto *dxGridLabel = new QLabel(uiText("dx_grid", "DX Grid"), qsoGroup);
+    qsoGrid->addWidget(dxCallLabel, 0, 0);
     qsoGrid->addWidget(m_editFt8DxCall, 0, 1);
-    qsoGrid->addWidget(new QLabel(uiText("dx_grid", "DX Grid"), qsoGroup), 1, 0);
+    qsoGrid->addWidget(dxGridLabel, 1, 0);
     qsoGrid->addWidget(m_editFt8DxGrid, 1, 1);
     m_btnFt8GenerateStd = new QPushButton(uiText("ft_reset_messages", "Reset Tx1–Tx6"), qsoGroup);
     m_btnFt8GenerateStd->setToolTip(uiText("ft_reset_messages_help", "Rebuild the six standard messages using your callsign, locator, CQ target and current QSO. Replaces manual message edits; does not start transmission."));
     qsoGrid->addWidget(m_btnFt8GenerateStd, 2, 0, 1, 2);
     qsoGrid->setColumnStretch(1, 1);
-
-    // The FT QSO fields belong in the right-side Mode tab, not in the central
-    // activity area.  They are added to settingsLayout below, replacing the old
-    // oversized clock block.
 
     QGroupBox *controlGroup = new QGroupBox(m_ft8DisplayPage);
     QGridLayout *controlGrid = new QGridLayout(controlGroup);
@@ -764,6 +792,12 @@ void MainWindow::setupFt8Page()
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
     mainLayout->addWidget(controlGroup);
+    auto *activityPage = m_ft8DisplayPage;
+    auto *compactPanel = new QWidget(activityPage);
+    auto *compactLayout = new QHBoxLayout(compactPanel);
+    compactLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->addWidget(compactPanel);
+    compactPanel->hide();
 
     m_ft8DisplayPage = wrapTextDisplayPageWithMap(m_ft8DisplayPage, uiText("tab_ft_activity", "FT activity"), QStringLiteral("FT8"), &m_ftQsoMapWidget);
     m_mainDisplayStack->addWidget(m_ft8DisplayPage);
@@ -772,7 +806,11 @@ void MainWindow::setupFt8Page()
     QVBoxLayout *settingsLayout = new QVBoxLayout(m_pageFt8Settings);
     settingsLayout->setContentsMargins(0, 0, 0, 0);
     settingsLayout->setSpacing(8);
-    m_lblFt8TxBanner = new QLabel(m_pageFt8Settings);
+    auto *statusPanel = new QWidget(m_pageFt8Settings);
+    auto *statusLayout = new QVBoxLayout(statusPanel);
+    statusLayout->setContentsMargins(0, 0, 0, 0);
+    statusLayout->setSpacing(settingsLayout->spacing());
+    m_lblFt8TxBanner = new QLabel(statusPanel);
     m_lblFt8TxBanner->setObjectName(QStringLiteral("ftCompactState"));
     m_lblFt8TxBanner->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_lblFt8TxBanner->setWordWrap(true);
@@ -880,8 +918,10 @@ void MainWindow::setupFt8Page()
     QVBoxLayout *txLayout = new QVBoxLayout(txGroup);
     txLayout->setContentsMargins(8, 8, 8, 8);
     txLayout->setSpacing(4);
-    auto *cqTargetRow = new QHBoxLayout;
-    m_cmbFtCqTarget = new QComboBox(txGroup);
+    auto *cqTargetRow = new QWidget(txGroup);
+    auto *cqTargetLayout = new QHBoxLayout(cqTargetRow);
+    cqTargetLayout->setContentsMargins(0, 0, 0, 0);
+    m_cmbFtCqTarget = new QComboBox(cqTargetRow);
     m_cmbFtCqTarget->setObjectName(QStringLiteral("ftCqTarget"));
     m_cmbFtCqTarget->addItem(uiText("ft_cq_all", "General CQ"), QString());
     for (const QString &target : {QStringLiteral("DX"), QStringLiteral("USA"), QStringLiteral("JA"),
@@ -891,9 +931,9 @@ void MainWindow::setupFt8Page()
     m_cmbFtCqTarget->setCurrentIndex(qMax(0, m_cmbFtCqTarget->findData(m_settings.ft8CqTarget)));
     m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
     m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help_tx6", "Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone."));
-    cqTargetRow->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), txGroup));
-    cqTargetRow->addWidget(m_cmbFtCqTarget, 1);
-    txLayout->addLayout(cqTargetRow);
+    cqTargetLayout->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), cqTargetRow));
+    cqTargetLayout->addWidget(m_cmbFtCqTarget, 1);
+    txLayout->addWidget(cqTargetRow);
     connect(m_cmbFtCqTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
@@ -957,10 +997,109 @@ void MainWindow::setupFt8Page()
     settingsLayout->addWidget(txGroup);
     settingsLayout->addWidget(qsoGroup);
     settingsLayout->addStretch(1);
-    settingsLayout->addWidget(m_lblFt8TxBanner);
-    settingsLayout->addWidget(m_lblFt8SessionQueue);
+    statusLayout->addWidget(m_lblFt8TxBanner);
+    statusLayout->addWidget(m_lblFt8SessionQueue);
+    settingsLayout->addWidget(statusPanel);
     settingsLayout->addWidget(clockGroup);
     ui->stkModeSettings->addWidget(m_pageFt8Settings);
+
+    // Move the existing widgets between layouts so edits and TX selection survive a resize.
+    auto *layoutRefresh = new QTimer(m_pageFt8Settings);
+    layoutRefresh->setSingleShot(true);
+    auto *layoutObserver = new FtOperatingLayoutObserver(layoutRefresh);
+    ui->tabModeSettings->installEventFilter(layoutObserver);
+    activityPage->installEventFilter(layoutObserver);
+    m_tableFt8TxMessages->installEventFilter(layoutObserver);
+    connect(ui->stkModeSettings, &QStackedWidget::currentChanged, layoutRefresh, [layoutRefresh] {
+        layoutRefresh->start();
+    });
+    connect(layoutRefresh, &QTimer::timeout, this,
+            [this, activityPage, compactPanel, compactLayout, settingsLayout, txGroup, txLayout,
+             qsoGroup, qsoGrid, dxCallLabel, dxGridLabel, cqTargetRow, statusPanel, statusLayout,
+             layoutObserver, scroll = QPointer<QScrollArea>{}]() mutable {
+        if (scroll == nullptr) {
+            scroll = ui->tabModeSettings->findChild<QScrollArea *>(QStringLiteral("modeSettingsScroll"));
+            if (scroll == nullptr) return;
+            scroll->viewport()->installEventFilter(layoutObserver);
+        }
+        if (ui->stkModeSettings->currentWidget() != m_pageFt8Settings) return;
+
+        constexpr int normalTxMargin = 8;
+        constexpr int normalBannerHeight = 58;
+        constexpr int normalBannerWidth = 360;
+        const int rightWidth = qMin(normalBannerWidth, scroll->viewport()->width());
+        const auto callHeight = qMax(dxCallLabel->minimumSizeHint().height(), m_editFt8DxCall->minimumSizeHint().height());
+        const auto gridHeight = qMax(dxGridLabel->minimumSizeHint().height(), m_editFt8DxGrid->minimumSizeHint().height());
+        const auto qsoMargins = qsoGroup->contentsMargins() + qsoGrid->contentsMargins();
+        const auto txMargins = txGroup->contentsMargins();
+        const int normalHeight =
+            m_tableFt8TxMessages->minimumHeight() + cqTargetRow->minimumSizeHint().height() +
+            txMargins.top() + txMargins.bottom() + 2 * normalTxMargin + txLayout->spacing() +
+            callHeight + gridHeight + m_btnFt8GenerateStd->minimumSizeHint().height() +
+            qsoMargins.top() + qsoMargins.bottom() + 2 * qsoGrid->verticalSpacing() +
+            qMax(normalBannerHeight, m_lblFt8TxBanner->heightForWidth(rightWidth)) +
+            m_lblFt8SessionQueue->minimumSizeHint().height() + 3 * settingsLayout->spacing();
+        const bool wasCompact = !compactPanel->isHidden();
+        // Keep the side tab usable on the map. A small gap avoids swapping layouts on the boundary.
+        const bool compact = activityPage->isVisible() &&
+            scroll->contentsRect().height() < normalHeight + (wasCompact ? 8 : 0);
+        const int activityWidth = activityPage->contentsRect().width();
+
+        QPointer<QWidget> movedFocus;
+        if (compact != wasCompact) {
+            auto *focused = QApplication::focusWidget();
+            if (focused != nullptr &&
+                (qsoGroup->isAncestorOf(focused) || cqTargetRow->isAncestorOf(focused) ||
+                 statusPanel->isAncestorOf(focused))) movedFocus = focused;
+            qsoGrid->removeWidget(dxGridLabel);
+            qsoGrid->removeWidget(m_editFt8DxGrid);
+            qsoGrid->removeWidget(m_btnFt8GenerateStd);
+            m_lblFt8SessionQueue->setWordWrap(compact);
+
+            if (compact) {
+                compactLayout->addWidget(qsoGroup, 2);
+                qsoGrid->addWidget(dxGridLabel, 0, 2);
+                qsoGrid->addWidget(m_editFt8DxGrid, 0, 3);
+                qsoGrid->addWidget(cqTargetRow, 1, 0, 1, 2);
+                qsoGrid->addWidget(m_btnFt8GenerateStd, 1, 2, 1, 2);
+                qsoGrid->setColumnStretch(3, 1);
+                compactLayout->addWidget(statusPanel, 1);
+                txLayout->setContentsMargins(0, 0, 0, 0);
+                statusLayout->setSpacing(0);
+                m_lblFt8TxBanner->setMinimumHeight(0);
+                m_lblFt8TxBanner->setMaximumWidth(QWIDGETSIZE_MAX);
+                m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+            } else {
+                txLayout->insertWidget(0, cqTargetRow);
+                txLayout->setContentsMargins(normalTxMargin, normalTxMargin, normalTxMargin, normalTxMargin);
+                settingsLayout->insertWidget(settingsLayout->indexOf(txGroup) + 1, qsoGroup);
+                qsoGrid->addWidget(dxGridLabel, 1, 0);
+                qsoGrid->addWidget(m_editFt8DxGrid, 1, 1);
+                qsoGrid->addWidget(m_btnFt8GenerateStd, 2, 0, 1, 2);
+                qsoGrid->setColumnStretch(3, 0);
+                settingsLayout->addWidget(statusPanel);
+                statusLayout->setSpacing(settingsLayout->spacing());
+                m_lblFt8TxBanner->setMinimumHeight(normalBannerHeight);
+                m_lblFt8TxBanner->setMaximumWidth(normalBannerWidth);
+                m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+                compactPanel->hide();
+            }
+            qsoGroup->show();
+            cqTargetRow->show();
+            statusPanel->show();
+        }
+        if (compact) {
+            // Leave room to switch direction before the horizontal minimum constrains resizing.
+            const int sideBySideWidth = qsoGroup->minimumSizeHint().width() +
+                qMax(220, statusPanel->minimumSizeHint().width()) + compactLayout->spacing() + 24;
+            const auto direction = activityWidth >= sideBySideWidth
+                ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
+            if (compactLayout->direction() != direction) compactLayout->setDirection(direction);
+            if (!wasCompact) compactPanel->show();
+        }
+        if (movedFocus && movedFocus->isVisible()) movedFocus->setFocus(Qt::OtherFocusReason);
+    });
+    layoutRefresh->start();
 
     loadFt8SettingsToUi();
     refreshFt8StandardMessages();
