@@ -230,6 +230,11 @@ void MainWindow::styleOldFtBandRow(QTableWidget *table, int row)
             item->setForeground(foreground);
             item->setData(Qt::BackgroundRole, QVariant());
             item->setData(kFtRowRedOutlineRole, QVariant());
+            if (item->font().bold()) {
+                QFont font = item->font();
+                font.setBold(false);
+                item->setFont(font);
+            }
         }
     }
 }
@@ -1085,6 +1090,7 @@ void MainWindow::retireFtBandHistory(const QString &previousBand, const QString 
             if (message == nullptr || message->data(kFtSlotSeparatorRole).toBool() ||
                 message->data(kFtOtherBandRole).isValid()) continue;
             message->setData(kFtOtherBandRole, oldBand.isEmpty() ? QStringLiteral("--") : oldBand);
+            message->setToolTip(QString()); // Current-band novelty and call suggestions no longer apply.
             styleOldFtBandRow(table, row);
         }
         appendFtBandSeparator(table, newBand);
