@@ -4,6 +4,7 @@
 #include <QDateEdit>
 #include <QSignalBlocker>
 #include "QsoMapWidget.h"
+#include "../utils/NetworkRequest.h"
 #include "../utils/RuntimeI18n.h"
 #include "../utils/InstallationPaths.h"
 #include "../utils/CockpitTheme.h"
@@ -1157,6 +1158,7 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
     m_osmLastSslError.clear();
 
     QNetworkRequest request(url);
+    m3PrepareRequest(request);
     request.setRawHeader("User-Agent", "MultiModeModem/2.00 (QSO-map, based on MadModem; GPL-3.0; contact=DO3BOX)");
     request.setRawHeader("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");
 #if QT_VERSION >= QT_VERSION_CHECK(5, 9, 0)

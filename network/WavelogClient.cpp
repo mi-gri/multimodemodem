@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "network/WavelogClient.h"
+#include "../utils/NetworkRequest.h"
 
 #include "utils/ProductName.h"
 #include "utils/RuntimeI18n.h"
@@ -253,6 +254,7 @@ WavelogClient::QsoResult WavelogClient::parseQsoReply(int httpStatus, const QByt
 QNetworkReply *WavelogClient::postJson(const QUrl &url, const QByteArray &body)
 {
     QNetworkRequest request(url);
+    m3PrepareRequest(request);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -306,6 +308,7 @@ void WavelogClient::fetchStations(const Config &config)
     }
     QNetworkRequest request(endpoint(config.url, QStringLiteral("station_info/") +
                                                  QString::fromLatin1(QUrl::toPercentEncoding(config.apiKey.trimmed()))));
+    m3PrepareRequest(request);
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("%1/%2").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING)));

@@ -1,4 +1,5 @@
 #include "utils/ProductName.h"
+#include "../utils/NetworkRequest.h"
 #include "UpdateController.h"
 #include "../M3Version.h"
 #include "M3BuildInfo.h"
@@ -271,6 +272,7 @@ void UpdateController::fetchReleasePage(int page) {
 }
 void UpdateController::fetch(const QUrl& url, qint64 maximum, std::function<void(QByteArray)> done) {
     QNetworkRequest request(url);
+    m3PrepareRequest(request);
     request.setRawHeader("User-Agent", "MultiModeModem/" M3_VERSION_STRING);
     request.setRawHeader("Accept", "application/vnd.github+json");
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -369,6 +371,7 @@ void UpdateController::download(const QUrl& url, const QString& name, const QByt
     auto hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
     auto received = std::make_shared<qint64>(0);
     QNetworkRequest request(url);
+    m3PrepareRequest(request);
     request.setRawHeader("User-Agent", "MultiModeModem/" M3_VERSION_STRING);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     auto* reply = m_network.get(request);

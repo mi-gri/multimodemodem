@@ -52,6 +52,7 @@
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QRadioButton>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSize>
@@ -477,6 +478,40 @@ void fitSettingsButtons(QWidget *root)
     }
 }
 
+// Labels, check boxes and radio buttons keep their whole text. An explicit
+// minimum width (e.g. for column alignment) replaces the text-based minimum
+// in Qt layouts, so a shorter fixed minimum let long translations and large
+// fonts be cut off. Raise every such minimum to the text width.
+void fitSettingsTexts(QWidget *root)
+{
+    if (!root) return;
+    for (QWidget *widget : root->findChildren<QWidget *>()) {
+        const auto *label = qobject_cast<QLabel *>(widget);
+        if (label != nullptr && (label->wordWrap() || label->text().isEmpty())) continue;
+        if (label == nullptr && qobject_cast<QCheckBox *>(widget) == nullptr &&
+            qobject_cast<QRadioButton *>(widget) == nullptr) continue;
+        widget->ensurePolished();
+        const int required = widget->minimumSizeHint().width();
+        if (widget->minimumWidth() > 0 && widget->minimumWidth() < required) {
+            widget->setMinimumWidth(required);
+        }
+        if (widget->maximumWidth() < required) {
+            widget->setMaximumWidth(required);
+        }
+    }
+}
+
+// Pages without their own scroll area scroll on small screens instead of
+// cutting long texts.
+QWidget *scrollablePage(QWidget *page, QWidget *parent)
+{
+    auto *scroll = new QScrollArea(parent);
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidget(page);
+    return scroll;
+}
+
 void compactEmbeddedSettingsWidgets(QWidget *root)
 {
     if (root == nullptr) {
@@ -823,13 +858,13 @@ QWidget *AppSettingsDialog::buildSettingsPage(InitialPage page)
     case InitialPage::Diagnostics:
         return makeDiagnosticsPage();
     case InitialPage::FtDecoder:
-        return makeFtDecoderPage();
+        return scrollablePage(makeFtDecoderPage(), this);
     case InitialPage::Frequencies: {
         const QVector<M3StandardFrequencies::Entry> entries =
             M3StandardFrequencies::fromSettings(m_initialSettings.frequencyListJson, m_initialSettings.frequencyListModes);
         m_frequencyPage = new FrequencyListEditor(entries, m_initialSettings.frequencyRegion,
                                                   m_initialSettings.frequencyQsyOnModeChange, [this](const QString &source) { return L(source); }, this);
-        return m_frequencyPage;
+        return scrollablePage(m_frequencyPage, this);
     }
     case InitialPage::Bands:
         return makeBandsPage();
@@ -914,6 +949,7 @@ QWidget *AppSettingsDialog::makeBandsPage()
 int AppSettingsDialog::addSettingsTab(InitialPage page, const QString &title, bool buildNow)
 {
     QWidget *widget = buildNow ? buildSettingsPage(page) : makeDeferredSettingsPage(title);
+    if (buildNow) fitSettingsTexts(widget);
     const int index = m_tabs != nullptr ? m_tabs->addTab(widget, title) : -1;
     if (!buildNow && index >= 0) {
         m_deferredSettingsTabs.insert(index, page);
@@ -939,8 +975,24 @@ void AppSettingsDialog::ensureSettingsTabBuilt(int index)
     }
 
     QWidget *newPage = buildSettingsPage(page);
+    fitSettingsTexts(newPage);
     m_tabs->insertTab(index, newPage, tabIcon, tabText);
     m_tabs->setCurrentIndex(index);
+    growToFitContent();
+}
+
+// The fixed minimum dialog size replaces the layout minimum; a page whose
+// texts need more width (large font, long translation) widens the dialog as
+// far as the screen allows instead of cutting the texts.
+void AppSettingsDialog::growToFitContent()
+{
+    if (layout() == nullptr) return;
+    QScreen *screen = this->screen() != nullptr ? this->screen() : QGuiApplication::primaryScreen();
+    const QSize available = screen != nullptr ? screen->availableGeometry().adjusted(16, 32, -16, -16).size()
+                                              : QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    const QSize need = layout()->totalMinimumSize().boundedTo(available);
+    setMinimumSize(minimumSize().expandedTo(need));
+    if (width() < need.width() || height() < need.height()) resize(size().expandedTo(need));
 }
 
 QGroupBox *AppSettingsDialog::makeQrzAccountGroup(QWidget *parent)
@@ -2661,6 +2713,7 @@ void AppSettingsDialog::showEvent(QShowEvent *event)
     const QRect available = screen->availableGeometry().adjusted(16, 32, -16, -16);
     setMinimumSize(minimumSize().boundedTo(available.size()));
     resize(size().boundedTo(available.size()));
+    growToFitContent();
     const QPoint center = parentWidget() ? parentWidget()->frameGeometry().center() : available.center();
     QPoint topLeft = center - QPoint(width() / 2, height() / 2);
     topLeft.setX(qBound(available.left(), topLeft.x(), available.right() - width() + 1));

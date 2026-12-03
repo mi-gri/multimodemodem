@@ -114,6 +114,7 @@ private:
     QWidget *buildSettingsPage(InitialPage page);
     int addSettingsTab(InitialPage page, const QString &title, bool buildNow);
     void ensureSettingsTabBuilt(int index);
+    void growToFitContent();
     QWidget *makeUserQthMacrosPage();
     QWidget *makeAudioCatPage();
     QWidget *makeLogbookPage();
