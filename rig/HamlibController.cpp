@@ -28,14 +28,14 @@
 #ifdef M3_WITH_HAMLIB
 namespace {
 int diagnosticHamlibMessage(rig_debug_level_e level,rig_ptr_t,const char *format,va_list args) {
-    if(!SessionDiagnostics::instance().enabled())return 0;
+    if (!SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug)) return 0;
     const QString text=QString::vasprintf(format,args);
     SessionDiagnostics::instance().record("hamlib.trace",{{"level",int(level)},{"message",text}});
     return text.toUtf8().size();
 }
 void updateHamlibDiagnostics() {
     static std::once_flag install;std::call_once(install,[]{rig_set_debug_callback(diagnosticHamlibMessage,nullptr);});
-    static std::atomic<int> current{-1};const int enabled=SessionDiagnostics::instance().enabled()?1:0;
+    static std::atomic<int> current{-1};const int enabled=SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug) ? 1 : 0;
     if(current.exchange(enabled)!=enabled)rig_set_debug(enabled?RIG_DEBUG_CACHE:RIG_DEBUG_NONE);
 }
 }

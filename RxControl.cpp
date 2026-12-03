@@ -618,6 +618,8 @@ void MainWindow::handleModeChanged(const QString &modeName)
     };
     const QString ftPerfModeName = modeName.trimmed().toUpper();
     if (Ft8Mode::isFamilyMode(modeName)) {
+        if (m_rxRunning && m_ftCallerQueueMode != ftPerfModeName)
+            discardFtSlotsAfterChange(QStringLiteral("mode_change"), 0);
         if (!m_ftCallerQueueMode.isEmpty() && m_ftCallerQueueMode != ftPerfModeName) {
             clearFt8CallerQueue(QStringLiteral("FT mode changed"));
             m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();

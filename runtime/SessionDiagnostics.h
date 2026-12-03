@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "LogLevel.h"
 #include <QByteArray>
 #include <QJsonObject>
 #include <QString>
@@ -23,6 +24,11 @@ public:
     void stop();
     bool flush(int timeoutMs = 2000);
     bool enabled() const { return m_active.load(std::memory_order_relaxed); }
+    void setLevel(M3::LogLevel level) { m_level.store(level, std::memory_order_relaxed); }
+    bool recordsAt(M3::LogLevel required) const {
+        const auto level = m_level.load(std::memory_order_relaxed);
+        return enabled() && level != M3::LogLevel::Off && M3::logsAt(level, required);
+    }
     QString path() const;
     QString error() const;
     quint64 lost() const;
@@ -34,6 +40,7 @@ private:
     void run();
     const size_t m_limit;
     std::atomic<bool> m_active{false};
+    std::atomic<M3::LogLevel> m_level{M3::LogLevel::Detail};
     mutable std::mutex m_mutex;
     std::mutex m_control;
     std::condition_variable m_cv;

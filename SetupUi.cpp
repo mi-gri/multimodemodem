@@ -2345,7 +2345,10 @@ void MainWindow::setupProcessingConnections()
             },
             Qt::QueuedConnection);
 
-    connect(m_txAudioEngine, &TxAudioEngine::logMessage, this, &MainWindow::appendLog);
+    connect(m_txAudioEngine, &TxAudioEngine::logMessage, this, [this](const QString &message) {
+        appendLog(message, message.startsWith(QStringLiteral("TX audio underrun"))
+            ? M3::LogLevel::Error : M3::LogLevel::Detail);
+    });
     connect(m_txAudioEngine, &TxAudioEngine::textPositionChanged, this, [this](int position) {
         if (m_txRunning && m_activeTextTxEditor == m_txtCwTx && m_txtCwTx != nullptr)
             updateTextTxHighlight(0.0, position);
@@ -2537,7 +2540,7 @@ void MainWindow::setupProcessingConnections()
         connect(m_rigController, &HamlibController::errorOccurred,
                 this, [this](const QString &message) {
                     m_rigCatConnected = false;
-                    appendLog(QStringLiteral("CAT ERROR: ") + message);
+                    appendLog(QStringLiteral("CAT ERROR: ") + message, M3::LogLevel::Error);
                     updateRigControlStatusUi();
                 },
                 Qt::QueuedConnection);
@@ -2798,7 +2801,7 @@ void MainWindow::setupProcessingConnections()
             Qt::QueuedConnection);
     connect(m_ft8RxDecoder, &Ft8RxDecoder::runtimeDiagnostic,
             this, [this](const QString &message) {
-                appendLog(QStringLiteral("FT scheduler: ") + message);
+                appendLog(QStringLiteral("FT scheduler: ") + message, M3::LogLevel::Detail);
             },
             Qt::QueuedConnection);
 

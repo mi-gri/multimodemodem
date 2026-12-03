@@ -231,7 +231,8 @@ private:
     class WavelogClient *m_wavelogProbe = nullptr;
     QComboBox *m_comboUiTheme = nullptr;
     QComboBox *m_comboWaterfallMaxHz = nullptr;
-    QCheckBox *m_chkSessionDiagnostics = nullptr;
+    QComboBox *m_cmbProgramLogLevel = nullptr;
+    QComboBox *m_cmbRunLogLevel = nullptr;
     QLineEdit *m_editDiagnosticsFolder = nullptr;
     QCheckBox *m_chkUiUseThemeFont = nullptr;
     QCheckBox *m_chkShowStartMenu = nullptr;   // installation-wide (M3ConfigChooser), not part of AppSettings

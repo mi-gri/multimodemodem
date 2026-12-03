@@ -124,8 +124,36 @@ bool SessionDiagnostics::flush(int timeoutMs) {
     const auto request=++m_flushRequest;m_cv.notify_all();
     return m_cv.wait_for(l,std::chrono::milliseconds(timeoutMs),[&]{return m_flushDone>=request||!m_error.isEmpty();}) && m_error.isEmpty();
 }
+namespace {
+M3::LogLevel eventLogLevel(const QString &category, const QJsonObject &fields)
+{
+    using M3::LogLevel;
+    if (category == QLatin1String("runtime.log")) {
+        const int level = fields.value("level").toInt(int(LogLevel::Info));
+        return level == int(LogLevel::Safety) ? LogLevel::Error : M3::logLevelFromInt(level, LogLevel::Info);
+    }
+    if (category == QLatin1String("qt.message")) {
+        const auto type = static_cast<QtMsgType>(fields.value("severity").toInt());
+        if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) return LogLevel::Error;
+        return type == QtDebugMsg ? LogLevel::Debug : LogLevel::Info;
+    }
+    if (category == QLatin1String("build") || category == QLatin1String("cat.emitError") ||
+        category.endsWith(QLatin1String(".error")) || category.endsWith(QLatin1String(".underrun")) ||
+        category.endsWith(QLatin1String("_blocked")) || category.endsWith(QLatin1String("_abort")) ||
+        category.endsWith(QLatin1String("_refused")) || category.endsWith(QLatin1String(".blocked")) ||
+        category == QLatin1String("tx.ptt.deadline"))
+        return LogLevel::Error;
+    if (category == QLatin1String("hamlib.trace") || category == QLatin1String("ft.candidate"))
+        return LogLevel::Debug;
+    if (category.startsWith(QLatin1String("ft.")) || category.startsWith(QLatin1String("map.")) ||
+        category.startsWith(QLatin1String("ui.")) || category == QLatin1String("audio.block") ||
+        category == QLatin1String("cat.poll"))
+        return LogLevel::Detail;
+    return LogLevel::Info;
+}
+}
 void SessionDiagnostics::record(const QString &category,QJsonObject fields) {
-    if (!enabled()) return;
+    if (!enabled() || !recordsAt(eventLogLevel(category, fields))) return;
     fields.insert("event",category);fields.insert("utc",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
     fields.insert("steady_ns",QString::number(AudioBlock::steadyNowNs()));
     fields.insert("thread",QString::number(quintptr(QThread::currentThreadId()),16));
@@ -185,13 +213,14 @@ void SessionDiagnostics::run() {
     }
 }
 void SessionDiagnostics::audio(const QString &stage,const AudioBlock &block) {
-    if(!enabled())return;
+    if (!recordsAt(M3::LogLevel::Detail)) return;
     double power=0,peak=0;int clipped=0;
     for(float x:block.samples){power+=double(x)*x;peak=std::max(peak,std::abs(double(x)));if(std::abs(x)>=.995f)++clipped;}
     // Every audio block at every stage made recordings of gigabytes. Keep the
     // start of the capture, then about one block per second (the same block
     // at all stages, so its path stays traceable), and every clipped block.
-    if(block.captureSequence>50 && block.captureSequence%50!=0 && clipped==0)return;
+    if (!recordsAt(M3::LogLevel::Debug) && block.captureSequence > 50 &&
+        block.captureSequence % 50 != 0 && clipped == 0) return;
     record("audio.block",{{"stage",stage},{"sequence",QString::number(block.captureSequence)},{"generation",QString::number(block.captureGeneration)},{"first_index",QString::number(block.firstSampleIndex)},{"utc_ns",QString::number(block.firstSampleUtcNs)},{"capture_mono_ns",QString::number(block.firstSampleMonotonicNs)},{"span_ns",QString::number(block.captureSpanNs)},{"queued_ns",QString::number(block.enqueuedSteadyNs)},{"rate",block.sampleRate},{"samples",block.samples.size()},{"rms",block.samples.isEmpty()?0:std::sqrt(power/block.samples.size())},{"peak",peak},{"clipped",clipped},{"sha256",QString::fromLatin1(QCryptographicHash::hash(QByteArray::fromRawData(reinterpret_cast<const char*>(block.samples.constData()),block.samples.size()*int(sizeof(float))),QCryptographicHash::Sha256).toHex())}});
 }
 void SessionDiagnostics::settings(const AppSettings &s) {

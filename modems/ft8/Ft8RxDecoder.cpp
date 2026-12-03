@@ -2587,6 +2587,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                                           const QString &phaseLabel,
                                           std::shared_ptr<const M3Ft::PreparedAnalysis> prepared)
 {
+    if (slotStartUtc.toMSecsSinceEpoch() < m_liveSlotCutoffUtcMs.load()) return;
     bool expected = false;
     if (!m_decodeJobActive.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         const qint64 startedMs = m_decodeJobStartedUtcMs.load(std::memory_order_acquire);
@@ -2678,6 +2679,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                 auto publishBatch = [this, &slotStartUtc, generation, &emittedCount](
                     const QVector<Decode> &batch, const QString &batchPhase) {
                     if (decodeCancellationRequested() ||
+                        slotStartUtc.toMSecsSinceEpoch() < m_liveSlotCutoffUtcMs.load() ||
                         generation != m_decodeGeneration.load(std::memory_order_acquire)) return;
                     emit decodeBatchStarted(slotStartUtc.toMSecsSinceEpoch(), batchPhase);
                     for (const Decode &decode : batch) {
@@ -2694,6 +2696,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                 QSet<QString> presented;
                 std::function<void(const QVector<Decode> &)> progressPublisher =
                     [this, &publishBatch, &phase, &slotStartUtc, generation, &presented](const QVector<Decode> &batch) {
+                        if (slotStartUtc.toMSecsSinceEpoch() < m_liveSlotCutoffUtcMs.load()) return;
                         if (batch.isEmpty() || decodeCancellationRequested() ||
                             generation != m_decodeGeneration.load(std::memory_order_acquire)) return;
                         if (m_qsoDeadlineActive.load(std::memory_order_acquire)) {
@@ -2720,6 +2723,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                                                            progressPublisher);
 
                 if (!decodeCancellationRequested() &&
+                    slotStartUtc.toMSecsSinceEpoch() >= m_liveSlotCutoffUtcMs.load() &&
                     generation == m_decodeGeneration.load(std::memory_order_acquire)) {
                     publishBatch(decodes, phase);
                     if (phase == QStringLiteral("boundary") && stats.referenceCutoff && !stats.offline &&
@@ -8313,8 +8317,8 @@ void Ft8RxDecoder::startLateReferenceRecovery(const QVector<double> &samples, co
     if (m_latePool->activeThreadCount() > 0) return;   // never queue behind a running late job
     const qint64 deadline = slot.toMSecsSinceEpoch() + slotMs + lateDecodeWindowMs(slotMs);
     m_latePool->start([this, samples, slot, known, generation, deadline, phase] {
-        auto cancelled = [this, generation] {
-            return m_lateDecodeStop.load(std::memory_order_acquire) || decodeCancellationRequested() ||
+        auto cancelled = [this, generation, slot] {
+            return slot.toMSecsSinceEpoch() < m_liveSlotCutoffUtcMs.load() || m_lateDecodeStop.load(std::memory_order_acquire) || decodeCancellationRequested() ||
                    !m_lateDecodeEnabled.load(std::memory_order_acquire) ||
                    generation != m_decodeGeneration.load(std::memory_order_acquire);
         };

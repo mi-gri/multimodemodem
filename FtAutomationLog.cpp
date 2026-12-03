@@ -45,6 +45,10 @@ QString MainWindow::ftAutomationWaitReason() const
 void MainWindow::traceFtAutomation(const QString &action, const QString &reason,
                                   QJsonObject details, bool coalesce)
 {
+    auto &diagnostics = SessionDiagnostics::instance();
+    const bool logText = M3::logsAt(m_settings.programLogLevel, M3::LogLevel::Debug);
+    const bool logRun = diagnostics.recordsAt(M3::LogLevel::Detail);
+    if (!logText && !logRun) return;
     const bool autoQso = m_chkFt8FullAutoQso && m_chkFt8FullAutoQso->isChecked();
     const QString originalTrace = details.value("trace_id").toString();
     if (!m_ft8AutoModeEnabled && !autoQso && m_ftAutomationTraceId.isEmpty() && originalTrace.isEmpty()) return;
@@ -85,17 +89,14 @@ void MainWindow::traceFtAutomation(const QString &action, const QString &reason,
         const int index = details.value("decision_action").toInt(-1);
         if (index >= 0 && index < 7) details.insert("decision_name",QString::fromLatin1(names[index]));
     }
-    const auto compact = QJsonDocument(details).toJson(QJsonDocument::Compact);
     if (coalesce) {
         const QString key = action + QLatin1Char('|') + reason + QLatin1Char('|') + details.value("candidate_call").toString();
         const auto now = QDateTime::currentMSecsSinceEpoch();
         const auto it = m_ftAutomationLastTrace.constFind(key);
-        if (it != m_ftAutomationLastTrace.cend() && it->first == compact && now - it->second < 30000) return;
+        if (it != m_ftAutomationLastTrace.cend() && it->first == details && now - it->second < 30000) return;
         if (m_ftAutomationLastTrace.size() >= 256) m_ftAutomationLastTrace.clear();
-        m_ftAutomationLastTrace.insert(key, qMakePair(compact, now));
+        m_ftAutomationLastTrace.insert(key, qMakePair(details, now));
     }
-    // Text is always available in Runtime log and its export. The same fields
-    // are machine-readable in the optional complete .jsonl.gz session log.
-    appendLog(QStringLiteral("FT automation: ") + QString::fromUtf8(compact));
-    SessionDiagnostics::instance().record("ft.automation", details);
+    if (logText) appendLog(QStringLiteral("FT automation: ") + QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Compact)), M3::LogLevel::Debug);
+    if (logRun) diagnostics.record("ft.automation", details);
 }

@@ -693,8 +693,12 @@ void MainWindow::handleRigFrequencyChanged(double frequencyHz)
             }
         }
     }
-    if (ftBandChanged || (previousFrequencyHz > 0.0 && previousFtBand != band))
+    if (previousFrequencyHz > 0.0 && previousFtBand != band && m_ftHistoryBand == band) {
+        // The band selector can archive the rows before the rig has reached the new band.
+        discardFtSlotsAfterChange(QStringLiteral("band_change"), 1000);
+    } else if (ftBandChanged || (previousFrequencyHz > 0.0 && previousFtBand != band)) {
         retireFtBandHistory(previousFtBand, band);
+    }
 
     // Keep the runtime log useful without printing every 1 Hz tuning step:
     // record the initial CAT read, substantial QSYs, and every band change.

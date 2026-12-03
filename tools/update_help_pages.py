@@ -1568,7 +1568,9 @@ for _lang in LANGUAGE_NAMES:
     _title, _original = PAGES[_lang]['ft8_ft4.html']
     _shortcut = 'Strg+0' if _lang == 'de' else 'Ctrl+0'
     _stage_zero = FT_UI_TEXT['ft_auto_status_none'][_lang]
-    PAGES[_lang]['ft8_ft4.html'] = (_title, _original + f'\n<p>{_stage_zero} ({_shortcut})</p>')
+    _continuation = FT_UI_TEXT['ft_stage_zero_active_qso'][_lang]
+    _skip_tx1 = FT_UI_TEXT['ft_skip_nonstandard_tip'][_lang]
+    PAGES[_lang]['ft8_ft4.html'] = (_title, _original + f'\n<p>{_stage_zero} ({_shortcut}) {_continuation}</p><p>{_skip_tx1}</p>')
 
 from ft_gpu_decode_help import GPU_DECODE
 for _lang, _body in GPU_DECODE.items():

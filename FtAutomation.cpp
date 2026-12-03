@@ -1271,7 +1271,7 @@ bool MainWindow::startFt8FullAutoQsoFromCandidate(const Ft8FullAutoCqCandidate &
         QMetaObject::invokeMethod(m_ft8RxDecoder, "setQsoDeadlineActive", Qt::QueuedConnection, Q_ARG(bool, true));
     }
     updateCatRotatorQsoTarget(QStringLiteral("AutoQSO selected CQ from %1").arg(call));
-    const int answerRow = ft8AnswerStartRow();   // Tx2, or Tx3 with Tx2 skipped
+    const int answerRow = ft8AnswerStartRow(call);   // Tx2, or Tx3 with Tx2 skipped
     m_ftSession.state = answerRow == FtStandardMessageSet::Tx3Report ? Ft8SequencerState::SendingReport
                                                                       : Ft8SequencerState::SendingLocator;
     m_ftSession.haveLastSnr = true;

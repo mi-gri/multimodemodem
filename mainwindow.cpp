@@ -124,6 +124,7 @@
 #include <limits>
 #include <QProgressBar>
 #include <QPlainTextEdit>
+#include <QStatusBar>
 #include <QLabel>
 #include <QLCDNumber>
 #include <QImageReader>
@@ -447,7 +448,11 @@ MainWindow::MainWindow(QWidget *parent)
     // could only be clicked off, never on.
     m_settings.ft8CqRepeat = false;
     m_rxUiAudioDispatcher->setObjectName("rx-ui");m_dspAudioDispatcher->setObjectName("rx-dsp");
-    if(m_settings.sessionDiagnosticsEnabled && !SessionDiagnostics::instance().enabled())SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder);
+    auto &sessionLog = SessionDiagnostics::instance();
+    sessionLog.setLevel(m_settings.runLogLevel);
+    if (m_settings.runLogLevel != M3::LogLevel::Off && !sessionLog.enabled())
+        sessionLog.start(m_settings.sessionDiagnosticsFolder);
+    setupProgramLogMenu(ui->txtLog);
     SessionDiagnostics::instance().settings(m_settings);
     // GUI lag monitor: a 100 ms timer that fires late means the GUI thread was
     // blocked. Recorded with the visible page so stalls (e.g. CAT results
@@ -664,6 +669,8 @@ MainWindow::MainWindow(QWidget *parent)
         last=state;
     });diagnosticHealthTimer->start(1000);
     appendLog("MM started.");
+    if (m_settings.runLogLevel == M3::LogLevel::Off)
+        statusBar()->showMessage(uiTextFromSource("text", QStringLiteral("Runlog off: no session diagnostics available.")), 15000);
     appendLog(QStringLiteral("%1 %2 | %3 | source %4 | commit %5").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING), M3Identity::buildLabel(), QStringLiteral(M3_SOURCE_REVISION), QStringLiteral(M3_BUILD_COMMIT)));
     appendLog("Settings file: " + AppSettings::settingsFilePath());
     if (M3Installation::startupMenuUsed())

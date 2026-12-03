@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <QStyle>
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The one FT queue: stations that called me, CQs of Auto mode and CQs the operator added.
 // (File name kept from the former manual CQ list.)
@@ -133,6 +135,11 @@ void MainWindow::showFtCqWorkList()
         m_ftQueueWaitOnly->setChecked(m_settings.ftWaitOnlyThese);
         connect(m_ftQueueWaitOnly,&QCheckBox::toggled,this,[this](bool on){setFtWaitOnlyThese(on);});
         layout->addWidget(m_ftQueueWaitOnly);
+        auto *wantedStatus = new QLabel(m_ftCqDialog);
+        wantedStatus->setObjectName(QStringLiteral("ftQueueWantedStatus"));
+        wantedStatus->setWordWrap(true);
+        layout->addWidget(wantedStatus);
+        connect(m_ftCqTable, &QTableWidget::itemSelectionChanged, this, &MainWindow::updateFtQueueWantedUi);
         buttons->addWidget(next);buttons->addWidget(keep);buttons->addWidget(wait);buttons->addWidget(remove);buttons->addWidget(clear);buttons->addWidget(add);buttons->addStretch();buttons->addWidget(close);layout->addLayout(buttons);
         connect(close,&QPushButton::clicked,m_ftCqDialog,&QDialog::hide);
         connect(add,&QPushButton::clicked,this,&MainWindow::addSelectedFtCqsToWorkList);
@@ -171,10 +178,20 @@ void MainWindow::showFtCqWorkList()
             for(const auto &i:m_ftCqTable->selectionModel()->selectedRows()){
                 auto *cell=m_ftCqTable->item(i.row(),2);if(!cell)continue;
                 const QString call=cell->text().trimmed().toUpper();
-                if(isWaitedStation(call)){for(int k=list.size()-1;k>=0;--k)if(FtDecodedText::callMatches(call,list.at(k)))list.removeAt(k);}
-                else if(M3::isWaitListCall(call)&&!list.contains(call))list<<call;
+                if (isWaitedStation(call)) {
+                    list.erase(std::remove_if(list.begin(), list.end(), [&call](const QString &wanted) {
+                        return FtDecodedText::callMatches(call, wanted);
+                    }), list.end());
+                    appendLog(uiText("ft_queue_wanted_removed", "Wanted: %1 removed.").arg(call));
+                } else if (M3::isWaitListCall(call) && !list.contains(call)) {
+                    list.append(call);
+                    appendLog(uiText("ft_queue_wanted_added", "Wanted: %1 added.").arg(call));
+                } else if (!M3::isWaitListCall(call)) {
+                    appendLog(uiText("ft_wait_rejected_log", "Not a callsign, ignored in the wanted list: %1").arg(call));
+                }
             }
-            setFtWaitStations(list);
+            if (list != m_settings.ftWaitStations) setFtWaitStations(list);
+            updateFtQueueWantedUi();
         });
         connect(remove,&QPushButton::clicked,this,[this]{
             QSet<QString> calls;
@@ -211,6 +228,23 @@ void MainWindow::showFtCqWorkList()
     }
     refreshFtCqWorkListUi();m_ftCqDialog->show();m_ftCqDialog->raise();m_ftCqDialog->activateWindow();
 }
+void MainWindow::updateFtQueueWantedUi()
+{
+    if (!m_ftCqDialog || !m_ftCqTable) return;
+    auto *button = m_ftCqDialog->findChild<QPushButton *>("ftQueueWait");
+    auto *status = m_ftCqDialog->findChild<QLabel *>("ftQueueWantedStatus");
+    const auto rows = m_ftCqTable->selectionModel()->selectedRows();
+    const bool allWanted = !rows.isEmpty() && std::all_of(rows.cbegin(), rows.cend(), [this](const QModelIndex &row) {
+        auto *cell = m_ftCqTable->item(row.row(), 2);
+        return cell && isWaitedStation(cell->text());
+    });
+    button->setText(allWanted ? uiText("ft_queue_unwant", "Remove Wanted mark") : uiText("ft_queue_wait", "Wanted"));
+    button->setEnabled(!rows.isEmpty());
+    status->setText(m_settings.ftWaitStations.isEmpty()
+        ? uiText("ft_queue_wanted_empty", "Select a station and click Wanted to mark it.")
+        : uiText("ft_queue_wanted_summary", "Wanted: %1").arg(m_settings.ftWaitStations.join(QStringLiteral(", "))));
+}
+
 void MainWindow::refreshFtCqWorkListUi()
 {
     if(m_btnFt8CallerList)m_btnFt8CallerList->setText(uiText("ft_queue_button","Queue (%1)").arg(m_workQueue.size()));
@@ -267,7 +301,9 @@ void MainWindow::refreshFtCqWorkListUi()
             auto *item=new QueueCell(cells[col].text);
             if(cells[col].sort.isValid())item->setData(kSortRole,cells[col].sort);
             if(grey)item->setForeground(m_ftCqTable->palette().brush(QPalette::Disabled,QPalette::Text));
-            if(e.pinned){QFont f=item->font();f.setBold(true);item->setFont(f);}
+            const bool wantedCall = col == 2 && isWaitedStation(e.call);
+            if (wantedCall) item->setIcon(m_ftCqTable->style()->standardIcon(QStyle::SP_DialogApplyButton));
+            if(e.pinned || wantedCall){QFont f=item->font();f.setBold(true);item->setFont(f);}
             m_ftCqTable->setItem(pos,col,item);
             if(selectedCalls.contains(e.call))item->setSelected(true);
         }
@@ -275,4 +311,5 @@ void MainWindow::refreshFtCqWorkListUi()
     m_ftCqTable->setSortingEnabled(true);
     if(sorted&&sortColumn>0)m_ftCqTable->sortByColumn(sortColumn,sortOrder);
     else m_ftCqTable->sortByColumn(0,Qt::AscendingOrder);
+    updateFtQueueWantedUi();
 }

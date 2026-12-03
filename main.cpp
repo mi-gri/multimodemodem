@@ -405,8 +405,11 @@ int main(int argc, char *argv[])
     SessionDiagnostics::installQtCapture();
     SessionDiagnosticsUiTap diagnosticUiTap;app.installEventFilter(&diagnosticUiTap);
     struct DiagnosticShutdown { ~DiagnosticShutdown(){SessionDiagnostics::instance().stop();SessionDiagnostics::restoreQtCapture();} } diagnosticShutdown;
-    if(bootSettings.sessionDiagnosticsEnabled) {
-        auto &log=SessionDiagnostics::instance();log.start(bootSettings.sessionDiagnosticsFolder);log.settings(bootSettings);
+    auto &log = SessionDiagnostics::instance();
+    log.setLevel(bootSettings.runLogLevel);
+    if (bootSettings.runLogLevel != M3::LogLevel::Off) {
+        log.start(bootSettings.sessionDiagnosticsFolder);
+        log.settings(bootSettings);
         log.record("build",{{"source",QStringLiteral(M3_SOURCE_REVISION)},{"build",QString::fromLatin1(M3Build::number())},{"label",M3Identity::buildLabel()},{"commit",QStringLiteral(M3_BUILD_COMMIT)}});
     }
 

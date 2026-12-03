@@ -2,6 +2,7 @@
 #define APPSETTINGS_H
 
 #include "../utils/UiThemeKeys.h"
+#include "../runtime/LogLevel.h"
 
 #include <QHash>
 #include <QMap>
@@ -22,7 +23,8 @@
 class AppSettings
 {
 public:
-    bool sessionDiagnosticsEnabled = false;
+    M3::LogLevel programLogLevel = M3::LogLevel::Info;
+    M3::LogLevel runLogLevel = M3::LogLevel::Detail;
     // Country file (cty.csv): optional weekly check on country-files.com.
     bool ctyWeeklyUpdate = false;
     bool logTechnicalComment = false;   // FT auto-log: write RX/TX audio frequency and last message into the ADIF comment

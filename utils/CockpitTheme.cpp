@@ -9,6 +9,10 @@
 #include <QIcon>
 #include <QComboBox>
 #include <QEvent>
+#include <QHelpEvent>
+#include <QTextLayout>
+#include <QTextDocument>
+#include <QToolTip>
 #include <QFrame>
 #include <QGroupBox>
 #include <QLabel>
@@ -32,6 +36,46 @@
 #include <QWidget>
 
 namespace {
+class CompactToolTips final : public QObject
+{
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() != QEvent::ToolTip) return false;
+        auto *widget = qobject_cast<QWidget *>(watched);
+        if (!widget || widget->toolTip().isEmpty()) return false;
+        QFont font = QApplication::font();
+        if (font.pointSizeF() > 0) font.setPointSizeF(qMax(7.0, font.pointSizeF() - 1.0));
+        else if (font.pixelSize() > 0) font.setPixelSize(qMax(9, font.pixelSize() - 1));
+        if (font != QToolTip::font()) QToolTip::setFont(font);
+
+        const QString text = widget->toolTip();
+        if (Qt::mightBeRichText(text)) return false;
+        QStringList wrapped;
+        for (const QString &paragraph : text.split(QLatin1Char('\n'))) {
+            if (paragraph.isEmpty()) {
+                wrapped.append(QString());
+                continue;
+            }
+            QTextLayout layout(paragraph, font);
+            QTextOption option;
+            option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+            layout.setTextOption(option);
+            layout.beginLayout();
+            for (auto line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+                line.setLineWidth(440);
+                wrapped.append(paragraph.mid(line.textStart(), line.textLength()).trimmed());
+            }
+            layout.endLayout();
+        }
+        QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), wrapped.join(QLatin1Char('\n')), widget);
+        return true;
+    }
+};
+
 
 QString g_activeThemeKey = QStringLiteral("avionica");
 bool g_themeApplied = false;
@@ -808,6 +852,11 @@ void applyCockpitTheme(QApplication &app)
     g_activeThemeKey = QStringLiteral("avionica");
     app.setPalette(paletteForTheme(themeSpec(g_activeThemeKey)));
     ensureThemeApplicationFilter(app);
+    if (!app.findChild<QObject *>(QStringLiteral("m3CompactToolTips"), Qt::FindDirectChildrenOnly)) {
+        auto *filter = new CompactToolTips(&app);
+        filter->setObjectName(QStringLiteral("m3CompactToolTips"));
+        app.installEventFilter(filter);
+    }
 
     app.setStyleSheet(QString::fromLatin1(R"QSS(
 /* MultiModeModem cockpit / avionics theme.  Embedded in code for Linux and MXE static builds. */

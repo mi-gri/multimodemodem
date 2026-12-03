@@ -783,7 +783,7 @@ private slots:
     void refreshFt8StandardMessages();
     void toggleFt8SkipLocatorAnswer();
     void updateFt8SkipLocatorRowStyle();
-    int ft8AnswerStartRow() const;
+    int ft8AnswerStartRow(const QString &dxCall);
     void fitFt8TxTableHeight();
     void keepAnsweringForOperatorPick();
     void clearFt8DxForBandChange();
@@ -943,6 +943,7 @@ private slots:
     void applyFt8DecodeFilter();
     void showFtCqWorkList();
     void refreshFtCqWorkListUi();
+    void updateFtQueueWantedUi();
     void processFtCqWorkList();
 
     /**
@@ -1749,9 +1750,10 @@ private:
     /**
      * @brief Appends a timestamped line to the log panel.
      */
-    void appendLog(const QString &message);
+    void appendLog(const QString &message, M3::LogLevel level = M3::LogLevel::Info);
+    void setupProgramLogMenu(QPlainTextEdit *logView);
     void showRuntimeLogDialog();
-    void appendRuntimeLogLine(const QString &line);
+    void appendRuntimeLogLine(const QString &line, M3::LogLevel level = M3::LogLevel::Info);
     void invokeRigConfigureFromSettings();
     void invokeRigSetFrequency(double frequencyHz);
     // SSTV below 10 MHz (or a frequency-list entry marked "LSB") runs on the
@@ -2634,7 +2636,7 @@ private:
     QLabel *m_lblFt8SessionQueue = nullptr;
     bool m_ft8AutoModeEnabled = false;  // Settings: Auto mode (Auto QSO) after the legal notice
     QString m_ftAutomationTraceId;
-    QHash<QString, QPair<QByteArray, qint64>> m_ftAutomationLastTrace;
+    QHash<QString, QPair<QJsonObject, qint64>> m_ftAutomationLastTrace;
     bool m_ft8OperatorStopLatched = false;
     // PSK Reporter: no spots for one mode period after a QSY (decodes of the old
     // band would get the new band's frequency).
@@ -2810,6 +2812,7 @@ private:
     QVector<double> m_ft8RecentDtSeconds;
 
     void retireFtBandHistory(const QString &previousBand, const QString &newBand);
+    void discardFtSlotsAfterChange(const QString &reason, qint64 settleMs);
     static void styleOldFtBandRow(QTableWidget *table, int row);
     static constexpr int kFtOtherBandRole = Qt::UserRole + 441;
     QString m_lastFt8RxTableUtc;

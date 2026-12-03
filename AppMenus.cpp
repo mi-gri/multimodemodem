@@ -124,6 +124,7 @@
 #include <limits>
 #include <QProgressBar>
 #include <QPlainTextEdit>
+#include <QScopedPointer>
 #include <QLabel>
 #include <QLCDNumber>
 #include <QImageReader>
@@ -423,6 +424,7 @@ void MainWindow::showRuntimeLogDialog()
         layout->setSpacing(6);
         m_runtimeLogText = new QPlainTextEdit(m_runtimeLogDialog);
         m_runtimeLogText->setReadOnly(true);
+        setupProgramLogMenu(m_runtimeLogText);
         m_runtimeLogText->setMaximumBlockCount(5000);
         m_runtimeLogText->setLineWrapMode(QPlainTextEdit::NoWrap);
         layout->addWidget(m_runtimeLogText, 1);
@@ -450,9 +452,31 @@ void MainWindow::showRuntimeLogDialog()
     m_runtimeLogDialog->activateWindow();
 }
 
-void MainWindow::appendRuntimeLogLine(const QString &line)
+void MainWindow::setupProgramLogMenu(QPlainTextEdit *logView)
 {
-    SessionDiagnostics::instance().record("runtime.log",{{"message",line}});
+    logView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(logView, &QPlainTextEdit::customContextMenuRequested, this, [this, logView](const QPoint &point) {
+        QScopedPointer<QMenu> menu(logView->createStandardContextMenu(point));
+        auto *levels = menu->addMenu(uiTextFromSource("text", QStringLiteral("Program log")));
+        const QStringList sources{"Off", "Errors", "Info", "Detail", "Debug"};
+        for (int i = 0; i < sources.size(); ++i) {
+            const auto level = static_cast<M3::LogLevel>(i);
+            auto *action = levels->addAction(uiTextFromSource("text", sources.at(i)));
+            action->setCheckable(true);
+            action->setChecked(level == m_settings.programLogLevel);
+            connect(action, &QAction::triggered, this, [this, level] {
+                m_settings.programLogLevel = level;
+                m_settings.save();
+            });
+        }
+        menu->exec(logView->viewport()->mapToGlobal(point));
+    });
+}
+
+void MainWindow::appendRuntimeLogLine(const QString &line, M3::LogLevel level)
+{
+    SessionDiagnostics::instance().record("runtime.log", {{"message", line}, {"level", int(level)}});
+    if (!M3::logsAt(m_settings.programLogLevel, level)) return;
     m_runtimeLogBuffer.append(line);
     constexpr int kMaximumRuntimeLogLines = 5000;
     constexpr int kRuntimeLogRetainedAfterTrim = 4500;
@@ -463,11 +487,15 @@ void MainWindow::appendRuntimeLogLine(const QString &line)
         m_runtimeLogText->appendPlainText(line);
 }
 
-void MainWindow::appendLog(const QString &message)
+void MainWindow::appendLog(const QString &message, M3::LogLevel level)
 {
+    auto &diagnostics = SessionDiagnostics::instance();
+    const auto runLevel = level == M3::LogLevel::Safety ? M3::LogLevel::Error : level;
+    const bool show = M3::logsAt(m_settings.programLogLevel, level);
+    if (!show && !diagnostics.recordsAt(runLevel)) return;
     const QString localized = localizedRuntimeText(QStringLiteral("log"), message);
     const QString timestamp = QDateTime::currentDateTime().toString("HH:mm:ss.zzz");
     const QString line = QString("[%1] %2").arg(timestamp, localized);
-    ui->txtLog->appendPlainText(line);
-    appendRuntimeLogLine(line);
+    if (show) ui->txtLog->appendPlainText(line);
+    appendRuntimeLogLine(line, level);
 }

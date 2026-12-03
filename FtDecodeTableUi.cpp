@@ -972,7 +972,7 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
     if (m_tableFt8TxMessages != nullptr) {
         // Tx1 skipped: start with the report - only with this line's own SNR (an own TX line has none: locator).
         if (preferredTxRow == FtStandardMessageSet::Tx2Locator && snrOk) {
-            preferredTxRow = ft8AnswerStartRow();
+            preferredTxRow = ft8AnswerStartRow(call);
             if (preferredTxRow == FtStandardMessageSet::Tx3Report) {
                 m_ftSession.reportSent = formatFt8SignalReport(selectedSnr, false);
                 refreshFt8StandardMessages();
@@ -1047,6 +1047,20 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
     }
 }
 
+void MainWindow::discardFtSlotsAfterChange(const QString &reason, qint64 settleMs)
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    m_ftHistoryBandChangedUtcMs = now + settleMs;
+    if (m_ft8RxDecoder) m_ft8RxDecoder->discardLiveSlotsBefore(m_ftHistoryBandChangedUtcMs);
+    if (!Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) return;
+    const auto profile = Ft8Mode::profileForMode(ui->cmbMode->currentText());
+    const qint64 firstSlot = now - now % profile.slotMs;
+    for (qint64 slot = firstSlot; slot < m_ftHistoryBandChangedUtcMs; slot += profile.slotMs) {
+        SessionDiagnostics::instance().record("ft.slot.discarded", {{"reason", reason},
+            {"slot_utc_ms", QString::number(slot)}, {"cutoff_utc_ms", QString::number(m_ftHistoryBandChangedUtcMs)}});
+    }
+}
+
 void MainWindow::retireFtBandHistory(const QString &previousBand, const QString &newBand)
 {
     const QString oldBand = m_ftHistoryBand.isEmpty() ? previousBand : m_ftHistoryBand;
@@ -1054,7 +1068,7 @@ void MainWindow::retireFtBandHistory(const QString &previousBand, const QString 
     if (oldBand == band) return; // A CAT readback can follow the same band selection.
 
     m_ftHistoryBand = band;
-    m_ftHistoryBandChangedUtcMs = QDateTime::currentMSecsSinceEpoch();
+    discardFtSlotsAfterChange(QStringLiteral("band_change"), 1000);
     m_lastFt8RxTableUtc.clear();
     m_ft8RecentLiveDecodeMs.clear();
     m_ft8RecentLiveDecodeSlots.clear();

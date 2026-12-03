@@ -223,7 +223,7 @@ void MainWindow::logAutoTxBandRefusal(const QString &key) const
     if (m_autoTxBlockLoggedKey == key) return;
     m_autoTxBlockLoggedKey = key;
     auto *self = const_cast<MainWindow *>(this);
-    self->appendLog(uiText("tx_band_auto_blocked_log", "Automatic TX paused: %1").arg(txBandRefusalReason()));
+    self->appendLog(uiText("tx_band_auto_blocked_log", "Automatic TX paused: %1").arg(txBandRefusalReason()), M3::LogLevel::Error);
     SessionDiagnostics::instance().record("tx.band.auto_blocked", {{"key", key}});
 }
 
@@ -236,7 +236,7 @@ void MainWindow::abortTxForSwr(double swr)
     const bool wsprOn = m_chkWsprTx != nullptr && m_chkWsprTx->isChecked();
     const QString text = uiText("tx_swr_abort_log", "SWR %1 above the limit %2: transmission stopped; automatic operation stays stopped until you start it again. Check antenna and tuner.")
                              .arg(swr, 0, 'f', 1).arg(m_settings.txSwrAbortLimit, 0, 'f', 1);
-    appendLog(text);
+    appendLog(text, M3::LogLevel::Safety);
     SessionDiagnostics::instance().record("tx.swr_abort", {{"swr", swr}, {"limit", m_settings.txSwrAbortLimit}});
     // Nothing automatic keys up again on the same antenna: FT stop latch, beacon off,
     // JS8 automation held (as by its watchdog) until the next operator action.

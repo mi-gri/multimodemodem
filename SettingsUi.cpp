@@ -125,6 +125,7 @@
 #include <limits>
 #include <QProgressBar>
 #include <QPlainTextEdit>
+#include <QStatusBar>
 #include <QLabel>
 #include <QLCDNumber>
 #include <QImageReader>
@@ -662,9 +663,15 @@ void MainWindow::applyAcceptedSettings(const AppSettings &accepted, const QList<
 
     const AppSettings oldSettings = m_settings;
     m_settings = accepted;
-    if(m_settings.sessionDiagnosticsEnabled && (!SessionDiagnostics::instance().enabled() || QDir(oldSettings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():oldSettings.sessionDiagnosticsFolder).absolutePath()!=QDir(m_settings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():m_settings.sessionDiagnosticsFolder).absolutePath())) {
-        if(!SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder))appendLog(SessionDiagnostics::instance().error());
-    } else if(!m_settings.sessionDiagnosticsEnabled)SessionDiagnostics::instance().stop();
+    SessionDiagnostics::instance().setLevel(m_settings.runLogLevel);
+    if (m_settings.runLogLevel != M3::LogLevel::Off && (!SessionDiagnostics::instance().enabled() || QDir(oldSettings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():oldSettings.sessionDiagnosticsFolder).absolutePath()!=QDir(m_settings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():m_settings.sessionDiagnosticsFolder).absolutePath())) {
+        if (!SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder))
+            appendLog(SessionDiagnostics::instance().error(), M3::LogLevel::Error);
+    } else if (m_settings.runLogLevel == M3::LogLevel::Off) {
+        SessionDiagnostics::instance().stop();
+        statusBar()->showMessage(uiTextFromSource("text", QStringLiteral("Runlog off: no session diagnostics available.")), 15000);
+    }
+    HamlibController::initializeDiagnosticTrace();
     SessionDiagnostics::instance().settings(m_settings);
     SessionDiagnostics::instance().record("resources",{{"cpu",M3Cpu::summary()},{"policy",M3Runtime::SystemResourceManager::instance().startupSummary()}});
     if (m_qrzLookupPanel) m_qrzLookupPanel->setAccountCredentials(m_settings.qrzUsername, m_settings.qrzPassword);

@@ -699,7 +699,10 @@ void MainWindow::setupFt8Page()
     nameStage(m_cmbAutoStage);
     connect(m_cmbAutoStage, QOverload<int>::of(&QComboBox::currentIndexChanged), m_cmbAutoStage,
             [this, nameStage](int) { nameStage(m_cmbAutoStage); });
-    m_cmbAutoStage->setToolTip(uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 No automatic transmitting (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue."));
+    QString stageTip = uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 No automatic transmitting (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue.");
+    stageTip.replace(QRegularExpression(QStringLiteral(" *; ([1-4] )")), QStringLiteral("\n\\1"));
+    m_cmbAutoStage->setToolTip(stageTip + QLatin1Char('\n') +
+        uiText("ft_stage_zero_active_qso", "Stage 0 stops automatic CQ series. A QSO already in progress continues through its normal sequence."));
     m_cmbAutoStage->setStyleSheet(QStringLiteral(
         "QComboBox#ftAutoStage { border: 2px solid #F28C00; border-radius: 4px; padding: 3px 6px; }"
         "QComboBox#ftAutoStage:disabled { border-color: palette(mid); }"));
@@ -1557,15 +1560,21 @@ void MainWindow::updateFt8SkipLocatorRowStyle()
         QFont font = item->font();
         font.setItalic(skip);
         item->setFont(font);
-        item->setToolTip(skip ? uiText("ft_skip_tx2_tip", "Tx1 is skipped: answers start with the report (Tx2). Ctrl+click switches Tx1 on again.")
-                              : uiText("ft_skip_tx2_tip_off", "Ctrl+click: skip Tx1 and answer directly with the report (Tx2)."));
+        item->setToolTip((skip ? uiText("ft_skip_tx2_tip", "Tx1 is skipped: answers start with the report (Tx2). Ctrl+click switches Tx1 on again.")
+                              : uiText("ft_skip_tx2_tip_off", "Ctrl+click: skip Tx1 and answer directly with the report (Tx2).")) + QLatin1Char('\n') + uiText("ft_skip_nonstandard_tip", "Tx1 can only be skipped when both callsigns are standard."));
     }
 }
 
 // The first message of an answer to a station: Tx2 (locator), or Tx3 (report) when Tx2 is skipped.
-int MainWindow::ft8AnswerStartRow() const
+int MainWindow::ft8AnswerStartRow(const QString &dxCall)
 {
-    return m_settings.ft8SkipLocatorAnswer ? int(FtStandardMessageSet::Tx3Report) : int(FtStandardMessageSet::Tx2Locator);
+    if (!m_settings.ft8SkipLocatorAnswer) return FtStandardMessageSet::Tx2Locator;
+    if (!FtStandardMessageSet::isStandardCall(stationCallsign()) ||
+        !FtStandardMessageSet::isStandardCall(dxCall)) {
+        appendLog(uiText("ft_skip_nonstandard", "Tx1 required: a non-standard callsign is in use."));
+        return FtStandardMessageSet::Tx2Locator;
+    }
+    return FtStandardMessageSet::Tx3Report;
 }
 
 void MainWindow::updateFtUtcClockVisibility(const QString &modeName)
@@ -1835,7 +1844,7 @@ void MainWindow::handleFt8DecodePerformance(const Ft8RxDecoder::PerfStats &stats
                   .arg(stats.ldpcTried)
                   .arg(stats.workerCount)
                   .arg(stats.liveWorkerTarget)
-                  .arg(stats.simdBackend.trimmed().isEmpty() ? QStringLiteral("portable") : stats.simdBackend));
+                  .arg(stats.simdBackend.trimmed().isEmpty() ? QStringLiteral("portable") : stats.simdBackend), M3::LogLevel::Detail);
 
     if (!stats.offline) {
         appendLog(uiText("ft_audio_timeline_log", "%1 audio timeline: blocks %2, boundary splits %3, sequence gaps %4, UTC pre-pad %5, gap %6 samples, overlap %7 samples, max block age %8 ms")
@@ -1888,7 +1897,7 @@ void MainWindow::handleFt8DecodePerformance(const Ft8RxDecoder::PerfStats &stats
                       .arg(m_ftDisplayDiagRowsUpdated)
                       .arg(m_ftDisplayDiagBlacklisted)
                       .arg(m_ftDisplayDiagRowsBefore)
-                      .arg(m_ftDisplayDiagRowsAfter));
+                      .arg(m_ftDisplayDiagRowsAfter), M3::LogLevel::Detail);
         if (stats.decodeCount > 0 &&
             m_ftDisplayDiagDecodeSignals > 0 &&
             (m_ftDisplayDiagRowsInserted + m_ftDisplayDiagRowsUpdated) <= 0) {

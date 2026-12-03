@@ -262,6 +262,7 @@ public slots:
     void setDriftRxOptions(bool enabled, double maxHzPerSec);
     // Atomic RF context: callable from the GUI without waiting for a decode.
     void setRadioFrequencyHz(double hz);
+    void discardLiveSlotsBefore(qint64 utcMs) { m_liveSlotCutoffUtcMs.store(utcMs); }
     void setGpuSyncEnabled(bool enabled);
     void setGpuDecodeEnabled(bool enabled);
     void analyzeAudioFile(const QString &filePath);
@@ -539,6 +540,7 @@ private:
     bool m_gpuValidated[2] = {false,false}, m_gpuRejected[2] = {false,false};
     unsigned m_gpuBatches[2] = {0,0};
     std::atomic<double> m_radioFrequencyHz {0.0};
+    std::atomic<qint64> m_liveSlotCutoffUtcMs {0};
     bool m_driftRxEnabled = false;
     double m_driftMaxHzPerSec = 2.0;
     bool m_pendingDriftOptions = false;

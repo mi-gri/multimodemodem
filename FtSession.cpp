@@ -207,6 +207,7 @@ using namespace m3mw;
 
 void MainWindow::handleFt8DecodeBatchStarted(qint64 slotStartUtcMs, const QString &phase)
 {
+    if (!m_offlineAnalysisActive && slotStartUtcMs > 0 && slotStartUtcMs < m_ftHistoryBandChangedUtcMs) return;
     m_ft8DecodeBatchActive = true;
     m_ft8DecodeBatchSlotStartUtcMs = slotStartUtcMs;
     m_ft8DecodeBatchPhase = phase;
@@ -324,6 +325,17 @@ void MainWindow::queueFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
 
 void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QString &phase)
 {
+    if (!m_offlineAnalysisActive && slotStartUtcMs > 0 && slotStartUtcMs < m_ftHistoryBandChangedUtcMs) {
+        if (m_ft8DecodeBatchSlotStartUtcMs == slotStartUtcMs) {
+            m_ft8PendingDisplayBatch.clear();
+            m_ft8PendingSequencerBatch.clear();
+            m_ft8DeferredDecodeLogs.clear();
+            m_ft8DecodeBatchActive = false;
+            m_ft8DecodeBatchSlotStartUtcMs = 0;
+            m_ft8DecodeBatchPhase.clear();
+        }
+        return;
+    }
 
     // Apply all visual rows in one GUI transaction. Decoder rows were queued
     // while the batch was active, so the table, log, overlays and scroll bar do
@@ -363,7 +375,7 @@ void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QStri
     if (uiBatchMs > 25.0) {
         appendLog(QStringLiteral("FT UI batch: %1 row(s) presented in %2 ms")
                       .arg(displayBatch.size())
-                      .arg(uiBatchMs, 0, 'f', 1));
+                      .arg(uiBatchMs, 0, 'f', 1), M3::LogLevel::Detail);
     }
 
     const QVector<Ft8RxDecoder::Decode> sequencerBatch = m_ft8PendingSequencerBatch;

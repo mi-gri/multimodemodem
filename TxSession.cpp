@@ -263,7 +263,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         if (!m_directPttBlockLogged) {
             m_directPttBlockLogged = true;
             appendLog(uiText("ptt_serial_release_blocked", "TX blocked: the serial PTT release on %1 was not confirmed. Reconnect the adapter and press Stop, or change the PTT settings.")
-                          .arg(m_directPttPortName));
+                          .arg(m_directPttPortName), M3::LogLevel::Error);
         }
         completion(false); return;
     }
@@ -351,7 +351,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     if (portName.isEmpty()) {
         const QString reason = uiText("tx_ptt_serial_port_missing",
                                       "Serial PTT is selected, but no RTS/DTR serial port is configured. Select a serial PTT port in Settings, or set PTT method to None only if you intentionally want audio-only TX.");
-        appendLog("TX PTT failed: " + reason);
+        appendLog("TX PTT failed: " + reason, M3::LogLevel::Error);
         showTxBlockedWarning(QStringLiteral("TX/PTT"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -360,7 +360,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     }
 
     if (!releaseDirectPtt()) {
-        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
         return false;
     }
 
@@ -374,7 +374,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     if (!m_pttSerial.open(QIODevice::ReadWrite)) {
         const QString reason = uiText("tx_ptt_serial_open_failed",
                                       "Serial PTT could not open %1: %2").arg(portName, m_pttSerial.errorString());
-        appendLog("TX PTT failed: " + reason);
+        appendLog("TX PTT failed: " + reason, M3::LogLevel::Error);
         showTxBlockedWarning(QStringLiteral("TX/PTT"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -397,9 +397,9 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         const QString reason = uiText("tx_ptt_serial_line_failed",
                                       "Serial PTT could not assert %1 on %2: %3")
             .arg(useDtr ? QStringLiteral("DTR") : QStringLiteral("RTS"), portName, m_pttSerial.errorString());
-        appendLog("TX PTT failed: " + reason);
+        appendLog("TX PTT failed: " + reason, M3::LogLevel::Error);
         if (!releaseDirectPtt())
-            appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+            appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
         showTxBlockedWarning(QStringLiteral("TX/PTT"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -434,7 +434,7 @@ void MainWindow::unkeyPttAfterTx()
 
     const bool directReleased = releaseDirectPtt();
     if (!directReleased)
-        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
     if (m_rigController != nullptr) {
         auto *controller = m_rigController;
         QMetaObject::invokeMethod(controller, [controller] { controller->setExternalTransmit(false); },
@@ -489,7 +489,7 @@ void MainWindow::keyPttForTxWithSplit(bool split, int logicalTxHz, std::function
     if(!split){keyPttForTx(std::move(completion));return;}
     prepareFtSplitForTx([this,completion](bool ok){
         if(!ok){
-            appendLog(QStringLiteral("TX aborted: CAT split preparation failed or timed out."));
+            appendLog(QStringLiteral("TX aborted: CAT split preparation failed or timed out."), M3::LogLevel::Error);
             completion(false);
             return;
         }
@@ -519,9 +519,9 @@ void MainWindow::prepareFtSplitForTx(std::function<void(bool)> completion, int l
                 // A newer transmission plan (e.g. the reply that just arrived) cancels the preparation made for the old
                 // one: nothing failed, the new plan prepares the split itself.
                 if(requestGeneration!=m_txRequestGeneration)
-                    appendLog(uiText("tx_split_request_replaced_log","CAT split preparation of the earlier transmission plan was cancelled because a newer plan replaced it (no error)."));
+                    appendLog(uiText("tx_split_request_replaced_log","CAT split preparation of the earlier transmission plan was cancelled because a newer plan replaced it (no error)."), M3::LogLevel::Error);
                 else
-                    appendLog(QStringLiteral("FT TX aborted: asynchronous CAT split preparation failed or timed out."));
+                    appendLog(QStringLiteral("FT TX aborted: asynchronous CAT split preparation failed or timed out."), M3::LogLevel::Error);
             }
             completion(ok);
         });
@@ -1138,7 +1138,7 @@ QString MainWindow::selectedAudioOutputLabel() const
 void MainWindow::loadTxImage()
 {
     if (m_txRunning) {
-        appendLog("Load TX image blocked: TX is active.");
+        appendLog("Load TX image blocked: TX is active.", M3::LogLevel::Error);
         return;
     }
 
@@ -1162,7 +1162,7 @@ void MainWindow::loadTxImage()
         QMessageBox::warning(this,
                              M3I18n::text(QStringLiteral("Load TX image failed")),
                              M3I18n::text(QStringLiteral("Unable to load the selected image file.")));
-        appendLog("TX image load failed: " + reader.errorString());
+        appendLog("TX image load failed: " + reader.errorString(), M3::LogLevel::Error);
         return;
     }
 
@@ -1185,18 +1185,18 @@ void MainWindow::loadTxImage()
 
 void MainWindow::startImageTx()
 {
-    if (m_cwKeyReleaseFailed) { appendLog("TX blocked: CW KEY release was not confirmed. Press Stop to retry release."); return; }
+    if (m_cwKeyReleaseFailed) { appendLog("TX blocked: CW KEY release was not confirmed. Press Stop to retry release.", M3::LogLevel::Safety); return; }
     if (m_directPttReleaseFailed) {
-        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."));
+        appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
         return;
     }
     if (m_txPreparationPending) return;
     if (m_catCommand->busy()) {
-        appendLog("TX blocked: CAT/PTT recovery is still in progress. Retry after it completes.");
+        appendLog("TX blocked: CAT/PTT recovery is still in progress. Retry after it completes.", M3::LogLevel::Safety);
         return;
     }
     if (m_ftSplitRestoreFailed || m_catCommand->faulted()) {
-        appendLog("TX blocked: CAT/PTT release was not confirmed. Press Stop to retry recovery.");
+        appendLog("TX blocked: CAT/PTT release was not confirmed. Press Stop to retry recovery.", M3::LogLevel::Safety);
         return;
     }
     if (m_shutdownInProgress || m_runtimeShutdownComplete) {
@@ -1209,7 +1209,7 @@ void MainWindow::startImageTx()
     }
 
     if (m_offlineAnalysisActive) {
-        appendLog("TX blocked: WAV analysis is active.");
+        appendLog("TX blocked: WAV analysis is active.", M3::LogLevel::Error);
         return;
     }
 
@@ -1239,7 +1239,7 @@ void MainWindow::startImageTx()
                                (m_audioEngine != nullptr && m_audioEngine->isRunning());
 
     if (liveRxRunning && !textMode) {
-        appendLog("TX blocked: stop RX before image/video transmission.");
+        appendLog("TX blocked: stop RX before image/video transmission.", M3::LogLevel::Error);
         QMessageBox::information(this,
                                  M3I18n::text(QStringLiteral("TX blocked")),
                                  M3I18n::text(QStringLiteral("Stop RX before starting WEFAX/SSTV image TX. Text modes can pause and resume RX automatically.")));
@@ -1487,7 +1487,7 @@ void MainWindow::startImageTx()
     if (ft8Mode && m_ftTxWorker != nullptr) {
         m_ftTxWorkerRunning = true;
         m_ftTxActiveRequest=m_ftTxWorker->newRequest();
-        appendLog("FT timing: handing prepared waveform to dedicated FT TX worker thread.");
+        appendLog("FT timing: handing prepared waveform to dedicated FT TX worker thread.", M3::LogLevel::Detail);
         const auto owned = std::make_shared<std::unique_ptr<TxModulator>>(std::move(modulator));
         auto *worker = m_ftTxWorker;
         const auto request = m_ftTxActiveRequest;
@@ -1510,7 +1510,7 @@ void MainWindow::startImageTx()
         setReceiverRunning(false);
         const QString reason = uiText("tx_audio_start_failed",
                                       "TX audio output could not be started. Check Settings -> Audio/PTT, the selected TX audio device and operating-system audio permissions.");
-        appendLog("TX start failed: " + reason);
+        appendLog("TX start failed: " + reason, M3::LogLevel::Error);
         showTxBlockedWarning(QStringLiteral("TX"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -1592,7 +1592,7 @@ void MainWindow::prearmFtPreparedSlotTransmit()
     }
 
     if (m_offlineAnalysisActive) {
-        appendLog("FT TX pre-arm blocked: WAV analysis is active.");
+        appendLog("FT TX pre-arm blocked: WAV analysis is active.", M3::LogLevel::Error);
         return;
     }
 
@@ -1676,7 +1676,7 @@ void MainWindow::prearmFtPreparedSlotTransmit()
         const qint64 deadline = m_pendingFt8TxPlan.tune ? 0 : pendingFt8AudioStartDeadlineUtcMs();
         const qint64 latestKeyUtcMs = deadline > 0 ? deadline - kPttKeyMarginMs : 0;
         if (latestKeyUtcMs > 0 && QDateTime::currentMSecsSinceEpoch() >= latestKeyUtcMs) {
-            appendLog(uiText("ft_ptt_too_late_log", "FT TX: CAT preparation finished too close to the audio deadline; PTT stays off for this slot."));
+            appendLog(uiText("ft_ptt_too_late_log", "FT TX: CAT preparation finished too close to the audio deadline; PTT stays off for this slot."), M3::LogLevel::Safety);
             complete(false);
             return;
         }
@@ -1697,7 +1697,7 @@ void MainWindow::startFtPreparedSlotTransmit()
     }
 
     if (m_offlineAnalysisActive) {
-        appendLog("FT TX blocked: WAV analysis is active.");
+        appendLog("FT TX blocked: WAV analysis is active.", M3::LogLevel::Error);
         return;
     }
 
@@ -1747,7 +1747,7 @@ void MainWindow::startFtPreparedSlotTransmit()
     }
 
     if (!m_pendingFt8PttPrearmed) {
-        appendLog("FT timing: audio-start event arrived before PTT pre-arm; pre-arming immediately.");
+        appendLog("FT timing: audio-start event arrived before PTT pre-arm; pre-arming immediately.", M3::LogLevel::Detail);
         prearmFtPreparedSlotTransmit();
     }
     if(!m_pendingFt8PttPrearmed || !m_pendingFt8PttKeyed) {
@@ -1775,7 +1775,7 @@ void MainWindow::startFtPreparedSlotTransmit()
                                (m_audioEngine != nullptr && m_audioEngine->isRunning());
     if (liveRxRunning) {
         if (m_audioEngine != nullptr) {
-            appendLog("FT timing: RX audio stop requested at UTC boundary for FT TX.");
+            appendLog("FT timing: RX audio stop requested at UTC boundary for FT TX.", M3::LogLevel::Detail);
             requestAudioInputStop();
         }
         if (m_ft8RxDecoder != nullptr) {
@@ -2116,7 +2116,7 @@ void MainWindow::handleTxStopped()
         const bool ftLowLatencyReturn = Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
         const int rxRestartDelayMs = (ftLowLatencyReturn || fastResumeCwRtty) ? 0 : 250;
         if (ftLowLatencyReturn) {
-            appendLog("FT timing: TX complete, PTT off requested, immediate RX restart requested.");
+            appendLog("FT timing: TX complete, PTT off requested, immediate RX restart requested.", M3::LogLevel::Detail);
         }
         QTimer::singleShot(rxRestartDelayMs, this, [this]() {
             if (!m_txRunning && !m_offlineAnalysisActive) {

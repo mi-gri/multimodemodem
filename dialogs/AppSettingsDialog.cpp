@@ -195,7 +195,7 @@ QList<RotatorModelPreset> buildRotatorPresets()
     QSet<int> seen;
 
 #ifdef M3_WITH_HAMLIB
-    rig_set_debug(SessionDiagnostics::instance().enabled()?RIG_DEBUG_CACHE:RIG_DEBUG_NONE);
+    rig_set_debug(SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug) ? RIG_DEBUG_CACHE : RIG_DEBUG_NONE);
     rot_load_all_backends();
     HamlibRotatorPresetBuildContext ctx;
     ctx.presets = &presets;
@@ -1820,10 +1820,26 @@ QWidget *AppSettingsDialog::makeDiagnosticsPage()
     layout->setContentsMargins(10,10,10,10);
     auto *diagnostics = new QGroupBox(L(QStringLiteral("Session diagnostics")), holder);
     auto *diagnosticLayout = new QVBoxLayout(diagnostics);
-    m_chkSessionDiagnostics = new QCheckBox(L(QStringLiteral("Record complete session diagnostics to a file")), diagnostics);
-    m_chkSessionDiagnostics->setObjectName("sessionDiagnosticsEnabled");
-    m_chkSessionDiagnostics->setChecked(m_initialSettings.sessionDiagnosticsEnabled);
-    diagnosticLayout->addWidget(m_chkSessionDiagnostics);
+    auto *levels = new QFormLayout;
+    const auto addLevel = [this, diagnostics, levels](const QString &label, const char *name, M3::LogLevel selected) {
+        auto *combo = new QComboBox(diagnostics);
+        combo->setObjectName(QString::fromLatin1(name));
+        combo->addItems({L(QStringLiteral("Off")), L(QStringLiteral("Errors")), L(QStringLiteral("Info")),
+                         L(QStringLiteral("Detail")), L(QStringLiteral("Debug"))});
+        combo->setCurrentIndex(int(selected));
+        levels->addRow(label, combo);
+        return combo;
+    };
+    m_cmbProgramLogLevel = addLevel(L(QStringLiteral("Program log")), "programLogLevel", m_initialSettings.programLogLevel);
+    m_cmbRunLogLevel = addLevel(L(QStringLiteral("Runlog")), "runLogLevel", m_initialSettings.runLogLevel);
+    diagnosticLayout->addLayout(levels);
+    auto *offHint = new QLabel(L(QStringLiteral("Runlog off: no session diagnostics available.")), diagnostics);
+    offHint->setWordWrap(true);
+    diagnosticLayout->addWidget(offHint);
+    offHint->setVisible(m_cmbRunLogLevel->currentIndex() == int(M3::LogLevel::Off));
+    connect(m_cmbRunLogLevel, QOverload<int>::of(&QComboBox::currentIndexChanged), offHint, [offHint](int index) {
+        offHint->setVisible(index == int(M3::LogLevel::Off));
+    });
     auto *folderRow = new QHBoxLayout;
     m_editDiagnosticsFolder = new QLineEdit(diagnostics);
     m_editDiagnosticsFolder->setObjectName("sessionDiagnosticsFolder");
@@ -1837,7 +1853,7 @@ QWidget *AppSettingsDialog::makeDiagnosticsPage()
         const QString folder=QFileDialog::getExistingDirectory(this,L(QStringLiteral("Session diagnostics")),m_editDiagnosticsFolder->text());
         if(!folder.isEmpty())m_editDiagnosticsFolder->setText(folder);
     });
-    auto *diagnosticHint = new QLabel(L(QStringLiteral("Records audio timing, decoder attempts, messages, CAT, TX and UI events. Saved directly as compressed .jsonl.gz without omitting events. Audio samples use the separate WAV recorder. Changes apply with OK.")), diagnostics);
+    auto *diagnosticHint = new QLabel(L(QStringLiteral("The Runlog is saved as compressed .jsonl.gz. Detail includes automation and timing. Debug adds CAT traces and every audio block and returns to Detail on restart. Changes apply with OK.")), diagnostics);
     diagnosticHint->setWordWrap(true);diagnosticLayout->addWidget(diagnosticHint);
     auto *diagnosticStatus = new QLabel(diagnostics);diagnosticStatus->setObjectName("sessionDiagnosticsStatus");diagnosticStatus->setWordWrap(true);diagnosticLayout->addWidget(diagnosticStatus);
     diagnosticStatus->setTextFormat(Qt::PlainText);
@@ -2883,7 +2899,8 @@ void AppSettingsDialog::setRotatorConnectionStatus(int profileIndex, bool connec
 void AppSettingsDialog::collectSettings()
 {
     AppSettings merged = m_initialSettings;
-    if(m_chkSessionDiagnostics)merged.sessionDiagnosticsEnabled=m_chkSessionDiagnostics->isChecked();
+    if (m_cmbProgramLogLevel) merged.programLogLevel = M3::logLevelFromInt(m_cmbProgramLogLevel->currentIndex(), M3::LogLevel::Info);
+    if (m_cmbRunLogLevel) merged.runLogLevel = M3::logLevelFromInt(m_cmbRunLogLevel->currentIndex(), M3::LogLevel::Detail);
     if(m_editDiagnosticsFolder)merged.sessionDiagnosticsFolder=m_editDiagnosticsFolder->text();
     if (m_editQrzUsername) merged.qrzUsername = m_editQrzUsername->text().trimmed();
     if (m_editQrzPassword) merged.qrzPassword = m_editQrzPassword->text();

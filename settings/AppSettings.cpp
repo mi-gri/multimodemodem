@@ -186,7 +186,14 @@ QString AppSettings::settingsFilePath()
 void AppSettings::load(const QString &path)
 {
     QSettings settings(path.isEmpty() ? settingsFilePath() : path, QSettings::IniFormat);
-    sessionDiagnosticsEnabled = settings.value("Diagnostics/sessionEnabled", false).toBool();
+    const auto legacyRunLog = settings.value("Diagnostics/sessionEnabled", true).toBool()
+        ? M3::LogLevel::Detail : M3::LogLevel::Off;
+    runLogLevel = M3::logLevelFromInt(settings.value("Diagnostics/runLogLevel", int(legacyRunLog)).toInt(),
+                                      M3::LogLevel::Detail);
+    programLogLevel = M3::logLevelFromInt(settings.value("Diagnostics/programLogLevel", int(M3::LogLevel::Info)).toInt(),
+                                          M3::LogLevel::Info);
+    if (runLogLevel == M3::LogLevel::Debug) runLogLevel = M3::LogLevel::Detail;
+    if (programLogLevel == M3::LogLevel::Debug) programLogLevel = M3::LogLevel::Detail;
     ctyWeeklyUpdate = settings.value("Cty/weeklyUpdate", false).toBool();
     logTechnicalComment = settings.value("Logbook/technicalComment", false).toBool();
     ctyLastCheckUtc = settings.value("Cty/lastCheckUtc").toDateTime();
@@ -903,7 +910,9 @@ bool AppSettings::save(const QString &targetPath) const
     }
 #endif
     QSettings settings(file, QSettings::IniFormat);
-    settings.setValue("Diagnostics/sessionEnabled", sessionDiagnosticsEnabled);
+    settings.setValue("Diagnostics/sessionEnabled", runLogLevel != M3::LogLevel::Off);
+    settings.setValue("Diagnostics/runLogLevel", int(runLogLevel));
+    settings.setValue("Diagnostics/programLogLevel", int(programLogLevel));
     settings.setValue("Cty/weeklyUpdate", ctyWeeklyUpdate);
     settings.setValue("Logbook/technicalComment", logTechnicalComment);
     settings.setValue("Cty/lastCheckUtc", ctyLastCheckUtc);
