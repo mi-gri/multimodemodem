@@ -423,7 +423,11 @@ void MainWindow::updateWaterfallSpeedControl()
     if (m_spinWaterfallSpeed == nullptr || ui == nullptr || ui->cmbMode == nullptr) return;
     const QString mode = ui->cmbMode->currentText();
     const QString key = waterfallModeKey(mode);
-    m_lblWaterfallSpeed->setText(uiText("waterfall_speed_label", "Waterfall %1:").arg(shortModeLabel(mode)));
+    // The footer row is narrow: the shortest common mode names.
+    QString modeLabel = shortModeLabel(mode);
+    if (mode == WeatherFaxDecoder::modeName()) modeLabel = QStringLiteral("WEFAX");
+    else if (mode == CwDecoder::modeName()) modeLabel = QStringLiteral("CW");
+    m_lblWaterfallSpeed->setText(uiText("waterfall_speed_label", "Waterfall %1:").arg(modeLabel));
     const QSignalBlocker block(m_spinWaterfallSpeed);
     m_spinWaterfallSpeed->setEnabled(!key.isEmpty());
     m_spinWaterfallSpeed->setValue(key.isEmpty() ? 0 : m_settings.waterfallRowMsFor(key));
