@@ -770,7 +770,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
   'Poslední režim radioteleskop nebyl obnoven: žádný rotátor není povolen.'),
 }.items()})
 
-# WSPR receive page and the decode table header dB (db_tag: FT QSO history).
+# WSPR receive page and the decode table header dB.
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'db':('dB', 'dB', 'dB', 'dB', 'dB', 'dB'),
  'wspr_spots':('WSPR spots', 'Spot WSPR', 'Spots WSPR', 'WSPR-Spots', 'WSPR-spotter', 'Spoty WSPR'),
@@ -2075,6 +2075,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_wait_done_log':('%1 is worked: no longer wanted.', '%1 è lavorata: non più desiderata.', '%1 est travaillée : plus recherchée.', '%1 ist gearbeitet: nicht mehr gewünscht.', '%1 er arbeidet: ikke lenger ønsket.', '%1 je odpracována: už není hledaná.'),
  'ft_wait_rejected_log':('Not a callsign, ignored in the wanted list: %1', "Non è un nominativo, ignorato nell'elenco delle desiderate: %1", 'Pas un indicatif, ignoré dans la liste des stations recherchées : %1', 'Kein Rufzeichen, in der Liste der gewünschten Stationen ignoriert: %1', 'Ikke et kallesignal, ignorert i listen over ønskede: %1', 'Není to značka, v seznamu hledaných ignorováno: %1'),
  'ft_wait_band_log':('Band changed: the wanted stations (%1) are cleared.', 'Banda cambiata: le stazioni desiderate (%1) sono state cancellate.', 'Bande changée : les stations recherchées (%1) sont effacées.', 'Band gewechselt: Die gewünschten Stationen (%1) wurden gelöscht.', 'Bånd endret: de ønskede stasjonene (%1) er fjernet.', 'Pásmo změněno: hledané stanice (%1) byly vymazány.'),
+ 'ft_old_band_decode_log':('Decode from previous band %1: no reply sent.', 'Decodifica della banda precedente %1: nessuna risposta inviata.', 'Décodage de la bande précédente %1 : aucune réponse envoyée.', 'Decode vom alten Band %1: keine Antwort gesendet.', 'Dekoding fra forrige bånd %1: ingen svar sendt.', 'Dekód ze starého pásma %1: odpověď nebyla odeslána.'),
 }.items()})
 # Start menu at every plain start, switchable in Settings (P-2026-12-01-11)
 SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {

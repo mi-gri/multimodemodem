@@ -315,9 +315,9 @@ void MainWindow::setupMsk144Page()
     int orow = 0;
     opGrid->addWidget(m_chkMsk144TxFirst, orow++, 0, 1, 4);
     opGrid->addWidget(new QLabel(uiText("dx_callsign", "DX callsign"), mskOpGroup), orow, 0);
-    opGrid->addWidget(m_editMsk144DxCall, orow, 1);
-    opGrid->addWidget(new QLabel(uiText("dx_grid", "DX grid"), mskOpGroup), orow, 2);
-    opGrid->addWidget(m_editMsk144DxGrid, orow++, 3);
+    opGrid->addWidget(m_editMsk144DxCall, orow++, 1, 1, 3);
+    opGrid->addWidget(new QLabel(uiText("dx_grid", "DX grid"), mskOpGroup), orow, 0);
+    opGrid->addWidget(m_editMsk144DxGrid, orow++, 1, 1, 3);
     opGrid->addWidget(m_lblMsk144Status, orow++, 0, 1, 4);
     opGrid->addWidget(m_lblMsk144PeriodStatus, orow++, 0, 1, 4);
     opGrid->setColumnStretch(1, 1);
@@ -657,9 +657,9 @@ void MainWindow::setupQ65Page()
     int orow = 0;
     opGrid->addWidget(m_chkQ65TxFirst, orow++, 0, 1, 4);
     opGrid->addWidget(compactLabel(uiText("dx_callsign", "DX")), orow, 0);
-    opGrid->addWidget(m_editQ65DxCall, orow, 1);
-    opGrid->addWidget(compactLabel(uiText("dx_grid", "Grid")), orow, 2);
-    opGrid->addWidget(m_editQ65DxGrid, orow++, 3);
+    opGrid->addWidget(m_editQ65DxCall, orow++, 1, 1, 3);
+    opGrid->addWidget(compactLabel(uiText("dx_grid", "Grid")), orow, 0);
+    opGrid->addWidget(m_editQ65DxGrid, orow++, 1, 1, 3);
     opGrid->addWidget(m_btnQ65ClearAvg, orow++, 0, 1, 2);
     opGrid->addWidget(m_lblQ65Status, orow++, 0, 1, 4);
     opGrid->addWidget(m_lblQ65AverageStatus, orow++, 0, 1, 4);

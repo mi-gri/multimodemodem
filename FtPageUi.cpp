@@ -446,7 +446,7 @@ void MainWindow::setupFt8Page()
     qsoActivityLayout->addWidget(openLogbook, 0, Qt::AlignRight);
     m_tableFt8QsoHistory = new QTableWidget(0, 6, qsoActivityGroup);
     m_tableFt8QsoHistory->setHorizontalHeaderLabels(QStringList()
-        << "UTC" << uiText("direction", "Dir") << uiText("db_tag", "dB/Tag")
+        << "UTC" << uiText("direction", "Dir") << QStringLiteral("dB/TX")
         << uiText("dt", "DT") << QStringLiteral("Hz") << uiText("message", "Message"));
     m_tableFt8QsoHistory->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tableFt8QsoHistory->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -456,7 +456,7 @@ void MainWindow::setupFt8Page()
     m_tableFt8QsoHistory->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
     m_tableFt8QsoHistory->setColumnWidth(0, 58); // UTC HHMMSS
     m_tableFt8QsoHistory->setColumnWidth(1, 34); // Dir
-    m_tableFt8QsoHistory->setColumnWidth(2, 54); // dB/Tag
+    m_tableFt8QsoHistory->setColumnWidth(2, 54); // dB/TX
     m_tableFt8QsoHistory->setColumnWidth(3, 42); // DT
     m_tableFt8QsoHistory->setColumnWidth(4, 58); // Hz
     m_tableFt8QsoHistory->setAlternatingRowColors(false);
@@ -618,7 +618,7 @@ void MainWindow::setupFt8Page()
     connect(m_radioFt8TxFirst, &QRadioButton::toggled, this, [this](bool) { updateFt8TxPeriodButton(); });
     connect(m_radioFt8TxSecond, &QRadioButton::toggled, this, [this](bool) { updateFt8TxPeriodButton(); });
     updateFt8TxPeriodButton();
-    // Period toggle as wide as RX/TX; the freed column holds Clear DX.
+    // Keep the five operating buttons together. Auto and its status have their own row.
     controlGrid->addWidget(m_btnFt8TxPeriod, 0, 0);
     controlGrid->addWidget(m_btnFt8Rx, 0, 1);
     controlGrid->addWidget(m_btnFt8Tx, 0, 2);
@@ -639,8 +639,8 @@ void MainWindow::setupFt8Page()
     // (moved to the Automodes dialog) no-response limit and auto log
     for (QWidget *w : {static_cast<QWidget *>(m_lblFt8NoResponseLimit), static_cast<QWidget *>(m_spinFt8NoResponseLimit),
                        static_cast<QWidget *>(m_chkFt8AutoLog)}) w->hide();
-    controlGrid->addWidget(m_chkFt8HoldTxFreq, 2, 0);
-    controlGrid->addWidget(m_cmbFt8TxStrategy, 2, 1, 1, 2);
+    controlGrid->addWidget(m_chkFt8HoldTxFreq, 2, 0, 1, 2);
+    controlGrid->addWidget(m_cmbFt8TxStrategy, 2, 2, 1, 3);
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
     // row laid out like the CQ queue row (checkbox left, list button right).
@@ -684,13 +684,13 @@ void MainWindow::setupFt8Page()
         m_cmbAutoStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
         m_cmbAutoStage->setMinimumWidth(widest + m_cmbAutoStage->iconSize().width() + 64);
     }
-    controlGrid->addWidget(m_cmbAutoStage, 0, 5);
+    controlGrid->addWidget(m_cmbAutoStage, 1, 0, 1, 2);
     // The list of stages is wider than the combo in the panel: make the pop-up as wide as its longest entry.
     m_cmbAutoStage->view()->setMinimumWidth(m_cmbAutoStage->view()->sizeHintForColumn(0) + 36);
     m_lblAutoStageStatus = new QLabel(controlGroup);
     m_lblAutoStageStatus->setWordWrap(true);
     M3Ui::setSemanticRole(m_lblAutoStageStatus, QStringLiteral("muted"));
-    controlGrid->addWidget(m_lblAutoStageStatus, 1, 0, 1, 6);
+    controlGrid->addWidget(m_lblAutoStageStatus, 1, 2, 1, 3);
     m_spinAutoAlternate = new QSpinBox(controlGroup);
     m_spinAutoAlternate->setRange(1, 20);
     m_spinAutoAlternate->setValue(qBound(1, m_settings.ftAutoAlternateCount, 20));
@@ -733,7 +733,7 @@ void MainWindow::setupFt8Page()
         m_settings.save();
     });
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
-    controlGrid->addWidget(m_btnFt8CallerList, 3, 3, 1, 3);
+    controlGrid->addWidget(m_btnFt8CallerList, 3, 2, 1, 3);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
@@ -747,7 +747,7 @@ void MainWindow::setupFt8Page()
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();
-    controlGrid->addWidget(m_btnFtCqAdd, 3, 0, 1, 3);
+    controlGrid->addWidget(m_btnFtCqAdd, 3, 0, 1, 2);
     connect(m_btnFtCqAdd, &QPushButton::clicked, this, &MainWindow::addSelectedFtCqsToWorkList);
     m_ftCqWorkListTimer.setInterval(1000);
     connect(&m_ftCqWorkListTimer, &QTimer::timeout, this, [this]{
@@ -760,8 +760,7 @@ void MainWindow::setupFt8Page()
     updateFt8SessionQueueUi();
     updateFt8AutoModeVisibility();
 
-    // Six aligned columns; the live state belongs to the side Mode page.
-    for (int c = 0; c < 6; ++c) controlGrid->setColumnStretch(c, 1);
+    for (int c = 0; c < 5; ++c) controlGrid->setColumnStretch(c, 1);
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
     mainLayout->addWidget(controlGroup);

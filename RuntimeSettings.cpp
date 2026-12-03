@@ -448,6 +448,13 @@ void MainWindow::applyDecodeTableVisualSettings(QTableWidget *table)
     table->setFont(f);
     if (table->horizontalHeader() != nullptr) {
         table->horizontalHeader()->setFont(f);
+        if (table == m_tableFt8QsoHistory) {
+            QFont txFont = f;
+            txFont.setBold(true);
+            const int tagWidth = QFontMetrics(txFont).horizontalAdvance(QStringLiteral("RETRY")) + 12;
+            table->setColumnWidth(2, qMax(table->columnWidth(2),
+                                         qMax(tagWidth, table->horizontalHeader()->sectionSizeHint(2))));
+        }
     }
     if (table->verticalHeader() != nullptr) {
         table->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
@@ -456,6 +463,13 @@ void MainWindow::applyDecodeTableVisualSettings(QTableWidget *table)
     }
     for (int r = 0; r < table->rowCount(); ++r) {
         table->setRowHeight(r, rowPx);
+        if (table == m_tableFt8Rx || table == m_tableFt8QsoHistory) {
+            const auto *message = table->item(r, table == m_tableFt8Rx ? 4 : 5);
+            if (message != nullptr && message->data(kFtOtherBandRole).isValid())
+                styleOldFtBandRow(table, r);
+            if (auto *first = table->item(r, 0); first != nullptr && first->data(kFtSlotSeparatorRole).toBool())
+                first->setForeground(QBrush(M3Ui::themeColor(M3Ui::ThemeColorRole::MutedText)));
+        }
         for (int c = 0; c < table->columnCount(); ++c) {
             QTableWidgetItem *item = table->item(r, c);
             if (item == nullptr || !item->data(Qt::FontRole).isValid()) continue;

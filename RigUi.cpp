@@ -636,6 +636,8 @@ void MainWindow::updateRigReadout()
 void MainWindow::handleRigFrequencyChanged(double frequencyHz)
 {
     const double previousFrequencyHz = m_lastRigFrequencyHz;
+    const QString previousFtBand = previousFrequencyHz > 0.0
+        ? ftBandFromFrequencyHz(previousFrequencyHz) : m_settings.ft8Band;
     if (frequencyHz <= 0.0) return;   // no reading: keep the last one
     {
         const QString fromBand = M3StandardFrequencies::bandOf(previousFrequencyHz);
@@ -691,6 +693,8 @@ void MainWindow::handleRigFrequencyChanged(double frequencyHz)
             }
         }
     }
+    if (ftBandChanged || (previousFrequencyHz > 0.0 && previousFtBand != band))
+        retireFtBandHistory(previousFtBand, band);
 
     // Keep the runtime log useful without printing every 1 Hz tuning step:
     // record the initial CAT read, substantial QSYs, and every band change.

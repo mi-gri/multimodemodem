@@ -204,6 +204,36 @@
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
 using namespace m3mw;
 
+namespace {
+void appendFtBandSeparator(QTableWidget *table, const QString &band)
+{
+    const int row = table->rowCount();
+    table->insertRow(row);
+    auto *item = new QTableWidgetItem(band.isEmpty() ? QStringLiteral("────────")
+                                                     : QStringLiteral("──── %1 ────").arg(band));
+    item->setFlags(item->flags() & ~Qt::ItemIsEditable & ~Qt::ItemIsSelectable);
+    item->setData(kFtSlotSeparatorRole, true);
+    item->setForeground(QBrush(M3Ui::themeColor(M3Ui::ThemeColorRole::MutedText)));
+    QFont font = table->font();
+    font.setBold(true);
+    item->setFont(font);
+    table->setItem(row, 0, item);
+    table->setSpan(row, 0, 1, table->columnCount());
+}
+}
+
+void MainWindow::styleOldFtBandRow(QTableWidget *table, int row)
+{
+    const QBrush foreground(M3Ui::themeColor(M3Ui::ThemeColorRole::MutedText));
+    for (int col = 0; col < table->columnCount(); ++col) {
+        if (auto *item = table->item(row, col)) {
+            item->setForeground(foreground);
+            item->setData(Qt::BackgroundRole, QVariant());
+            item->setData(kFtRowRedOutlineRole, QVariant());
+        }
+    }
+}
+
 void MainWindow::scheduleFt8DecodeScroll()
 {
     if (m_ft8ScrollPending || m_tableFt8Rx == nullptr) return;
@@ -242,6 +272,11 @@ void MainWindow::styleFt8DecodeRow(int row, QVariantList *missingQueries, QSet<Q
     QTableWidgetItem *messageItem = m_tableFt8Rx->item(row, 4);
     QTableWidgetItem *dbItem = m_tableFt8Rx->item(row, 1);
     if (messageItem == nullptr || dbItem == nullptr) return;   // separator
+    if (messageItem->data(kFtOtherBandRole).isValid()) {
+        styleOldFtBandRow(m_tableFt8Rx, row);
+        applyFt8DecodeFilterToRow(row);
+        return;
+    }
     bool numericDb = false;
     dbItem->text().toInt(&numericDb);
     if (!numericDb) return;                                     // my TX line
@@ -435,7 +470,8 @@ int MainWindow::findFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode) const
         const QTableWidgetItem *dtItem = m_tableFt8Rx->item(row, 2);
         const QTableWidgetItem *freqItem = m_tableFt8Rx->item(row, 3);
         const QTableWidgetItem *msgItem = m_tableFt8Rx->item(row, 4);
-        if (snrItem == nullptr || dtItem == nullptr || freqItem == nullptr || msgItem == nullptr) {
+        if (snrItem == nullptr || dtItem == nullptr || freqItem == nullptr || msgItem == nullptr ||
+            msgItem->data(kFtOtherBandRole).isValid()) {
             continue;
         }
         const QString storedMessage = msgItem->data(kFtOriginalMessageRole).toString().trimmed().toUpper();
@@ -566,7 +602,6 @@ void MainWindow::refreshFt8DecodeRowsForCalls(const QSet<QString> &calls)
 
 void MainWindow::handleFt8QsoHistoryDoubleClicked(QTableWidgetItem *item)
 {
-    m_ft8OperatorStopLatched = false;
     if (item == nullptr || m_tableFt8QsoHistory == nullptr) {
         return;
     }
@@ -578,10 +613,15 @@ void MainWindow::handleFt8QsoHistoryDoubleClicked(QTableWidgetItem *item)
     if (msgItem == nullptr) {
         return;
     }
+    if (msgItem->data(kFtOtherBandRole).isValid()) {
+        appendLog(uiText("ft_old_band_decode_log", "Decode from previous band %1: no reply sent.").arg(msgItem->data(kFtOtherBandRole).toString()));
+        return;
+    }
     const QString message = msgItem->text().trimmed().toUpper();
     if (message.isEmpty() || message.startsWith(QChar(0x2500))) {
         return;
     }
+    m_ft8OperatorStopLatched = false;
 
     const QString direction = dirItem != nullptr ? dirItem->text().trimmed().toUpper() : QString();
     const QString utc = utcItem != nullptr ? utcItem->text().trimmed() : QString();
@@ -595,7 +635,8 @@ void MainWindow::handleFt8QsoHistoryDoubleClicked(QTableWidgetItem *item)
             QTableWidgetItem *rxUtc = m_tableFt8Rx->item(r, 0);
             QTableWidgetItem *rxFreq = m_tableFt8Rx->item(r, 3);
             QTableWidgetItem *rxMsg = m_tableFt8Rx->item(r, 4);
-            if (rxMsg == nullptr || rxMsg->text().trimmed().toUpper() != message) {
+            if (rxMsg == nullptr || rxMsg->data(kFtOtherBandRole).isValid() ||
+                rxMsg->text().trimmed().toUpper() != message) {
                 continue;
             }
             const bool utcMatches = utc.isEmpty() || (rxUtc != nullptr && rxUtc->text().trimmed() == utc);
@@ -689,8 +730,6 @@ void MainWindow::handleFt8QsoHistoryDoubleClicked(QTableWidgetItem *item)
 
 void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
 {
-    m_ft8OperatorStopLatched = false;
-    restartAutoIdle();   // the operator picks a station: activity
     if (item == nullptr || m_tableFt8Rx == nullptr) {
         return;
     }
@@ -700,6 +739,12 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
     if (messageItem == nullptr) {
         return;
     }
+    if (messageItem->data(kFtOtherBandRole).isValid()) {
+        appendLog(uiText("ft_old_band_decode_log", "Decode from previous band %1: no reply sent.").arg(messageItem->data(kFtOtherBandRole).toString()));
+        return;
+    }
+    m_ft8OperatorStopLatched = false;
+    restartAutoIdle();   // the operator picks a station: activity
 
     const auto selectedDecode = messageItem->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>();
     const QString message = selectedDecode.message.isEmpty() ? messageItem->text().trimmed().toUpper()
@@ -994,6 +1039,58 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
             startFt8RxShell();
         }
         scheduleFt8SequencerMessage(autoTxMessage, QStringLiteral("SEQ"), true);
+    }
+}
+
+void MainWindow::retireFtBandHistory(const QString &previousBand, const QString &newBand)
+{
+    const QString oldBand = m_ftHistoryBand.isEmpty() ? previousBand : m_ftHistoryBand;
+    const QString band = newBand.isEmpty() ? QStringLiteral("--") : newBand;
+    if (oldBand == band) return; // A CAT readback can follow the same band selection.
+
+    m_ftHistoryBand = band;
+    m_ftHistoryBandChangedUtcMs = QDateTime::currentMSecsSinceEpoch();
+    m_lastFt8RxTableUtc.clear();
+    m_ft8RecentLiveDecodeMs.clear();
+    m_ft8RecentLiveDecodeSlots.clear();
+    m_ft8RecentLiveDecodeModeName.clear();
+    m_ft8PendingDisplayBatch.clear();
+    m_ft8PendingSequencerBatch.clear();
+    m_ft8FullAutoCqSelectionTimer.stop();
+    m_ft8WaterfallCallouts.clear();
+    updateFt8WaterfallOverlays();
+
+    ++m_ftCqResumeGen;
+    dropDoubleMessage(true);
+    clearFt8CallerQueue(QStringLiteral("FT band changed"));
+    m_workQueue.removeSource(M3::QueueSource::AutoCq);
+    m_workQueue.removeSource(M3::QueueSource::Manual);
+    m_ft8AutoCqBusySlots.clear();
+    if (m_ftQueueRestoreAllowed && !m_settings.ftWaitStations.isEmpty()) {
+        appendLog(uiText("ft_wait_band_log", "Band changed: the wanted stations (%1) are cleared.")
+                      .arg(m_settings.ftWaitStations.join(QStringLiteral(", "))));
+        setFtWaitStations({});
+    }
+    persistFtQueueKeeps();
+    refreshFtCqWorkListUi();
+
+    for (auto *table : {m_tableFt8Rx, m_tableFt8QsoHistory}) {
+        if (table == nullptr || table->rowCount() == 0) continue;
+        const int messageColumn = table == m_tableFt8Rx ? 4 : 5;
+        const bool updatesEnabled = table->updatesEnabled();
+        table->setUpdatesEnabled(false);
+        table->clearSelection();
+        for (int row = 0; row < table->rowCount(); ++row) {
+            auto *message = table->item(row, messageColumn);
+            if (message == nullptr || message->data(kFtSlotSeparatorRole).toBool() ||
+                message->data(kFtOtherBandRole).isValid()) continue;
+            message->setData(kFtOtherBandRole, oldBand.isEmpty() ? QStringLiteral("--") : oldBand);
+            styleOldFtBandRow(table, row);
+        }
+        appendFtBandSeparator(table, newBand);
+        const int limit = table == m_tableFt8Rx ? 600 : 250;
+        while (table->rowCount() > limit) table->removeRow(0);
+        table->setUpdatesEnabled(updatesEnabled);
     }
 }
 
@@ -1400,6 +1497,9 @@ QString MainWindow::apDecodeSuspectReason(const Ft8RxDecoder::Decode &decode, co
 
 void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
 {
+    // A worker can publish its previous slot after the dial has moved.
+    if (!m_offlineAnalysisActive && decode.slotStartUtcMs > 0 &&
+        decode.slotStartUtcMs < m_ftHistoryBandChangedUtcMs) return;
     SessionDiagnostics::instance().record("rx.message.delivery",{{"mode","FT"},{"message",decode.message},{"snr",decode.snrDb},{"frequency",decode.frequencyHz}});
     if (m_ft8DecodeBatchActive && !m_ft8UiBatchApplying) {
         m_ft8PendingDisplayBatch.append(decode);

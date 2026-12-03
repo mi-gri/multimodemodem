@@ -2809,7 +2809,12 @@ private:
 
     QVector<double> m_ft8RecentDtSeconds;
 
+    void retireFtBandHistory(const QString &previousBand, const QString &newBand);
+    static void styleOldFtBandRow(QTableWidget *table, int row);
+    static constexpr int kFtOtherBandRole = Qt::UserRole + 441;
     QString m_lastFt8RxTableUtc;
+    QString m_ftHistoryBand;
+    qint64 m_ftHistoryBandChangedUtcMs = 0;
     bool m_ft8PendingFilterRecheckQueued = false;
     QString m_waterfallHistoryMode;   // mode whose waterfall history is on screen
     bool m_ft8NtpSynced = false;

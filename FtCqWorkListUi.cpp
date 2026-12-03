@@ -51,7 +51,8 @@ QString sourceText(M3::QueueSource source)
 bool MainWindow::addFtDecodeToCqWorkList(QTableWidgetItem *selected, bool cqOnly)
 {
     if(!selected || !m_tableFt8Rx || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText()))return false;
-    auto *item=m_tableFt8Rx->item(selected->row(),4);if(!item)return false;
+    auto *item=m_tableFt8Rx->item(selected->row(),4);
+    if(!item || item->data(kFtOtherBandRole).isValid())return false;
     const auto decode=item->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>();
     if(decode.message.isEmpty())return false; // TX/history rows are never queued.
     const auto parsed=FtDecodedText::parse(decode.message,stationCallsign());
@@ -195,7 +196,8 @@ void MainWindow::showFtCqWorkList()
             const int idx=m_workQueue.indexOf(cell->text());if(idx<0)return;
             const auto entry=m_workQueue.entries.at(idx);
             for(int r=m_tableFt8Rx->rowCount()-1;r>=0;--r){
-                auto *msg=m_tableFt8Rx->item(r,4);if(!msg)continue;
+                auto *msg=m_tableFt8Rx->item(r,4);
+                if(!msg || msg->data(kFtOtherBandRole).isValid())continue;
                 const auto decode=msg->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>();
                 if(decode.message==entry.decode.message&&decode.slotStartUtcMs==entry.decode.slotStartUtcMs){
                     m_tableFt8Rx->selectRow(r);
