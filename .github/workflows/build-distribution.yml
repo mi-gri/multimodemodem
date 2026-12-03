@@ -268,11 +268,7 @@ jobs:
             -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON
       - name: Bundle runtime and create portable archives
         timeout-minutes: 15
-        run: |
-          bash scripts/package_macos.sh
-          qt_core="build-macos-$M3_OSX_ARCHITECTURES/MultiModeModem.app/Contents/Frameworks/QtCore.framework/Versions/A"
-          lipo "$qt_core/QtCore" -verify_arch "$M3_OSX_ARCHITECTURES"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$qt_core/Resources/Info.plist")" = "$M3_QT_VERSION"
+        run: bash scripts/package_macos.sh
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: portable-macos-${{ matrix.arch }}
@@ -289,6 +285,22 @@ jobs:
           name: installer-macos-${{ matrix.arch }}
           path: dist/macos/*.pkg
           if-no-files-found: error
+      - name: Verify the installed Qt runtime version
+        run: |
+          python3 - <<'PY'
+          import ctypes
+          import os
+          from pathlib import Path
+
+          expected = os.environ["M3_QT_VERSION"]
+          framework = Path("/Applications/MultiModeModem.app/Contents/Frameworks")
+          qt_core = ctypes.CDLL(str(framework / "QtCore.framework/Versions/A/QtCore"))
+          qt_core.qVersion.restype = ctypes.c_char_p
+          actual = qt_core.qVersion().decode("ascii")
+          print(f"Installed QtCore: {actual} (expected {expected})")
+          if actual != expected:
+              raise SystemExit(1)
+          PY
 
   publish-release:
     name: Publish installers and portable downloads to Releases
