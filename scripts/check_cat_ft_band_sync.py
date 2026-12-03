@@ -88,7 +88,7 @@ checks = {
     "FT split CAT transaction is prepared before PTT and restored after PTT": (
         "prepareFtSplitForTx([this,complete,token,generation](bool ok)" in main
         and "if(!ok || token!=m_ft8PendingTxToken || generation!=m_txRequestGeneration){complete(false);return;}" in main
-        and "keyPttForTx(complete);" in main
+        and "keyPttForTx(complete, true, latestKeyUtcMs);" in main
         and "restoreFtSplitAfterTx();" in main
         and "beginFtSplitTx" in controller
         and "endFtSplitTx" in controller
