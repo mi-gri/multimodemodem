@@ -461,9 +461,12 @@ MainWindow::MainWindow(QWidget *parent)
             if (elapsed < 350 || !SessionDiagnostics::instance().enabled()) return;
             QString page;
             if (QWidget *focus = QApplication::focusWidget()) page = focus->objectName();
-            auto *map = findChild<QWidget *>(QStringLiteral("qsoMapCanvas"));
+            const auto maps = findChildren<QWidget *>(QStringLiteral("qsoMapCanvas"));
+            const bool mapVisible = std::any_of(maps.cbegin(), maps.cend(), [](const QWidget *map) {
+                return map->isVisible();
+            });
             SessionDiagnostics::instance().record("ui.stall", {{"lag_ms", double(elapsed - 100)}, {"focus", page},
-                                                               {"map_visible", map != nullptr && map->isVisible()},
+                                                               {"map_visible", mapVisible},
                                                                {"mode", ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString()}});
         });
         connect(this, &QObject::destroyed, lagTimer, [lagClock]() { delete lagClock; });
