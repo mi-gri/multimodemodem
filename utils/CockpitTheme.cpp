@@ -46,13 +46,20 @@ protected:
     {
         if (event->type() != QEvent::ToolTip) return false;
         auto *widget = qobject_cast<QWidget *>(watched);
-        if (!widget || widget->toolTip().isEmpty()) return false;
+        if (!widget) return false;
+        auto *help = static_cast<QHelpEvent *>(event);
+        QString text = widget->toolTip();
+        if (auto *view = qobject_cast<QAbstractItemView *>(widget->parentWidget());
+            view && widget == view->viewport()) {
+            const QString itemTip = view->indexAt(help->pos()).data(Qt::ToolTipRole).toString();
+            if (!itemTip.isEmpty()) text = itemTip;
+        }
+        if (text.isEmpty()) return false;
         QFont font = QApplication::font();
         if (font.pointSizeF() > 0) font.setPointSizeF(qMax(7.0, font.pointSizeF() - 1.0));
         else if (font.pixelSize() > 0) font.setPixelSize(qMax(9, font.pixelSize() - 1));
         if (font != QToolTip::font()) QToolTip::setFont(font);
 
-        const QString text = widget->toolTip();
         if (Qt::mightBeRichText(text)) return false;
         QStringList wrapped;
         for (const QString &paragraph : text.split(QLatin1Char('\n'))) {
@@ -71,7 +78,7 @@ protected:
             }
             layout.endLayout();
         }
-        QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), wrapped.join(QLatin1Char('\n')), widget);
+        QToolTip::showText(help->globalPos(), wrapped.join(QLatin1Char('\n')), widget);
         return true;
     }
 };
