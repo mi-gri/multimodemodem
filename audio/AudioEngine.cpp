@@ -57,8 +57,10 @@ QString audioErrorName(AudioNs::Error error)
         return QStringLiteral("OpenError");
     case AudioNs::IOError:
         return QStringLiteral("IOError");
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     case AudioNs::UnderrunError:
         return QStringLiteral("UnderrunError");
+#endif
     case AudioNs::FatalError:
         return QStringLiteral("FatalError");
     }

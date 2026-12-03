@@ -313,8 +313,17 @@ void TxAudioEngine::checkOutputState()
             if (!m_running || !m_audioOutput || generation != m_outputGeneration) return;
         }
     }
-    if (m_playbackStarted && state == AudioNs::IdleState && source && source->atEnd() &&
-        (error == AudioNs::NoError || error == AudioNs::UnderrunError)) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    // Qt 6 no longer reports UnderrunError: the sink goes idle without error
+    // while the source still has samples to deliver.
+    const bool underrun = m_playbackStarted && state == AudioNs::IdleState && error == AudioNs::NoError &&
+                          source && !source->atEnd();
+    const bool endOk = error == AudioNs::NoError;
+#else
+    const bool underrun = error == AudioNs::UnderrunError;
+    const bool endOk = error == AudioNs::NoError || error == AudioNs::UnderrunError;
+#endif
+    if (m_playbackStarted && state == AudioNs::IdleState && source && source->atEnd() && endOk) {
         m_finishedEmitted = true;
         emit progressChanged(1.0);
         emit finished();
@@ -328,7 +337,7 @@ void TxAudioEngine::checkOutputState()
     // with the next buffer.  Only a sink or source that stops advancing (the
     // watchdog, >= 1.5 s) or a real backend error ends it.  Aborting on every
     // underrun lost a final 73 after 1.1 s at 97 % CPU (2026-11-15).
-    if (error == AudioNs::UnderrunError && state != AudioNs::StoppedState && !stalled &&
+    if (underrun && state != AudioNs::StoppedState && !stalled &&
         !(source && source->atEnd())) {
         if (m_underruns++ == 0)
             emit logMessage(QStringLiteral("TX audio underrun after %1 ms (sound card ran dry for a moment, CPU load); transmission continues.")
