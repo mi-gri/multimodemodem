@@ -715,7 +715,7 @@ void MainWindow::setupCustomWidgets()
 
     Q_UNUSED(txImageCaption);
     Q_UNUSED(txModeCaption);
-    auto *imageButtons = new QHBoxLayout;
+    auto *imageButtons = new QVBoxLayout;
     imageButtons->addWidget(m_btnLoadTxImage);
     imageButtons->addWidget(m_btnSstvEditor);
     txLayout->addLayout(imageButtons, 0, 0, 1, 3);
