@@ -103,9 +103,11 @@ jobs:
         run: |
           dnf install -y git tar gzip gcc-c++ cmake ninja-build python3 python3-pip pkgconf-pkg-config patchelf \
             zlib-devel hamlib-devel fftw-devel openssl-libs mesa-libGL-devel mesa-libEGL libglvnd-opengl \
-            fontconfig dbus-libs libxkbcommon-x11 xcb-util-cursor xcb-util-image xcb-util-keysyms \
-            xcb-util-renderutil xcb-util-wm libX11-xcb pulseaudio-libs libva libwayland-client \
-            libwayland-cursor libwayland-egl rpm-build which findutils binutils
+            fontconfig freetype glib2 dbus-libs cups-libs krb5-libs gnutls libusb1 avahi-libs systemd-libs \
+            libX11 libX11-xcb libXext libXrandr libXrender libxcb libxkbcommon libxkbcommon-x11 \
+            xcb-util xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
+            pulseaudio-libs libsndfile libva libwayland-client libwayland-cursor libwayland-egl \
+            rpm-build which findutils binutils
           python3 -m pip install "aqtinstall==$M3_AQT_VERSION"
           python3 -m aqt install-qt linux desktop "$M3_QT_VERSION" linux_gcc_64 \
             -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O /opt/Qt
