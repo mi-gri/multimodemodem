@@ -11,7 +11,7 @@ permissions:
 
 env:
   # Qt 6 from the official Qt release archives (aqtinstall checks the archive
-  # hashes against Qt's metadata). Linux uses exactly this version.
+  # hashes against Qt's metadata). Linux and macOS use exactly this version.
   M3_QT_VERSION: 6.12.1
   M3_AQT_VERSION: 3.3.0
   M3_BUILD_NUMBER: ${{ github.run_number }}
@@ -250,15 +250,29 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install dependencies
-        # Homebrew Qt 6 (Qt Location is no longer used by release builds).
-        run: brew install cmake ninja pkg-config qt hamlib fftw
+        run: brew install cmake ninja pkg-config hamlib fftw
+      - name: Install Qt
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt-venv"
+          "$RUNNER_TEMP/aqt-venv/bin/python" -m pip install "aqtinstall==$M3_AQT_VERSION"
+          "$RUNNER_TEMP/aqt-venv/bin/python" -m aqt install-qt mac desktop "$M3_QT_VERSION" clang_64 \
+            -m qtmultimedia qtserialport qtimageformats -O "$RUNNER_TEMP/Qt"
+          qt_prefix="$RUNNER_TEMP/Qt/$M3_QT_VERSION/macos"
+          test "$("$qt_prefix/bin/qtpaths" --qt-version)" = "$M3_QT_VERSION"
+          test -x "$qt_prefix/bin/macdeployqt"
+          echo "QT_PREFIX=$qt_prefix" >> "$GITHUB_ENV"
       - name: Build application
         run: |
           bash scripts/ci_release_version_guard.sh
-          bash scripts/build_macos.sh -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
+          bash scripts/build_macos.sh -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF \
+            -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON
       - name: Bundle runtime and create portable archives
         timeout-minutes: 15
-        run: bash scripts/package_macos.sh
+        run: |
+          bash scripts/package_macos.sh
+          qt_core="build-macos-$M3_OSX_ARCHITECTURES/MultiModeModem.app/Contents/Frameworks/QtCore.framework/Versions/A"
+          lipo -verify_arch "$M3_OSX_ARCHITECTURES" "$qt_core/QtCore"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$qt_core/Resources/Info.plist")" = "$M3_QT_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: portable-macos-${{ matrix.arch }}
