@@ -2036,6 +2036,7 @@ void QsoMapWidget::drawOverlays(QPainter *painter, const QRect &targetRect) cons
     }
 
     painter->setFont(QFont(painter->font().family(), 8, QFont::Bold));
+    const QFontMetrics labelMetrics(painter->font());
     for (const MapPoint &p : points) {
         QColor fill = M3Ui::themeColor(M3Ui::ThemeColorRole::Negative);
         QColor outline = fill.darker(190);
@@ -2061,7 +2062,6 @@ void QsoMapWidget::drawOverlays(QPainter *painter, const QRect &targetRect) cons
         painter->setBrush(fill);
         painter->setPen(QPen(outline, 1.2));
         painter->drawEllipse(p.screen, 5, 5);
-        const QFontMetrics labelMetrics(painter->font());
         const QRect labelBounds = labelMetrics.boundingRect(label);
         QRectF markerLabel(p.screen.x() + 7.0,
                            p.screen.y() - labelBounds.height() - 5.0,
@@ -2266,7 +2266,7 @@ QString QsoMapWidget::mapTitleText() const
 
 QString QsoMapWidget::mapStatusText() const
 {
-    const int count = qmlMarkerList().size();
+    const auto count = cachedGeoPoints().size();
     QPointF homeLonLat;
     const bool haveHome = maidenheadToLonLat(m_homeGrid, &homeLonLat);
     QStringList parts;
