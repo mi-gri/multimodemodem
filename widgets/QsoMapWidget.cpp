@@ -4,6 +4,7 @@
 #include <QDateEdit>
 #include <QSignalBlocker>
 #include "QsoMapWidget.h"
+#include "../runtime/SessionDiagnostics.h"
 #include "../utils/NetworkRequest.h"
 #include "../utils/RuntimeI18n.h"
 #include "../utils/InstallationPaths.h"
@@ -43,6 +44,7 @@
 #include <QSslError>
 #include <QSslSocket>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QVariantMap>
@@ -864,6 +866,19 @@ bool QsoMapWidget::configureLayerSettings()
 
 void QsoMapWidget::paintEvent(QPaintEvent *)
 {
+    // Paint time telemetry (Qt 6 field report: GUI stalls with the map open).
+    QElapsedTimer paintClock;
+    paintClock.start();
+    struct PaintTimer {
+        QElapsedTimer &clock; const QsoMapWidget *map;
+        ~PaintTimer() {
+            const qint64 ms = clock.elapsed();
+            if (ms >= 40 && SessionDiagnostics::instance().enabled())
+                SessionDiagnostics::instance().record("map.paint.slow", {{"ms", double(ms)}, {"zoom", map->m_zoom},
+                    {"tiles_cached", int(map->m_osmTileCache.size())}, {"tiles_pending", int(map->m_osmTilePending.size())}});
+        }
+    } paintTimer{paintClock, this};
+
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     drawMap(&painter, rect());
@@ -1216,6 +1231,17 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
         }
     });
     QObject::connect(reply, &QNetworkReply::finished, self, [self, reply, key, scheme, tilePayload]() {
+        QElapsedTimer tileClock;
+        tileClock.start();
+        struct TileTimer {
+            QElapsedTimer &clock; QsoMapWidget *map; QString key;
+            ~TileTimer() {
+                const qint64 ms = clock.elapsed();
+                if (ms >= 25 && SessionDiagnostics::instance().enabled())
+                    SessionDiagnostics::instance().record("map.tile.slow", {{"ms", double(ms)}, {"tile", key},
+                        {"tiles_cached", int(map->m_osmTileCache.size())}});
+            }
+        } tileTimer{tileClock, self, key};
         constexpr int kMaximumTileBytesLocal = 2 * 1024 * 1024;
         if (!reply->property("m3TileOversize").toBool()) {
             tilePayload->append(reply->read(kMaximumTileBytesLocal - tilePayload->size() + 1));
