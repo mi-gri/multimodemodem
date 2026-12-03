@@ -447,7 +447,9 @@ void MainWindow::applyDecodeTableVisualSettings(QTableWidget *table)
     f.setPointSize(fontPt);
     table->setFont(f);
     if (table->horizontalHeader() != nullptr) {
-        table->horizontalHeader()->setFont(f);
+        QFont headerFont = f;
+        if (table == m_tableFt8TxMessages) headerFont.setPointSize(qMax(7, fontPt - 2));
+        table->horizontalHeader()->setFont(headerFont);
         if (table == m_tableFt8QsoHistory) {
             QFont txFont = f;
             txFont.setBold(true);

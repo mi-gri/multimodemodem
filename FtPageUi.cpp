@@ -525,13 +525,16 @@ void MainWindow::setupFt8Page()
     }
     qsoGrid->addWidget(new QLabel(uiText("dx_call", "DX Call"), qsoGroup), 0, 0);
     qsoGrid->addWidget(m_editFt8DxCall, 0, 1);
-    qsoGrid->addWidget(new QLabel(uiText("dx_grid", "DX Grid"), qsoGroup), 0, 2);
-    qsoGrid->addWidget(m_editFt8DxGrid, 0, 3);
+    qsoGrid->addWidget(new QLabel(uiText("dx_grid", "DX Grid"), qsoGroup), 1, 0);
+    qsoGrid->addWidget(m_editFt8DxGrid, 1, 1);
     m_btnFt8GenerateStd = new QPushButton(uiText("ft_reset_messages", "Reset Tx1–Tx6"), qsoGroup);
     m_btnFt8GenerateStd->setToolTip(uiText("ft_reset_messages_help", "Rebuild the six standard messages using your callsign, locator, CQ target and current QSO. Replaces manual message edits; does not start transmission."));
-    qsoGrid->addWidget(m_btnFt8GenerateStd, 1, 2, 1, 2);
+    qsoGrid->addWidget(m_btnFt8GenerateStd, 2, 0, 1, 2);
     qsoGrid->setColumnStretch(1, 1);
-    qsoGrid->setColumnStretch(3, 1);
+
+    // The FT QSO fields belong in the right-side Mode tab, not in the central
+    // activity area.  They are added to settingsLayout below, replacing the old
+    // oversized clock block.
 
     QGroupBox *controlGroup = new QGroupBox(m_ft8DisplayPage);
     QGridLayout *controlGrid = new QGridLayout(controlGroup);
@@ -761,12 +764,6 @@ void MainWindow::setupFt8Page()
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
     mainLayout->addWidget(controlGroup);
-    auto *qsoControls = new QHBoxLayout;
-    qsoControls->addWidget(qsoGroup, 2);
-    auto *qsoStatus = new QVBoxLayout;
-    qsoStatus->setSpacing(0);
-    qsoControls->addLayout(qsoStatus, 1);
-    mainLayout->addLayout(qsoControls);
 
     m_ft8DisplayPage = wrapTextDisplayPageWithMap(m_ft8DisplayPage, uiText("tab_ft_activity", "FT activity"), QStringLiteral("FT8"), &m_ftQsoMapWidget);
     m_mainDisplayStack->addWidget(m_ft8DisplayPage);
@@ -779,7 +776,9 @@ void MainWindow::setupFt8Page()
     m_lblFt8TxBanner->setObjectName(QStringLiteral("ftCompactState"));
     m_lblFt8TxBanner->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_lblFt8TxBanner->setWordWrap(true);
-    m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
+    m_lblFt8TxBanner->setMinimumHeight(58);
+    m_lblFt8TxBanner->setMaximumWidth(360);
+    m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_lblFt8TxBanner->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_lblFt8TxBanner->setProperty("ftBannerState", QStringLiteral("idle"));
     m_lblFt8TxBanner->setText(uiText("ft_tx_banner_rx", "RX"));
@@ -879,8 +878,10 @@ void MainWindow::setupFt8Page()
 
     QGroupBox *txGroup = new QGroupBox(m_pageFt8Settings);
     QVBoxLayout *txLayout = new QVBoxLayout(txGroup);
-    txLayout->setContentsMargins(0, 0, 0, 0);
-    m_cmbFtCqTarget = new QComboBox(qsoGroup);
+    txLayout->setContentsMargins(8, 8, 8, 8);
+    txLayout->setSpacing(4);
+    auto *cqTargetRow = new QHBoxLayout;
+    m_cmbFtCqTarget = new QComboBox(txGroup);
     m_cmbFtCqTarget->setObjectName(QStringLiteral("ftCqTarget"));
     m_cmbFtCqTarget->addItem(uiText("ft_cq_all", "General CQ"), QString());
     for (const QString &target : {QStringLiteral("DX"), QStringLiteral("USA"), QStringLiteral("JA"),
@@ -890,8 +891,9 @@ void MainWindow::setupFt8Page()
     m_cmbFtCqTarget->setCurrentIndex(qMax(0, m_cmbFtCqTarget->findData(m_settings.ft8CqTarget)));
     m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
     m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help_tx6", "Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone."));
-    qsoGrid->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), qsoGroup), 1, 0);
-    qsoGrid->addWidget(m_cmbFtCqTarget, 1, 1);
+    cqTargetRow->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), txGroup));
+    cqTargetRow->addWidget(m_cmbFtCqTarget, 1);
+    txLayout->addLayout(cqTargetRow);
     connect(m_cmbFtCqTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
@@ -918,6 +920,7 @@ void MainWindow::setupFt8Page()
     m_tableFt8TxMessages->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tableFt8TxMessages->verticalHeader()->setVisible(false);
     m_tableFt8TxMessages->horizontalHeader()->setStretchLastSection(true);
+    m_tableFt8TxMessages->horizontalHeader()->setStyleSheet(QStringLiteral("QHeaderView::section { padding: 1px 3px; }"));
     m_tableFt8TxMessages->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Fixed);
     m_tableFt8TxMessages->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_tableFt8TxMessages->setColumnWidth(0, 28);
@@ -952,9 +955,10 @@ void MainWindow::setupFt8Page()
 
     settingsLayout->addWidget(settingsGroup);
     settingsLayout->addWidget(txGroup);
+    settingsLayout->addWidget(qsoGroup);
     settingsLayout->addStretch(1);
-    qsoStatus->addWidget(m_lblFt8TxBanner, 1);
-    qsoStatus->addWidget(m_lblFt8SessionQueue);
+    settingsLayout->addWidget(m_lblFt8TxBanner);
+    settingsLayout->addWidget(m_lblFt8SessionQueue);
     settingsLayout->addWidget(clockGroup);
     ui->stkModeSettings->addWidget(m_pageFt8Settings);
 
