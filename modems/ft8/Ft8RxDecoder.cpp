@@ -4001,7 +4001,7 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     // recovery deadline (reply arm - 190 ms). Attempts started later finish
     // too late for the next reply (dev 28: 94 % of boundary attempts). The
     // early gate keeps its relative limits only.
-    constexpr qint64 kBoundaryResidualPrepReserveMs = 40;   // prep + first attempt, p95 40 ms
+    constexpr qint64 kBoundaryResidualPrepReserveMs = 50;   // prep + first attempt (dev 25: p95 40 ms)
     qint64 boundaryRecoveryDeadline = 0;
     if (liveBoundaryDecode) {
         const Ft8Mode::Profile recoveryProfile = Ft8Mode::profileForMode(m_modeName);
@@ -4010,7 +4010,9 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     }
     const bool boundaryResidualTooLate = boundaryRecoveryDeadline > 0 &&
         QDateTime::currentMSecsSinceEpoch() >= boundaryRecoveryDeadline - kBoundaryResidualPrepReserveMs;
-    if (boundaryResidualTooLate && liveAdaptiveDeepTriggered && liveAllowResidual) {
+    // Reported only when every other entry rule would have started the residual stage.
+    if (boundaryResidualTooLate && liveAdaptiveDeepTriggered && liveAllowResidual &&
+        elapsedLiveMs() <= kLiveResidualLatestStartMs && m_dspPlusDecodeEnabled && !decodedSoFar.isEmpty()) {
         earlyStopReason += QStringLiteral("; boundary residual skipped at recovery deadline");
     }
     if (((!liveRealtimeDecode) || (liveAdaptiveDeepTriggered && liveAllowResidual && elapsedLiveMs() <= kLiveResidualLatestStartMs &&
