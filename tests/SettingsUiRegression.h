@@ -1,4 +1,7 @@
 #pragma once
+#include <QRadioButton>
+#include <QCheckBox>
+#include <QLabel>
 #include <algorithm>
 #include <QCollator>
 #include <QStyleFactory>
@@ -95,6 +98,27 @@ inline int runSettingsUiRegression(QApplication &app) {
                 for (int page = 0; page < tabs->count(); ++page) {
                     tabs->setCurrentIndex(page);
                     app.processEvents();
+                    // Labels, check boxes and radio buttons must show their whole text
+                    // (Qt 6 measures fonts and style margins differently from Qt 5).
+                    for (QWidget *widget : tabs->currentWidget()->findChildren<QWidget *>()) {
+                        if (!widget->isVisible()) continue;
+                        QString text;
+                        if (auto *label = qobject_cast<QLabel *>(widget)) {
+                            if (label->wordWrap() || label->text().isEmpty() || label->textFormat() == Qt::RichText) continue;
+                            text = label->text();
+                        } else if (auto *check = qobject_cast<QCheckBox *>(widget)) {
+                            text = check->text();
+                        } else if (auto *radio = qobject_cast<QRadioButton *>(widget)) {
+                            text = radio->text();
+                        } else {
+                            continue;
+                        }
+                        if (text.isEmpty()) continue;
+                        if (widget->width() + 1 < widget->minimumSizeHint().width()) {
+                            out << "CLIPPED\t" << styleName << "\t" << pointSize << "pt\t" << widget->width() << " required=" << widget->minimumSizeHint().width() << "\t" << language << "\t" << page << "\t" << text << "\n";
+                            languageOk = false;
+                        }
+                    }
                     for (QPushButton *button : dialog.findChildren<QPushButton *>()) {
                         if (!button->isVisible() || button->text().isEmpty()) continue;
                         if (button->width() < button->minimumSizeHint().width() ||
