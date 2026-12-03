@@ -796,6 +796,12 @@ void MainWindow::applyUiLanguage()
         if (diagIndex >= 0) m_cwDisplayTabs->setTabText(diagIndex, uiText("cw_diagnostics_tab", "Diagnostics"));
         m_cwDiagnosticWidget->retranslateUi();
     }
+    if (m_cmbAutoStage != nullptr) {
+        QString stageTip = uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 No automatic transmitting (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue.");
+        stageTip.replace(QRegularExpression(QStringLiteral(" *; ([1-4] )")), QStringLiteral("\n\\1"));
+        m_cmbAutoStage->setToolTip(stageTip + QLatin1Char('\n') +
+    }
+    updateFt8SkipLocatorRowStyle();
     if (m_chkFt8CallerQueue != nullptr) {
         m_chkFt8CallerQueue->setText(uiText("ft8_queue_callers", "Queue stations calling me"));
         m_chkFt8CallerQueue->setToolTip(uiText("ft8_queue_callers_tooltip",

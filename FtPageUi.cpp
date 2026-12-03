@@ -699,9 +699,6 @@ void MainWindow::setupFt8Page()
     nameStage(m_cmbAutoStage);
     connect(m_cmbAutoStage, QOverload<int>::of(&QComboBox::currentIndexChanged), m_cmbAutoStage,
             [this, nameStage](int) { nameStage(m_cmbAutoStage); });
-    QString stageTip = uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 No automatic transmitting (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue.");
-    stageTip.replace(QRegularExpression(QStringLiteral(" *; ([1-4] )")), QStringLiteral("\n\\1"));
-    m_cmbAutoStage->setToolTip(stageTip + QLatin1Char('\n') +
         uiText("ft_stage_zero_active_qso", "Stage 0 stops automatic CQ series. A QSO already in progress continues through its normal sequence."));
     m_cmbAutoStage->setStyleSheet(QStringLiteral(
         "QComboBox#ftAutoStage { border: 2px solid #F28C00; border-radius: 4px; padding: 3px 6px; }"
