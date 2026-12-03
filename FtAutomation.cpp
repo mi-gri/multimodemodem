@@ -1776,8 +1776,10 @@ bool MainWindow::ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed,
     if (!m_ftSession.qsoActive || m_ftSession.operatorStarted || !m_haveActiveQueueEntry || decode.apDecode) return false;
     const QString dx = m_ftSession.dxCall.trimmed().toUpper();
     if (dx.isEmpty() || !FtDecodedText::callMatches(m_activeQueueEntry.call, dx) || !m_activeQueueEntry.cq) return false;
+    const auto state = m_ftSession.state;
     if (!m_ftSession.reportReceived.trimmed().isEmpty() ||
-        (m_ftSession.state != Ft8SequencerState::SendingLocator && m_ftSession.state != Ft8SequencerState::SendingReport))
+        (state != Ft8SequencerState::SendingLocator && state != Ft8SequencerState::SendingReport &&
+         state != Ft8SequencerState::WaitingReport && state != Ft8SequencerState::WaitingRReport))
         return false;
     if (!parsed.directed || !FtDecodedText::callMatches(parsed.senderCall, dx) || parsed.receiverCall.isEmpty() ||
         !FtDecodedText::isCallsign(parsed.receiverCall) || FtDecodedText::callMatches(parsed.receiverCall, stationCallsign()) ||

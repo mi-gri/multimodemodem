@@ -576,6 +576,7 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         QMetaObject::invokeMethod(m_ftSlotScheduler, "cancelTransmission", Qt::QueuedConnection);
         }
         m_ft8PendingTxArmed = false;
+        m_ft8AudioStartRequested = false;
         m_ft8PendingTxToken.clear();
         m_pendingFt8TxPlan.message.clear();
         m_pendingFt8TxPlan.tag.clear();
@@ -593,7 +594,8 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         }
         updateCatRotatorQsoTarget(QStringLiteral("FT QSO abandoned: %1 is working another station")
                                       .arg(abandonedCall.isEmpty() ? QStringLiteral("DX") : abandonedCall));
-        if (m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
+        if (m_pendingFt8PttPrearmed || m_pendingFt8PttKeyed || m_txPreparationPending ||
+            m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
             stopImageTx();
         }
         if (targetBusy) requeueFtTargetWorkingOther(parsed, decode);
