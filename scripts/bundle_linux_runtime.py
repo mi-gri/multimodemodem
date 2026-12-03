@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy Qt5, Hamlib and their ELF dependency closure into a portable directory."""
+"""Deploy Qt (6, or 5 for older builds), Hamlib and their ELF dependency closure into a directory."""
 import argparse
 from collections import deque
 import ctypes.util
@@ -14,11 +14,20 @@ import sys
 
 # These belong to the host ABI or graphics driver stack, never to the app.
 HOST = re.compile(r'^(?:ld-linux[^/]*|lib(?:c|m|mvec|pthread|dl|rt|resolv|util|anl|BrokenLocale|nss_[^/]+)\.so(?:\..*)?|lib(?:GL|EGL|GLX|GLdispatch|OpenGL|GLESv[12]|drm(?:_[^/]+)?|gbm)\.so(?:\..*)?)$')
-PLUGIN_GROUPS = ('platforms', 'xcbglintegrations', 'imageformats', 'iconengines',
-                 'audio', 'mediaservice', 'bearer', 'geoservices', 'position',
-                 'sqldrivers', 'printsupport', 'wayland-shell-integration',
-                 'wayland-decoration-client', 'wayland-graphics-integration-client')
-QML_MODULES = ('QtQuick.2', 'QtQuick/Window.2', 'QtLocation', 'QtPositioning')
+PLUGIN_GROUPS_QT5 = ('platforms', 'xcbglintegrations', 'imageformats', 'iconengines',
+                     'audio', 'mediaservice', 'bearer', 'geoservices', 'position',
+                     'sqldrivers', 'printsupport', 'wayland-shell-integration',
+                     'wayland-decoration-client', 'wayland-graphics-integration-client')
+QML_MODULES_QT5 = ('QtQuick.2', 'QtQuick/Window.2', 'QtLocation', 'QtPositioning')
+# Qt 6: no Qt Quick/Location (the QSO map uses its own OSM tiles); FFmpeg media
+# backend, TLS backends and network information are plugins.
+PLUGIN_GROUPS_QT6 = ('platforms', 'xcbglintegrations', 'imageformats', 'iconengines', 'multimedia',
+                     'tls', 'networkinformation', 'sqldrivers', 'printsupport', 'platforminputcontexts',
+                     'wayland-shell-integration', 'wayland-decoration-client',
+                     'wayland-graphics-integration-client')
+# Qt 6 modules whose SBOMs travel with the bundle (license and source provenance).
+QT6_SBOM_MODULES = ('qtbase', 'qtmultimedia', 'qtserialport', 'qttools', 'qtimageformats', 'qtsvg',
+                    'qtwayland', 'qttranslations', 'qtpositioning')
 
 
 def run(*args, env=None, check=True):
@@ -44,7 +53,7 @@ def dependencies(path, env=None):
     return found
 
 
-def deploy_closure(seeds, libdir):
+def deploy_closure(seeds, libdir, skip_hamlib=False, env=None):
     queue = deque(seeds)
     visited = set()
     origins = {}
@@ -53,8 +62,8 @@ def deploy_closure(seeds, libdir):
         if file in visited:
             continue
         visited.add(file)
-        for name, path in dependencies(file):
-            if HOST.fullmatch(name):
+        for name, path in dependencies(file, env):
+            if HOST.fullmatch(name) or (skip_hamlib and name.startswith('libhamlib.so')):
                 continue
             destination = libdir / name
             if destination.exists():
@@ -114,39 +123,60 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('package', type=Path)
     parser.add_argument('--qmake', default=os.environ.get('QMAKE') or
-                        shutil.which('qmake-qt5') or shutil.which('qmake') or 'qmake')
+                        shutil.which('qmake6') or shutil.which('qmake') or 'qmake')
+    parser.add_argument('--system-hamlib', action='store_true',
+                        help='native packages: leave Hamlib to the distribution package dependency')
     args = parser.parse_args()
     root = args.package.resolve()
     binary = root / 'bin/MultiModeModem'
     if not binary.is_file() or not elf(binary):
         raise RuntimeError('Expected a freshly staged ELF executable in bin/MultiModeModem')
     version = run(args.qmake, '-query', 'QT_VERSION').stdout.strip()
-    if not version.startswith('5.'):
-        raise RuntimeError(f'Linux packaging expects Qt5, found {version}')
+    qt6 = version.startswith('6.')
+    if not qt6 and not version.startswith('5.'):
+        raise RuntimeError(f'Linux packaging expects Qt 6 or 5, found {version}')
     plugins = Path(run(args.qmake, '-query', 'QT_INSTALL_PLUGINS').stdout.strip())
     qml = Path(run(args.qmake, '-query', 'QT_INSTALL_QML').stdout.strip())
-    for needed in ('platforms/libqxcb.so', 'platforms/libqoffscreen.so', 'sqldrivers/libqsqlite.so',
-                   'geoservices/libqtgeoservices_osm.so'):
+    if qt6:
+        required = ('platforms/libqxcb.so', 'platforms/libqoffscreen.so', 'sqldrivers/libqsqlite.so',
+                    'multimedia/libffmpegmediaplugin.so', 'tls/libqopensslbackend.so')
+        trees = ((plugins, root / 'plugins', PLUGIN_GROUPS_QT6),)
+    else:
+        required = ('platforms/libqxcb.so', 'platforms/libqoffscreen.so', 'sqldrivers/libqsqlite.so',
+                    'geoservices/libqtgeoservices_osm.so')
+        if not (plugins / 'audio').is_dir() or not list((plugins / 'audio').glob('*.so')):
+            raise RuntimeError('Missing Qt audio backend plugins; install the Qt multimedia runtime plugins')
+        for name in QML_MODULES_QT5:
+            if not (qml / name / 'qmldir').is_file():
+                raise RuntimeError(f'Missing QML runtime module: {qml / name}')
+        trees = ((plugins, root / 'plugins', PLUGIN_GROUPS_QT5),
+                 (qml, root / 'qml', ('QtQuick.2', 'QtQuick', 'QtQml', 'QtLocation', 'QtPositioning')))
+    for needed in required:
         if not (plugins / needed).is_file():
             raise RuntimeError(f'Missing Qt runtime plugin: {plugins / needed}')
-    if not (plugins / 'audio').is_dir() or not list((plugins / 'audio').glob('*.so')):
-        raise RuntimeError('Missing Qt audio backend plugins; install the Qt multimedia runtime plugins')
-    for name in QML_MODULES:
-        if not (qml / name / 'qmldir').is_file():
-            raise RuntimeError(f'Missing QML runtime module: {qml / name}')
+    qt_libs_dir = Path(run(args.qmake, '-query', 'QT_INSTALL_LIBS').stdout.strip())
     libdir = root / 'lib'
     libdir.mkdir(exist_ok=True)
     origins = {}
-    for parent, target, groups in ((plugins, root / 'plugins', PLUGIN_GROUPS),
-                                   (qml, root / 'qml', ('QtQuick.2', 'QtQuick', 'QtQml', 'QtLocation', 'QtPositioning'))):
+    for parent, target, groups in trees:
         for name in groups:
             source = parent / name
             if not source.is_dir():
                 continue
-            shutil.copytree(source, target / name, dirs_exist_ok=True, symlinks=False)
             for file in source.rglob('*'):
-                if file.is_file():
-                    origins[target / name / file.relative_to(source)] = file
+                if not file.is_file():
+                    continue
+                if qt6 and name == 'sqldrivers' and file.name != 'libqsqlite.so':
+                    continue   # only SQLite is used; other drivers need client libraries
+                if qt6 and elf(file):
+                    probe = run('ldd', file, env=dict(os.environ, LD_LIBRARY_PATH=str(qt_libs_dir)), check=False)
+                    if '=> not found' in probe.stdout and str(file.relative_to(parent)) not in required:
+                        print(f'Skipping optional Qt plugin with unavailable dependencies: {file.relative_to(parent)}')
+                        continue
+                destination = target / name / file.relative_to(source)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(file, destination)
+                origins[destination] = file
     seeds = [binary] + [p for p in origins if elf(p)]
     # QSslSocket resolves OpenSSL at runtime, absent from its ELF NEEDED entries.
     cache = run('ldconfig', '-p').stdout
@@ -157,8 +187,11 @@ def main():
             raise RuntimeError(f'Missing dynamically loaded OpenSSL library: {library}')
         source = Path(match[1]); target = libdir / soname
         shutil.copy2(source, target); origins[target] = source; seeds.append(source)
-    origins.update(deploy_closure(seeds, libdir))
-    if not list(libdir.glob('libhamlib.so*')):
+    # Installed executables carry no RPATH: resolve Qt from the Qt installation itself.
+    qt_libs = run(args.qmake, '-query', 'QT_INSTALL_LIBS').stdout.strip()
+    closure_env = dict(os.environ, LD_LIBRARY_PATH=':'.join(filter(None, [qt_libs, os.environ.get('LD_LIBRARY_PATH', '')])))
+    origins.update(deploy_closure(seeds, libdir, skip_hamlib=args.system_hamlib, env=closure_env))
+    if not args.system_hamlib and not list(libdir.glob('libhamlib.so*')):
         raise RuntimeError('Expected shared Hamlib in the Linux release dependency closure')
     # Strip build-machine RPATHs when present; launcher supplies a private path.
     for file in [binary] + [p for p in origins if elf(p)]:
@@ -190,9 +223,29 @@ exec "$MM_ROOT/bin/MultiModeModem.bin" "$@"
     env = dict(os.environ, LD_LIBRARY_PATH=str(libdir))
     for file in [root / 'bin/MultiModeModem.bin'] + [p for p in origins if elf(p)]:
         for name, resolved in dependencies(file, env):
+            if args.system_hamlib and name.startswith('libhamlib.so'):
+                continue
             if not HOST.fullmatch(name) and not resolved.resolve().is_relative_to(root):
                 raise RuntimeError(f'Runtime escapes portable directory: {file}: {name} => {resolved}')
     records = copy_licenses(origins, root / 'runtime-licenses')
+    if qt6:
+        # Qt from the official Qt installer (aqtinstall) is not owned by a distribution
+        # package: ship its SBOMs and the LGPL/GPL texts, and name the matching sources.
+        prefix = Path(run(args.qmake, '-query', 'QT_INSTALL_PREFIX').stdout.strip())
+        qt_licenses = root / 'runtime-licenses/qt'
+        qt_licenses.mkdir(parents=True, exist_ok=True)
+        for module in QT6_SBOM_MODULES:
+            for sbom in (prefix / 'sbom').glob(f'{module}-{version}.*'):
+                shutil.copy2(sbom, qt_licenses / sbom.name)
+        for text in ('LGPL-3', 'GPL-3', 'GPL-2', 'LGPL-2.1'):
+            if (Path('/usr/share/common-licenses') / text).is_file():
+                shutil.copy2(Path('/usr/share/common-licenses') / text, qt_licenses / text)
+        major_minor = '.'.join(version.split('.')[:2])
+        (qt_licenses / 'SOURCES.txt').write_text(
+            f'Qt {version} is used under the GNU LGPL v3 (Qt modules) and FFmpeg under the GNU LGPL v2.1+.\n'
+            f'The libraries in lib/ and plugins/ are unmodified official Qt binaries and may be replaced.\n'
+            f'Corresponding sources: https://download.qt.io/official_releases/qt/{major_minor}/{version}/submodules/\n'
+            f'FFmpeg sources: https://ffmpeg.org/download.html (version as recorded in the qtmultimedia SBOM).\n')
     for record in records:
         record['file'] = str(Path(record['file']).relative_to(root))
     (root / 'runtime-manifest.json').write_text(json.dumps({'qt': version, 'libraries_and_plugins': records}, indent=2) + '\n')

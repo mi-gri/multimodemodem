@@ -23,10 +23,9 @@ find_windeployqt() {
     local candidate
     for candidate in \
         "${WINDEPLOYQT:-}" \
-        "$MINGW_PREFIX/bin/windeployqt.exe" \
-        "$MINGW_PREFIX/bin/windeployqt-qt5.exe" \
         "$MINGW_PREFIX/bin/windeployqt6.exe" \
-        windeployqt windeployqt-qt5 windeployqt6; do
+        "$MINGW_PREFIX/bin/windeployqt.exe" \
+        windeployqt6 windeployqt; do
         [[ -z "$candidate" ]] && continue
         if command -v "$candidate" >/dev/null 2>&1; then
             command -v "$candidate"
@@ -43,23 +42,16 @@ find_windeployqt() {
 WINDEPLOYQT_BIN="$(find_windeployqt || true)"
 if [[ -z "$WINDEPLOYQT_BIN" ]]; then
     echo "ERROR: windeployqt not found." >&2
-    echo "Checked windeployqt, windeployqt-qt5, windeployqt6 and $MINGW_PREFIX/bin." >&2
-    echo "Install/verify ${MSYS2_PACKAGE_PREFIX}-qt5-tools or the matching Qt tools package." >&2
+    echo "Checked windeployqt6, windeployqt and $MINGW_PREFIX/bin." >&2
+    echo "Install/verify ${MSYS2_PACKAGE_PREFIX}-qt6-tools or the matching Qt tools package." >&2
     echo "Available deploy tools:" >&2
     ls -la "$MINGW_PREFIX/bin"/*deploy*qt* 2>/dev/null || true
     exit 1
 fi
 printf '==> Qt deploy tool: %s\n' "$WINDEPLOYQT_BIN"
 
-# Qt5 in MSYS2 lists ANGLE as optional, so installing Qt alone does not provide
-# the DLLs that windeployqt tries to deploy for the dynamic OpenGL backend.
+# Qt 6 no longer uses ANGLE (desktop OpenGL or the software fallback).
 QT_RUNTIME_BIN="$MINGW_PREFIX/bin"
-for dll in libGLESv2.dll libEGL.dll; do
-    if [[ ! -f "$QT_RUNTIME_BIN/$dll" ]]; then
-        echo "ERROR: missing $dll. Install ${MSYS2_PACKAGE_PREFIX}-angleproject before packaging." >&2
-        exit 1
-    fi
-done
 DEPLOY_OPTIONS=(--release --compiler-runtime)
 if [[ ! -f "$QT_RUNTIME_BIN/opengl32sw.dll" ]]; then
     DEPLOY_OPTIONS+=(--no-opengl-sw)
@@ -385,13 +377,8 @@ package_variant() {
     copy_common_payload "$package_dir" "$package_dir/bin"
 
     # Qt deployment: frameworks/plugins/translations and MinGW compiler runtime.
-    "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" --qmldir "$ROOT_DIR/qml" "$package_dir/bin/$APP_NAME.exe"
-    # Do not retry without QML: that can hide a broken map deployment.
-    for dll in libGLESv2.dll libEGL.dll; do
-        cp -f "$QT_RUNTIME_BIN/$dll" "$package_dir/bin/$dll"
-    done
-    mkdir -p "$package_dir/licenses/ANGLE"
-    cp "$MINGW_PREFIX/share/licenses/angleproject/LICENSE" "$package_dir/licenses/ANGLE/LICENSE"
+    # Qt 6 release builds use no QML (the QSO map draws its own OSM tiles).
+    "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" "$package_dir/bin/$APP_NAME.exe"
 
     # If qhelpgenerator produced .qch files in this build, include them.
     for lang in en it fr de no cs; do

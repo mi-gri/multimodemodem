@@ -75,14 +75,44 @@ def main():
         for name in ('rtty_rules', 'cw_rules', 'cty.csv'):
             if not (private / 'bin' / name).is_file():
                 raise SystemExit(f'Missing runtime data: {name}')
+        # Qt 6 comes from the official Qt release and is shipped privately in
+        # /usr/lib/multimodemodem (the distributions' Qt 6 is older or differs);
+        # Hamlib, glibc and the graphics stack stay with the distribution.
+        run(sys.executable, ROOT / 'scripts/bundle_linux_runtime.py', private, '--system-hamlib')
+        real_binary = private / 'bin/MultiModeModem.bin'
+        bundled_elves = [real_binary] + [f for f in list((private / 'lib').iterdir()) + list((private / 'plugins').rglob('*.so'))
+                                         if f.is_file() and f.read_bytes()[:4] == b'\x7fELF']
         if args.format == 'deb':
             (work / 'debian').mkdir()
             (work / 'debian/control').write_text('Source: multimodemodem\nSection: hamradio\nPriority: optional\nMaintainer: Michael Grigutsch, DO3BOX <do3box-github@migri.de>\n\nPackage: multimodemodem\nArchitecture: any\nDescription: Amateur radio digital modem\n')
             native_env = {key: value for key, value in os.environ.items() if key != 'LD_LIBRARY_PATH'}
-            result = run('dpkg-shlibdeps', '-O', '-e' + str(binary), cwd=work, capture_output=True, text=True, env=native_env)
-            dependencies = next(line.split('=', 1)[1] for line in result.stdout.splitlines() if line.startswith('shlibs:Depends='))
-            # Qt imports and plugins loaded dynamically are absent from ELF NEEDED.
-            dependencies += ', qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtlocation, qml-module-qtpositioning, libqt5multimedia5-plugins, libqt5sql5-sqlite'
+            # Everything but the host ABI (glibc, graphics stack) and Hamlib is bundled.
+            # dpkg-shlibdeps would map bundled sonames to the distribution's own Qt
+            # packages, so the dependencies are taken from the libraries that remain
+            # outside the bundle and from the packages that own them.
+            bundled = {f.name for f in (private / 'lib').iterdir()}
+            external = set()
+            for elf_file in bundled_elves:
+                dynamic = run('readelf', '-d', elf_file, capture_output=True, text=True, env={**native_env, 'LC_ALL': 'C'}).stdout
+                external.update(n for n in re.findall(r'\(NEEDED\)\s+Shared library: \[(.+?)\]', dynamic) if n not in bundled)
+            cache = run('ldconfig', '-p', capture_output=True, text=True).stdout
+            packages = set()
+            for soname in sorted(external):
+                match = re.search(r'^\s*' + re.escape(soname) + r'\s+\(libc6,x86-64.*\) => (.+)$', cache, re.M)
+                if not match:
+                    raise SystemExit(f'Host library not found for the package dependencies: {soname}')
+                owner = subprocess.run(['dpkg', '-S', match[1]], capture_output=True, text=True)
+                if owner.returncode != 0:
+                    owner = subprocess.run(['dpkg', '-S', str(Path(match[1]).resolve())], capture_output=True, text=True)
+                if owner.returncode != 0:
+                    if os.environ.get('M3_ALLOW_UNOWNED_HOST_LIBS') != '1':
+                        raise SystemExit(f'No distribution package owns {match[1]} ({soname})')
+                    print(f'WARNING: no package owns {match[1]} ({soname}); not listed as dependency', file=sys.stderr)
+                    continue
+                packages.add(owner.stdout.split(':', 1)[0].strip())
+            glibc = run('dpkg-query', '-W', '-f=${Version}', 'libc6', capture_output=True, text=True).stdout.split('-')[0]
+            packages.discard('libc6')
+            dependencies = ', '.join([f'libc6 (>= {glibc})'] + sorted(packages) + ['fontconfig'])
             arch = run('dpkg', '--print-architecture', capture_output=True, text=True).stdout.strip()
             control = payload / 'DEBIAN'
             control.mkdir()
@@ -101,8 +131,11 @@ Release: {release}%{{?dist}}
 Summary: Amateur radio digital modem and logbook
 License: GPL-3.0-only
 URL: https://github.com/mi-gri/MultiModeModem
-Requires: qt5-qtdeclarative, qt5-qtlocation, qt5-qtmultimedia, qt5-qtbase-gui
+# Qt 6 and its libraries are private (bundled); only distribution ABIs are required.
+AutoReqProv: no
+Requires: libhamlib.so.4()(64bit), libGL.so.1()(64bit), libEGL.so.1()(64bit), libc.so.6()(64bit), fontconfig
 %global debug_package %{{nil}}
+%global __os_install_post %{{nil}}
 %description
 CW, RTTY, FT8/FT4 and other digital modes with CAT control.
 %install

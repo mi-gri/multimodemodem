@@ -94,18 +94,24 @@ copy_qml_module_minimal() {
     find "$src" -maxdepth 1 -type f         \( -name 'qmldir' -o -name '*.qml' -o -name '*.qmltypes' -o -name '*.metatypes' -o -name '*.dylib' \)         -exec cp -f {} "$dst/" \;
 }
 
-QT_QML_DIR="${QT_QML_DIR:-$(find_qt_qml_dir || true)}"
-if [[ -z "$QT_QML_DIR" || ! -d "$QT_QML_DIR" ]]; then
-    echo "ERROR: Qt QML import directory not found. Set QT_QML_DIR." >&2
-    exit 1
+# The Qt Location map backend is optional; Qt 6 release builds draw the QSO map
+# from their own OSM tiles and do not link Qt Quick at all.
+if otool -L "$APP_EXE" | grep -q 'QtLocation'; then
+    QT_QML_DIR="${QT_QML_DIR:-$(find_qt_qml_dir || true)}"
+    if [[ -z "$QT_QML_DIR" || ! -d "$QT_QML_DIR" ]]; then
+        echo "ERROR: Qt QML import directory not found. Set QT_QML_DIR." >&2
+        exit 1
+    fi
+    mkdir -p "$APP_PATH/Contents/Resources/qml"
+    copy_qml_module_minimal "QtQuick" "$QT_QML_DIR"
+    copy_qml_module_minimal "QtLocation" "$QT_QML_DIR"
+    copy_qml_module_minimal "QtPositioning" "$QT_QML_DIR"
+    # Keep MultiModeModem's own QML files available beside Qt imports.
+    mkdir -p "$APP_PATH/Contents/Resources/qml/MultiModeModem"
+    cp -f "$ROOT_DIR/qml"/*.qml "$APP_PATH/Contents/Resources/qml/MultiModeModem/" 2>/dev/null || true
+else
+    echo "==> No Qt Location backend linked: no QML imports bundled"
 fi
-mkdir -p "$APP_PATH/Contents/Resources/qml"
-copy_qml_module_minimal "QtQuick" "$QT_QML_DIR"
-copy_qml_module_minimal "QtLocation" "$QT_QML_DIR"
-copy_qml_module_minimal "QtPositioning" "$QT_QML_DIR"
-# Keep MultiModeModem's own QML files available beside Qt imports.
-mkdir -p "$APP_PATH/Contents/Resources/qml/MultiModeModem"
-cp -f "$ROOT_DIR/qml"/*.qml "$APP_PATH/Contents/Resources/qml/MultiModeModem/" 2>/dev/null || true
 
 
 # Homebrew Qt may deploy optional imageformat plugins that MultiModeModem does not
