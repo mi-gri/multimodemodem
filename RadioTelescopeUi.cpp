@@ -323,11 +323,11 @@ void MainWindow::setupRadioTelescopePage()
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         button->setMinimumWidth(88);
     }
-    btns->addWidget(m_btnRadioTelescopeStartScan, 0, 0);
-    btns->addWidget(m_btnRadioTelescopeStopScan, 0, 1);
-    btns->addWidget(m_btnRadioTelescopeClearMap, 1, 0);
-    btns->addWidget(m_btnRadioTelescopeExportCsv, 1, 1);
-    btns->addWidget(m_btnRadioTelescopePointMax, 2, 0, 1, 2);
+    btns->addWidget(m_btnRadioTelescopeStartScan, 0, 0, 1, 2);
+    btns->addWidget(m_btnRadioTelescopeStopScan, 1, 0, 1, 2);
+    btns->addWidget(m_btnRadioTelescopeClearMap, 2, 0);
+    btns->addWidget(m_btnRadioTelescopeExportCsv, 2, 1);
+    btns->addWidget(m_btnRadioTelescopePointMax, 3, 0, 1, 2);
     btns->setColumnStretch(0, 1);
     btns->setColumnStretch(1, 1);
 

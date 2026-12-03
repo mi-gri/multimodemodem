@@ -247,6 +247,7 @@ void MainWindow::organizeSidePanel()
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(4, 0, 0, 0);
         m_lblWaterfallSpeed = new QLabel(row);
+        m_lblWaterfallSpeed->setWordWrap(true);
         m_spinWaterfallSpeed = new QSpinBox(row);
         m_spinWaterfallSpeed->setObjectName(QStringLiteral("spinWaterfallSpeed"));
         m_spinWaterfallSpeed->setRange(0, 2000);
@@ -714,8 +715,10 @@ void MainWindow::setupCustomWidgets()
 
     Q_UNUSED(txImageCaption);
     Q_UNUSED(txModeCaption);
-    txLayout->addWidget(m_btnLoadTxImage, 0, 0, 1, 2);
-    txLayout->addWidget(m_btnSstvEditor, 0, 2, 1, 1);
+    auto *imageButtons = new QHBoxLayout;
+    imageButtons->addWidget(m_btnLoadTxImage);
+    imageButtons->addWidget(m_btnSstvEditor);
+    txLayout->addLayout(imageButtons, 0, 0, 1, 3);
     txLayout->addWidget(m_lblSstvTxPreview, 1, 0, 1, 3);
     m_lblSstvTxCall = new QLabel("Call", m_grpTxImage);
     m_lblSstvTxName = new QLabel("Name", m_grpTxImage);
