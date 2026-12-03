@@ -57,6 +57,12 @@ mkdir -p "$APP_PATH/Contents/MacOS"
     exit 1
 }
 
+# Qt Help uses SQLite. The official SDK also copies SQL drivers that rely on
+# client libraries outside the SDK; those drivers are unused by m³.
+rm -f "$APP_PATH/Contents/PlugIns/sqldrivers/libqsqlmimer.dylib" \
+      "$APP_PATH/Contents/PlugIns/sqldrivers/libqsqlodbc.dylib" \
+      "$APP_PATH/Contents/PlugIns/sqldrivers/libqsqlpsql.dylib"
+
 find_qt_qml_dir() {
     local qml_dir=""
     for qmake in "$QT_PREFIX/bin/qmake6" "$QT_PREFIX/bin/qmake" qmake6 qmake; do
@@ -180,7 +186,7 @@ copy_qt_framework() {
     local src
     src="$(qt_framework_source "$fw")"
     if [[ -z "$src" || ! -d "$src" ]]; then
-        echo "ERROR: cannot locate required Qt framework ${fw}.framework under Homebrew Qt prefixes" >&2
+        echo "ERROR: cannot locate required Qt framework ${fw}.framework for Qt prefix $QT_PREFIX" >&2
         exit 1
     fi
     echo "==> Force-bundling Qt framework: ${fw}.framework from $src"
@@ -207,9 +213,8 @@ qt_refs_for_file() {
     done | sed '/^$/d' | sort -u
 }
 
-# Seed with the modules the executable is known to link/use in this project.
-# Extra Qt frameworks are acceptable in an unsigned portable bundle; missing one
-# is fatal.  This avoids the "empty Contents/Frameworks" class of packages.
+# Seed the mandatory Qt frameworks. Optional modules are discovered from the
+# Mach-O dependencies below, including those of QML plugins when deployed.
 required_frameworks=(
     QtCore
     QtGui
@@ -220,10 +225,6 @@ required_frameworks=(
     QtPrintSupport
     QtHelp
     QtSql
-    QtQml
-    QtQuick
-    QtLocation
-    QtPositioning
 )
 
 # Add every Qt framework referenced by the app and by whatever macdeployqt copied.
