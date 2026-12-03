@@ -210,22 +210,22 @@ void AudioSettingsDialog::refreshDevices()
 
     const QList<QAudioDevice> inputDevices = QMediaDevices::audioInputs();
 
+    // Qt 6: the stable backend id is stored (same text as the Qt 5 device
+    // name on Linux); the description is language dependent and only shown.
     for (const QAudioDevice &device : inputDevices) {
-        const QString backendName = device.description();
         addUniqueDeviceItem(ui->cmbAudioInput,
                             seenInputs,
-                            friendlyAudioName(backendName),
-                            backendName);
+                            device.description(),
+                            QString::fromUtf8(device.id()));
     }
 
     const QList<QAudioDevice> outputDevices = QMediaDevices::audioOutputs();
 
     for (const QAudioDevice &device : outputDevices) {
-        const QString backendName = device.description();
         addUniqueDeviceItem(ui->cmbAudioOutput,
                             seenOutputs,
-                            friendlyAudioName(backendName),
-                            backendName);
+                            device.description(),
+                            QString::fromUtf8(device.id()));
     }
 
 #else
@@ -334,7 +334,10 @@ void AudioSettingsDialog::selectByBackendName(QComboBox *combo, const QString &b
         return;
     }
 
-    const int index = combo->findData(backendName);
+    int index = combo->findData(backendName);
+    if (index < 0 && !backendName.isEmpty()) {
+        index = combo->findText(backendName);   // Qt 6 settings that stored the description
+    }
 
     if (index >= 0) {
         combo->setCurrentIndex(index);

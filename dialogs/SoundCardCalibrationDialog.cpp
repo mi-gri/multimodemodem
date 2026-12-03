@@ -148,7 +148,7 @@ QAudioDevice selectInputDevice(const QString &deviceName)
     QAudioDevice selected = QMediaDevices::defaultAudioInput();
     const QList<QAudioDevice> devices = QMediaDevices::audioInputs();
     for (const QAudioDevice &device : devices) {
-        if (device.description() == deviceName) {
+        if (device.description() == deviceName || QString::fromUtf8(device.id()) == deviceName) {
             selected = device;
             break;
         }
@@ -161,7 +161,7 @@ QAudioDevice selectOutputDevice(const QString &deviceName)
     QAudioDevice selected = QMediaDevices::defaultAudioOutput();
     const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
     for (const QAudioDevice &device : devices) {
-        if (device.description() == deviceName) {
+        if (device.description() == deviceName || QString::fromUtf8(device.id()) == deviceName) {
             selected = device;
             break;
         }

@@ -1171,8 +1171,7 @@ void MainWindow::populateAudioInputs()
     const QList<QAudioDevice> devices = QMediaDevices::audioInputs();
 
     for (const QAudioDevice &device : devices) {
-        const QString backendName = device.description();
-        ui->cmbAudioInput->addItem(friendlyAudioName(backendName), backendName);
+        ui->cmbAudioInput->addItem(device.description(), QString::fromUtf8(device.id()));
     }
 
 #else
@@ -1201,8 +1200,7 @@ void MainWindow::populateAudioOutputs()
     const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
 
     for (const QAudioDevice &device : devices) {
-        const QString backendName = device.description();
-        ui->cmbAudioOutput->addItem(friendlyAudioName(backendName), backendName);
+        ui->cmbAudioOutput->addItem(device.description(), QString::fromUtf8(device.id()));
     }
 
 #else
@@ -1260,7 +1258,8 @@ QString MainWindow::selectedAudioInputName() const
 QString MainWindow::selectedAudioInputLabel() const
 {
     const QString backendName = selectedAudioInputName();
-    const int index = ui->cmbAudioInput->findData(backendName);
+    int index = ui->cmbAudioInput->findData(backendName);
+    if (index < 0) index = ui->cmbAudioInput->findText(backendName);
 
     if (index >= 0) {
         return ui->cmbAudioInput->itemText(index);
@@ -1401,7 +1400,10 @@ void MainWindow::selectComboByBackendName(QComboBox *combo, const QString &backe
         return;
     }
 
-    const int index = combo->findData(backendName);
+    int index = combo->findData(backendName);
+    if (index < 0) {
+        index = combo->findText(backendName);   // Qt 6 settings that stored the description
+    }
 
     if (index >= 0) {
         combo->setCurrentIndex(index);

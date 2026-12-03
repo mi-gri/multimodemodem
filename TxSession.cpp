@@ -1105,7 +1105,8 @@ QString MainWindow::selectedAudioOutputName() const
 QString MainWindow::selectedAudioOutputLabel() const
 {
     const QString backendName = selectedAudioOutputName();
-    const int index = ui->cmbAudioOutput->findData(backendName);
+    int index = ui->cmbAudioOutput->findData(backendName);
+    if (index < 0) index = ui->cmbAudioOutput->findText(backendName);
 
     if (index >= 0) {
         return ui->cmbAudioOutput->itemText(index);
