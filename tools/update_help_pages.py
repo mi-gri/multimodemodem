@@ -1563,6 +1563,13 @@ for _lang in LANGUAGE_NAMES:
     _title, _original = PAGES[_lang]['ft8_ft4.html']
     PAGES[_lang]['ft8_ft4.html'] = (_title, _original + '\n<h2>' + FT_CQ_WORKLIST_HELP['ft_cq_list_title'][_lang] + '</h2><p>' + FT_CQ_WORKLIST_HELP['ft_cq_list_help'][_lang] + '</p>')
 
+from ft_waterfall_cq_i18n import KEYS as FT_UI_TEXT
+for _lang in LANGUAGE_NAMES:
+    _title, _original = PAGES[_lang]['ft8_ft4.html']
+    _shortcut = 'Strg+0' if _lang == 'de' else 'Ctrl+0'
+    _stage_zero = FT_UI_TEXT['ft_auto_status_none'][_lang]
+    PAGES[_lang]['ft8_ft4.html'] = (_title, _original + f'\n<p>{_stage_zero} ({_shortcut})</p>')
+
 from ft_gpu_decode_help import GPU_DECODE
 for _lang, _body in GPU_DECODE.items():
     _title, _original = PAGES[_lang]['ft8_ft4.html']
