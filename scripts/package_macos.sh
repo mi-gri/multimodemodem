@@ -252,45 +252,6 @@ while [[ -n "$queue" ]]; do
     queue="$(printf '%s\n' "$next_queue" | sed '/^$/d' | sort -u)"
 done
 
-# Qt frameworks are copied above; the final Python pass also relocates every
-# non-Qt dylib (including transitive WebP/Brotli dependencies) and validates
-# actual resolved paths, before applying the final ad-hoc signature.
-
-verify_qt_framework_closure() {
-    local missing=0
-    echo "==> Verifying bundled Qt framework closure"
-    if ! find "$FW_DIR" -mindepth 1 -maxdepth 1 -print -quit | grep -q .; then
-        echo "ERROR: macOS bundle Frameworks directory is empty: $FW_DIR" >&2
-        missing=1
-    fi
-    while IFS= read -r bin; do
-        [[ -e "$bin" ]] || continue
-        while IFS= read -r ref; do
-            [[ -n "$ref" ]] || continue
-            local fw
-            fw="$(framework_name_from_ref "$ref")"
-            [[ -n "$fw" ]] || continue
-            if [[ "$ref" == /* ]]; then
-                echo "ERROR: non-portable external Qt framework reference in $bin: $ref" >&2
-                missing=1
-            fi
-            if [[ ! -e "$(framework_binary "$fw")" ]]; then
-                echo "ERROR: missing ${fw}.framework binary required by $bin ($ref)" >&2
-                missing=1
-            fi
-        done < <(otool -L "$bin" 2>/dev/null | awk 'NR>1 {print $1}' | grep 'Qt.*\.framework' || true)
-    done < <(collect_macho_files)
-    if [[ ! -e "$(framework_binary QtSerialPort)" ]]; then
-        echo "ERROR: QtSerialPort.framework is mandatory for this app but is absent from the bundle" >&2
-        missing=1
-    fi
-    if [[ "$missing" -ne 0 ]]; then
-        echo "==> Frameworks directory diagnostic:" >&2
-        find "$FW_DIR" -maxdepth 4 -print >&2 || true
-        exit 1
-    fi
-}
-
 cat > "$APP_PATH/Contents/MacOS/BUILD_INFO.txt" <<TXT
 MultiModeModem macOS package
 ======================
@@ -307,9 +268,10 @@ runtime_options=(--brew-prefix "$(brew --prefix)")
 if [[ "${M3_ADHOC_SIGN:-on}" == "on" ]]; then
     runtime_options+=(--sign)
 fi
+# The runtime helper checks each Mach-O load command and binary architecture.
+# otool -L mixes load commands with a framework's own install ID.
 python3 "$ROOT_DIR/scripts/fix_macos_runtime.py" "$APP_PATH" \
     "${runtime_options[@]}"
-verify_qt_framework_closure
 
 rm -f "$ZIP_PATH" "$DMG_PATH"
 ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
