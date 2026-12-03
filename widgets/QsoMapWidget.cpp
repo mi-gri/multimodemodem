@@ -212,21 +212,22 @@ bool ctyCentroidForCoarseEntry(const LogbookEntry &entry, QPointF *lonLat, QStri
 
 QString normalizedMapCallsign(const QString &callsign)
 {
+    static const QRegularExpression invalid(QStringLiteral("[^A-Z0-9/]"));
     QString call = callsign.trimmed().toUpper();
-    call.remove(QRegularExpression(QStringLiteral("[^A-Z0-9/]")));
+    call.remove(invalid);
     return call;
 }
 
 QString cleanMapLocator(const QString &grid)
 {
+    static const QRegularExpression invalid(QStringLiteral("[^A-R0-9A-X]"));
     QString g = grid.trimmed().toUpper();
-    g.remove(QRegularExpression(QStringLiteral("[^A-R0-9A-X]")));
+    g.remove(invalid);
     return g;
 }
 
-bool isMapMaidenheadLocator(const QString &grid, int minLength)
+bool isCleanMapMaidenheadLocator(const QString &g, int minLength)
 {
-    const QString g = cleanMapLocator(grid);
     if (g.size() < minLength || g.size() < 4) {
         return false;
     }
@@ -250,13 +251,13 @@ bool isMapMaidenheadLocator(const QString &grid, int minLength)
 QString fullLocatorIfValid(const QString &grid)
 {
     const QString g = cleanMapLocator(grid);
-    return isMapMaidenheadLocator(g, 6) ? g.left(qMin(g.size(), 8)) : QString();
+    return isCleanMapMaidenheadLocator(g, 6) ? g.left(8) : QString();
 }
 
 QString coarseLocatorIfValid(const QString &grid)
 {
-    const QString g = cleanMapLocator(grid);
-    return isMapMaidenheadLocator(g.left(4), 4) ? g.left(4) : QString();
+    const QString g = cleanMapLocator(grid).left(4);
+    return isCleanMapMaidenheadLocator(g, 4) ? g : QString();
 }
 
 QString bestKnownLocatorForCallsign(const QString &callsign,
@@ -307,7 +308,7 @@ QString bestKnownLocatorForCallsign(const QString &callsign,
     const QString currentCoarse = coarseLocatorIfValid(currentGrid);
     if (!currentCoarse.isEmpty()) {
         const QString refined = CtyCountryFile::instance().refinedGridForCallsign(callsign, currentCoarse, 6);
-        if (isMapMaidenheadLocator(refined, 6) && refined.left(4) == currentCoarse) {
+        if (isCleanMapMaidenheadLocator(cleanMapLocator(refined), 6) && refined.left(4) == currentCoarse) {
             return refined.left(6);
         }
         return currentCoarse;
@@ -349,10 +350,10 @@ MapLocatorIndex buildMapLocatorIndex(const QVector<LogbookEntry> &records)
     for (const LogbookEntry &rec : records) {
         const QString call = normalizedMapCallsign(rec.callsign);
         if (call.isEmpty()) continue;
-        const QString full = fullLocatorIfValid(rec.grid);
-        if (!full.isEmpty()) keep(index.full, call, full, rec.utc);
-        const QString coarse = coarseLocatorIfValid(rec.grid);
-        if (!coarse.isEmpty()) keep(index.coarse, call, coarse, rec.utc);
+        const QString locator = cleanMapLocator(rec.grid);
+        if (isCleanMapMaidenheadLocator(locator, 6)) keep(index.full, call, locator.left(8), rec.utc);
+        const QString coarse = locator.left(4);
+        if (isCleanMapMaidenheadLocator(coarse, 4)) keep(index.coarse, call, coarse, rec.utc);
     }
     return index;
 }
@@ -370,7 +371,7 @@ QString bestKnownLocatorIndexed(const QString &callsign, const QString &currentG
     const QString currentCoarse = coarseLocatorIfValid(currentGrid);
     if (!currentCoarse.isEmpty()) {
         const QString refined = CtyCountryFile::instance().refinedGridForCallsign(callsign, currentCoarse, 6);
-        if (isMapMaidenheadLocator(refined, 6) && refined.left(4) == currentCoarse) return refined.left(6);
+        if (isCleanMapMaidenheadLocator(cleanMapLocator(refined), 6) && refined.left(4) == currentCoarse) return refined.left(6);
         return currentCoarse;
     }
     if (!call.isEmpty()) {
@@ -2421,8 +2422,7 @@ QMap<QString, int> QsoMapWidget::workedDxccCounts() const
 
 bool QsoMapWidget::maidenheadToLonLat(const QString &grid, QPointF *lonLat)
 {
-    QString g = grid.trimmed().toUpper();
-    g.remove(QRegularExpression(QStringLiteral("[^A-R0-9A-X]")));
+    const QString g = cleanMapLocator(grid);
     if (g.size() < 4) {
         return false;
     }
@@ -2460,9 +2460,7 @@ bool QsoMapWidget::maidenheadToLonLat(const QString &grid, QPointF *lonLat)
 
 QString QsoMapWidget::maidenheadGrid4(const QString &grid)
 {
-    static const QRegularExpression invalid(QStringLiteral("[^A-R0-9A-X]"));
-    QString g = grid.trimmed().toUpper();
-    g.remove(invalid);
+    const QString g = cleanMapLocator(grid);
     if (g.size() < 4) {
         return QString();
     }
