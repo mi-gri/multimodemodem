@@ -153,6 +153,9 @@ void SessionDiagnostics::run() {
         {"version",QStringLiteral(M3_VERSION_STRING)},{"source_revision",QStringLiteral(M3_SOURCE_REVISION)},
         {"build",QString::fromLatin1(M3Build::number())},{"commit",QStringLiteral(M3_BUILD_COMMIT)},
         {"os",QSysInfo::prettyProductName()},{"architecture",QSysInfo::currentCpuArchitecture()},{"qt",QString::fromLatin1(qVersion())},
+#if defined(Q_OS_LINUX) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+        {"qt_audio_backend_requested",qEnvironmentVariable("QT_AUDIO_BACKEND")},
+#endif
         {"logical_processors",QThread::idealThreadCount()},{"queue_limit_bytes",double(m_limit)},
         {"owner_only",file.permissionsRestricted()}}))&&file.flush();
     {std::lock_guard<std::mutex> l(m_mutex);if(!opened)m_error="Cannot create diagnostic log: "+filePath+" ("+file.errorString()+")";else m_sequence=1;m_ready=true;}

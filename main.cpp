@@ -123,6 +123,11 @@ public:
 int main(int argc, char *argv[])
 {
     M3StartupTrace::mark("main");
+#if defined(Q_OS_LINUX) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    // Keep the receiver and mono TX routing consistent with the Linux Qt 5 station builds.
+    if (qEnvironmentVariableIsEmpty("QT_AUDIO_BACKEND"))
+        qputenv("QT_AUDIO_BACKEND", QByteArrayLiteral("pulseaudio"));
+#endif
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
