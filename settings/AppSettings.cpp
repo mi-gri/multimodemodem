@@ -188,10 +188,13 @@ void AppSettings::load(const QString &path)
     QSettings settings(path.isEmpty() ? settingsFilePath() : path, QSettings::IniFormat);
     const auto legacyRunLog = settings.value("Diagnostics/sessionEnabled", true).toBool()
         ? M3::LogLevel::Detail : M3::LogLevel::Off;
-    runLogLevel = M3::logLevelFromInt(settings.value("Diagnostics/runLogLevel", int(legacyRunLog)).toInt(),
-                                      M3::LogLevel::Detail);
-    programLogLevel = M3::logLevelFromInt(settings.value("Diagnostics/programLogLevel", int(M3::LogLevel::Info)).toInt(),
-                                          M3::LogLevel::Info);
+    const auto readLogLevel = [&settings](const char *key, M3::LogLevel fallback) {
+        bool valid = false;
+        const int value = settings.value(QLatin1String(key), int(fallback)).toInt(&valid);
+        return valid ? M3::logLevelFromInt(value, fallback) : fallback;
+    };
+    runLogLevel = readLogLevel("Diagnostics/runLogLevel", legacyRunLog);
+    programLogLevel = readLogLevel("Diagnostics/programLogLevel", M3::LogLevel::Info);
     if (runLogLevel == M3::LogLevel::Debug) runLogLevel = M3::LogLevel::Detail;
     if (programLogLevel == M3::LogLevel::Debug) programLogLevel = M3::LogLevel::Detail;
     ctyWeeklyUpdate = settings.value("Cty/weeklyUpdate", false).toBool();

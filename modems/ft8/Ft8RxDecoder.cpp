@@ -5186,7 +5186,7 @@ bool Ft8RxDecoder::decodeCandidate(const QVector<double> &samples,
                                     bool coherentRecoveryOnly,
                                    SlotObservation *slotObservation)
 {
-    const bool traceEnabled=SessionDiagnostics::instance().enabled();
+    const bool traceEnabled = SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug);
     const auto traceStart=std::chrono::steady_clock::now();
     const auto recoveryStart = std::chrono::steady_clock::now();
     auto recoveryTimeAvailable = [&] {
@@ -6804,7 +6804,7 @@ bool Ft8RxDecoder::decodeFt4Candidate(const QVector<double> &samples,
                                       std::array<int, 103> *decodedTonesOut,
                                       SlotObservation *slotObservation)
 {
-    const bool traceEnabled=SessionDiagnostics::instance().enabled();
+    const bool traceEnabled = SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug);
     const auto traceStart=std::chrono::steady_clock::now();
     const auto recoveryStart = std::chrono::steady_clock::now();
     auto recoveryTimeAvailable = [&] {
