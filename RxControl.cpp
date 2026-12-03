@@ -466,7 +466,7 @@ void MainWindow::requestModeChange(const QString &modeName)
             m_chkRadioTelescopeAllowNoRotator->setChecked(true);
             appendLog(QStringLiteral("Radio Telescope: bench test without rotator enabled."));
         } else {
-            appendLog(QStringLiteral("Mode change blocked: Radio Telescope needs an enabled rotator."));
+            appendLog(QStringLiteral("Mode change blocked: Radio Telescope needs an enabled rotator."), M3::LogLevel::Error);
             // The Mode menu already checked the refused action; move the check back.
             for (QAction *action : findChildren<QAction *>()) {
                 if (action->actionGroup() != nullptr && action->isCheckable() &&
@@ -484,7 +484,7 @@ void MainWindow::requestModeChange(const QString &modeName)
                           (m_audioEngine != nullptr && m_audioEngine->isRunning());
 
     if (m_offlineAnalysisActive) {
-        appendLog("Mode change blocked: WAV analysis is active.");
+        appendLog("Mode change blocked: WAV analysis is active.", M3::LogLevel::Error);
         QMessageBox::information(
             this,
             M3I18n::text(QStringLiteral("Change mode")),
@@ -849,12 +849,12 @@ void MainWindow::startRx()
     }
 
     if (m_offlineAnalysisActive) {
-        appendLog("RX start blocked: offline analysis is active.");
+        appendLog("RX start blocked: offline analysis is active.", M3::LogLevel::Error);
         return;
     }
 
     if (m_txRunning || m_txPreparationPending) {
-        appendLog("RX start blocked: TX/PTT is active.");
+        appendLog("RX start blocked: TX/PTT is active.", M3::LogLevel::Safety);
         return;
     }
 
@@ -898,7 +898,7 @@ void MainWindow::startRx()
     if (RadioTelescopeMode::isMode(modeName)) {
         QString rotatorReason;
         if (!radioTelescopeRotatorReadyForScan(&rotatorReason)) {
-            appendLog(QStringLiteral("Radio Telescope RX start blocked: ") + rotatorReason);
+            appendLog(QStringLiteral("Radio Telescope RX start blocked: ") + rotatorReason, M3::LogLevel::Error);
             if (m_lblRadioTelescopeStatus != nullptr) {
                 m_lblRadioTelescopeStatus->setText(rotatorReason);
             }
@@ -944,7 +944,7 @@ void MainWindow::startRx()
     const QString inputLabel = selectedAudioInputLabel();
 
     if (inputName.isEmpty() || inputLabel.contains("No audio input", Qt::CaseInsensitive)) {
-        appendLog("RX start failed: no valid audio input selected.");
+        appendLog("RX start failed: no valid audio input selected.", M3::LogLevel::Error);
         return;
     }
 
@@ -1161,7 +1161,7 @@ void MainWindow::startRx()
             m_fastResumeCwRttyRxPending = false;
             m_fastResumeCwRttyMode.clear();
         }
-        appendLog("RX start failed.");
+        appendLog("RX start failed.", M3::LogLevel::Error);
         return;
     }
     if (fastResumeCwRtty) {

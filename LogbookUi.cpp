@@ -717,7 +717,7 @@ void MainWindow::broadcastLoggedQsoUdp(const LogbookEntry &entry)
     }
 
     appendLog(uiText("qso_udp_failed", "QSO UDP: %1 was saved locally, but UDP send to %2:%3 failed: %4")
-                  .arg(entry.callsign, server, QString::number(port), result.error));
+                  .arg(entry.callsign, server, QString::number(port), result.error), M3::LogLevel::Error);
 }
 
 void MainWindow::setupWavelog()
@@ -735,7 +735,7 @@ void MainWindow::setupWavelog()
         } else if (willRetry) {
             appendLog(uiText("wavelog_qso_retry", "Wavelog/Cloudlog: %1 not sent yet (%2); will retry.").arg(callsign, message));
         } else {
-            appendLog(uiText("wavelog_qso_failed", "Wavelog/Cloudlog: %1 was saved locally, but the upload failed: %2").arg(callsign, message));
+            appendLog(uiText("wavelog_qso_failed", "Wavelog/Cloudlog: %1 was saved locally, but the upload failed: %2").arg(callsign, message), M3::LogLevel::Error);
         }
         QString error;
         if (ok || duplicate) {
@@ -747,7 +747,7 @@ void MainWindow::setupWavelog()
                           .arg(callsign, pendingPath).arg(WavelogPendingLog::records(pendingPath).size()));
         }
         if (!error.isEmpty())
-            appendLog(uiText("wavelog_pending_error", "Wavelog/Cloudlog: pending file %1 could not be updated: %2").arg(pendingPath, error));
+            appendLog(uiText("wavelog_pending_error", "Wavelog/Cloudlog: pending file %1 could not be updated: %2").arg(pendingPath, error), M3::LogLevel::Error);
     });
     // QSOs left from earlier failures: again shortly after start, then every 30 min.
     m_wavelogPendingTimer = new QTimer(this);
@@ -765,7 +765,7 @@ void MainWindow::setupWavelog()
             m_wavelogRadioErrorLogged = false;
         } else if (!m_wavelogRadioErrorLogged) {
             m_wavelogRadioErrorLogged = true;
-            appendLog(uiText("wavelog_radio_failed", "Wavelog/Cloudlog: radio update failed: %1").arg(error));
+            appendLog(uiText("wavelog_radio_failed", "Wavelog/Cloudlog: radio update failed: %1").arg(error), M3::LogLevel::Error);
         }
     });
     m_wavelogRadioTimer = new QTimer(this);
@@ -1005,7 +1005,7 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
                                   sentSerial, serialSettingsKey, receivedExchange](int count, const QString &error) {
         if (form->addButton) form->addButton->setEnabled(true);
         if (count < 0) {
-            appendLog(QStringLiteral("QSO save failed: ") + localizedLogbookMessage(error, m_logbook));
+            appendLog(QStringLiteral("QSO save failed: ") + localizedLogbookMessage(error, m_logbook), M3::LogLevel::Error);
             QMessageBox::warning(this, uiText("add_qso_to_log", "Add QSO to log"),
                                  uiText("cannot_save_logbook", "Cannot save logbook: %1").arg(localizedLogbookMessage(error, m_logbook)));
             return;
@@ -1693,7 +1693,7 @@ void MainWindow::finishAutoLogFt8Qso(const LogbookEntry &entry, const QString &r
             {{"trace_id",automationTrace},{"logged_call",entry.callsign},{"logged_qso_id",entry.callsign+QLatin1Char('|')+QString::number(entry.utc.toMSecsSinceEpoch())},
              {"adif_id",entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"))},{"error",error}});
         if (count < 0) {
-            appendLog(QStringLiteral("FT auto-log failed; QSO retained for retry: ") + localizedLogbookMessage(error, m_logbook));
+            appendLog(QStringLiteral("FT auto-log failed; QSO retained for retry: ") + localizedLogbookMessage(error, m_logbook), M3::LogLevel::Error);
             return;
         }
         m_pendingFtLogKeys.remove(key);
@@ -1790,7 +1790,7 @@ void MainWindow::scheduleWeeklyCtyCheck()
         appendLog(cty.isLoaded()
             ? QStringLiteral("Country file: version %1, %2 entities, %3")
                   .arg(cty.version().isEmpty() ? QStringLiteral("?") : cty.version()).arg(cty.entityCount()).arg(cty.sourcePath())
-            : QStringLiteral("Country file: not loaded (%1)").arg(cty.errorString()));
+            : QStringLiteral("Country file: not loaded (%1)").arg(cty.errorString()), M3::LogLevel::Error);
     }
     if (!m_settings.ctyWeeklyUpdate) return;
     const QDateTime last = m_settings.ctyLastCheckUtc;

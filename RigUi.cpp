@@ -429,7 +429,7 @@ bool MainWindow::tuneRigTo(double frequencyHz, const QString &reason)
         return false;
     }
     if (m_txRunning || m_txPreparationPending) {
-        appendLog(QStringLiteral("QSY to %1 refused: transmitting.").arg(formatRigFrequency(frequencyHz)));
+        appendLog(QStringLiteral("QSY to %1 refused: transmitting.").arg(formatRigFrequency(frequencyHz)), M3::LogLevel::Error);
         return false;
     }
     if (!m_rigController->isConnected()) invokeRigConfigureFromSettings();
@@ -547,7 +547,7 @@ void MainWindow::layoutRigDigitMarkers()
 void MainWindow::promptRigFrequency()
 {
     if (m_txRunning || m_txPreparationPending) {
-        appendLog(QStringLiteral("QSY refused: transmitting."));
+        appendLog(QStringLiteral("QSY refused: transmitting."), M3::LogLevel::Error);
         return;
     }
     const double current = m_lastRigFrequencyHz > 0.0 ? m_lastRigFrequencyHz : 14078000.0;

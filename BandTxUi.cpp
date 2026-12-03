@@ -189,7 +189,7 @@ bool MainWindow::confirmTxBand(const QString &what)
     const double hz = txReferenceDialHz();
     const QString reason = txBandRefusalReason();
     if (hz <= 0.0) {
-        appendLog(QStringLiteral("%1 blocked: %2").arg(label, reason));
+        appendLog(QStringLiteral("%1 blocked: %2").arg(label, reason), M3::LogLevel::Error);
         SessionDiagnostics::instance().record("tx.band.blocked", {{"what", label}, {"reason", "no_frequency"}});
         QMessageBox::warning(this, uiText("tx_blocked_title", "TX/PTT blocked"), reason);
         if (!m_settings.hamlibCatEnabled && m_editManualFrequency != nullptr) {
@@ -315,7 +315,7 @@ void MainWindow::setManualDialFrequency(double hz, const QString &source)
     }
     if (m_txRunning || m_txPreparationPending) {
         // Like a QSY: the dial is not changed under a running transmission.
-        appendLog(QStringLiteral("Frequency change refused: transmitting."));
+        appendLog(QStringLiteral("Frequency change refused: transmitting."), M3::LogLevel::Error);
         if (m_editManualFrequency != nullptr && m_manualDialHz > 0.0)
             m_editManualFrequency->setText(QString::number(m_manualDialHz / 1e6, 'f', 6));
         return;
@@ -354,7 +354,7 @@ void MainWindow::quickBandSelected(const QString &band)
     const double hz = quickBandDialHz(mode, band);
     if (hz <= 0.0) return;
     if (m_txRunning || m_txPreparationPending) {
-        appendLog(QStringLiteral("QSY to %1 refused: transmitting.").arg(band));
+        appendLog(QStringLiteral("QSY to %1 refused: transmitting.").arg(band), M3::LogLevel::Error);
         updateQuickBandButtons();
         return;
     }

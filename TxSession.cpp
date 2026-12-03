@@ -212,7 +212,7 @@ bool MainWindow::ensureStationIdentityForTx(const QString &modeLabel)
         return true;
     }
 
-    appendLog(QStringLiteral("%1 blocked: %2").arg(modeLabel, reason));
+    appendLog(QStringLiteral("%1 blocked: %2").arg(modeLabel, reason), M3::LogLevel::Error);
     showTxBlockedWarning(modeLabel,
                          reason,
                          AppSettingsDialog::InitialPage::UserQthMacros,
@@ -271,7 +271,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     if(m_catCommand->faulted() || m_ftSplitRestoreFailed){completion(false);return;}
     if (m_settingsRigTestActive || m_settingsTxToneActive) {
         // Settings run a CAT/PTT test configuration or the sound card TX tone: no transmission until that is over.
-        appendLog(uiText("tx_refused_settings_test", "TX/PTT refused: a CAT/PTT test or the TX calibration in Settings is active; close Settings first."));
+        appendLog(uiText("tx_refused_settings_test", "TX/PTT refused: a CAT/PTT test or the TX calibration in Settings is active; close Settings first."), M3::LogLevel::Safety);
         completion(false); return;
     }
     if (!ensureStationIdentityForTx(QStringLiteral("TX/PTT"))) {
@@ -282,17 +282,17 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     // this runs on slot timing; the entry points ask beforehand.
     const double authorizedDial = txReferenceDialHz();
     if (!txBandPermittedAt(authorizedDial, false)) {
-        appendLog(QStringLiteral("TX/PTT refused: ") + txBandRefusalReason());
+        appendLog(QStringLiteral("TX/PTT refused: ") + txBandRefusalReason(), M3::LogLevel::Safety);
         SessionDiagnostics::instance().record("tx.band.ptt_refused", {{"band", currentTxBand()}, {"frequency_hz", txReferenceDialHz()}});
         completion(false); return;
     }
     QString edgeRefusal;
     if (carriesSignal && !txSignalInsideBandAt(authorizedDial, &edgeRefusal)) {
-        appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal);
+        appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal, M3::LogLevel::Safety);
         completion(false); return;
     }
     if (txReferenceDialHz() != authorizedDial) {
-        appendLog(uiText("tx_ptt_dial_changed", "TX/PTT refused: the dial frequency changed while the transmission was checked."));
+        appendLog(uiText("tx_ptt_dial_changed", "TX/PTT refused: the dial frequency changed while the transmission was checked."), M3::LogLevel::Safety);
         completion(false);
         return;
     }
@@ -314,7 +314,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
             [] { return true; },
             [this, completion, carriesSignal, latestKeyUtcMs](bool ok) {
                 if (!ok) {
-                    appendLog(uiText("tx_ptt_dial_not_confirmed", "TX/PTT refused: the rig did not confirm the dial frequency right before keying (no answer, CAT busy or a different frequency)."));
+                    appendLog(uiText("tx_ptt_dial_not_confirmed", "TX/PTT refused: the rig did not confirm the dial frequency right before keying (no answer, CAT busy or a different frequency)."), M3::LogLevel::Safety);
                     completion(false);
                     return;
                 }
@@ -330,9 +330,9 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                 // A newer transmission plan (e.g. the reply that just arrived) cancels the PTT request that was
                 // prepared for the old one: nothing failed, the new plan keys the rig itself.
                 if(requestGeneration!=m_txRequestGeneration)
-                    appendLog(uiText("tx_ptt_request_replaced_log","PTT request of the earlier transmission plan was cancelled because a newer plan replaced it (no PTT error)."));
+                    appendLog(uiText("tx_ptt_request_replaced_log","PTT request of the earlier transmission plan was cancelled because a newer plan replaced it (no PTT error)."), M3::LogLevel::Error);
                 else
-                    appendLog(QStringLiteral("CAT PTT ON failed, cancelled or timed out; audio TX blocked."));
+                    appendLog(QStringLiteral("CAT PTT ON failed, cancelled or timed out; audio TX blocked."), M3::LogLevel::Error);
             }
             completion(ok);
         }, authorizedDial, latestKeyUtcMs);
@@ -447,7 +447,7 @@ void MainWindow::unkeyPttAfterTx()
     auto released = [this, directReleased](bool ok) {
         if (!ok) {
             m_ftSplitRestoreFailed = true;
-            appendLog(QStringLiteral("CAT PTT OFF not confirmed; further TX is blocked."));
+            appendLog(QStringLiteral("CAT PTT OFF not confirmed; further TX is blocked."), M3::LogLevel::Safety);
             return;
         }
         if (directReleased) {
@@ -535,7 +535,7 @@ void MainWindow::restoreFtSplitAfterTx()
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},[this](bool ok){
             m_ftSplitPreparedForTx=!ok;m_ftSplitRestoreFailed=!ok;
             appendLog(ok?QStringLiteral("FT Split: RX CAT state restored."):
-                QStringLiteral("FT Split ERROR: CAT could not fully restore the pre-TX RX/split state; further FT TX is blocked until the CAT state is restored or the rig is reconnected."));
+                QStringLiteral("FT Split ERROR: CAT could not fully restore the pre-TX RX/split state; further FT TX is blocked until the CAT state is restored or the rig is reconnected."), M3::LogLevel::Error);
         },3000,true);
 }
 
@@ -1461,7 +1461,7 @@ void MainWindow::startImageTx()
         updateTxControlState();
         auto modulator=std::move(*prepared);
     if (!pttKeyed) {
-        appendLog("TX aborted: PTT/safety gate did not allow transmission; no audio TX will be generated.");
+        appendLog("TX aborted: PTT/safety gate did not allow transmission; no audio TX will be generated.", M3::LogLevel::Safety);
         const bool restartRx = m_returnToRxAfterTx;
         m_returnToRxAfterTx = false;
         m_currentTxIsTextMode = false;
@@ -1838,7 +1838,7 @@ void MainWindow::startFtPreparedSlotTransmit()
                   .arg(profile.shortLabel)
                   .arg(m_pendingFt8TxPlan.slotBoundaryUtcMs)
                   .arg(m_pendingFt8TxPlan.pttLeadMs)
-                  .arg(m_pendingFt8TxPlan.audioTargetDelayMs));
+                  .arg(m_pendingFt8TxPlan.audioTargetDelayMs), M3::LogLevel::Detail);
     appendLog("Audio output: " + outputLabel);
 
     m_offlineAnalysisActive = false;
@@ -1984,7 +1984,7 @@ void MainWindow::handleTxStarted()
                                m_ftSession.lastTxPlan.audioFrequencyHz, m_ftSession.lastTxPlan.tag);
         appendLog(QString("FT timing: audio engine started; target delay=%1 ms, PTT lead=%2 ms.")
                       .arg(m_pendingFt8TxPlan.audioTargetDelayMs)
-                      .arg(m_pendingFt8TxPlan.pttLeadMs));
+                      .arg(m_pendingFt8TxPlan.pttLeadMs), M3::LogLevel::Detail);
     }
     setReceiverRunning(false);
     updateTxControlState();
@@ -2153,7 +2153,7 @@ void MainWindow::handleTxError(const QString &message)
         m_js8TxEndElapsedMs = m_js8TxClock.isValid() ? m_js8TxClockOffsetMs + m_js8TxClock.elapsed() : QDateTime::currentMSecsSinceEpoch() - m_js8TxStartUtcMs;
         updateJs8TxProgress();
     }
-    appendLog("TX audio error: " + message);
+    appendLog("TX audio error: " + message, M3::LogLevel::Error);
     unkeyPttAfterTx();
     const bool restartRx = m_returnToRxAfterTx;
     const bool fastResumeCwRtty = restartRx && m_currentTxIsTextMode &&
@@ -2268,7 +2268,7 @@ void MainWindow::testPtt()
 
     if (m_rxRunning) {
         const QString reason = uiText("ptt_test_rx_running", "PTT test is blocked while RX is running. Stop RX first, then try the PTT test again.");
-        appendLog(QStringLiteral("PTT test blocked: ") + reason);
+        appendLog(QStringLiteral("PTT test blocked: ") + reason, M3::LogLevel::Error);
         showTxBlockedWarning(QStringLiteral("PTT TEST"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -2280,7 +2280,7 @@ void MainWindow::testPtt()
         m_ftTxWorkerRunning ||
         (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
         const QString reason = uiText("ptt_test_tx_running", "PTT test is blocked because TX/PTT is already active.");
-        appendLog(QStringLiteral("PTT test blocked: ") + reason);
+        appendLog(QStringLiteral("PTT test blocked: ") + reason, M3::LogLevel::Error);
         showTxBlockedWarning(QStringLiteral("PTT TEST"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
@@ -2458,7 +2458,7 @@ void MainWindow::toggleTune()
         return;
     }
     if (m_txRunning || m_txPreparationPending) {
-        appendLog(uiText("tune_blocked_log", "Tune blocked: another transmission is running."));
+        appendLog(uiText("tune_blocked_log", "Tune blocked: another transmission is running."), M3::LogLevel::Error);
         updateTuneButton();
         return;
     }
