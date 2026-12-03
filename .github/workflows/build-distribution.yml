@@ -271,7 +271,7 @@ jobs:
         run: |
           bash scripts/package_macos.sh
           qt_core="build-macos-$M3_OSX_ARCHITECTURES/MultiModeModem.app/Contents/Frameworks/QtCore.framework/Versions/A"
-          lipo -verify_arch "$M3_OSX_ARCHITECTURES" "$qt_core/QtCore"
+          lipo "$qt_core/QtCore" -verify_arch "$M3_OSX_ARCHITECTURES"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$qt_core/Resources/Info.plist")" = "$M3_QT_VERSION"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
