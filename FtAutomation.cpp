@@ -644,7 +644,7 @@ void MainWindow::updateAutoStageStatus()
     } else if (m_autoStagePaused || m_ft8OperatorStopLatched) {
         text = uiText("ft_auto_status_paused", "Auto paused (STOP, mode or band change): select the stage again to continue.");
     } else if (m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::None) {
-        text = uiText("ft_auto_status_none", "Auto stage 0: no automatic answers and no automatic CQ (manual QSOs only).");
+        text = uiText("ft_auto_status_none", "Auto stage 0: No automatic transmitting (manual QSOs only).");
     } else if (m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::Cq) {
         text = uiText("ft_auto_status_cq", "Auto stage %1: calling CQ (QSOs in this phase: %2)")
                    .arg(m_autoPlanner.stage()).arg(m_autoPlanner.qsosInPhase());

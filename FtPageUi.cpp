@@ -651,7 +651,7 @@ void MainWindow::setupFt8Page()
     m_cmbAutoStage->setObjectName(QStringLiteral("ftAutoStage"));
     // Each stage: its number as a mark (icon) beside a short text; screen readers and text output get "Stage N: text".
     m_cmbAutoStage->setIconSize(QSize(18, 18));
-    const QStringList stageTexts{uiText("ft_auto_stage_0", "No automatic answers"), uiText("ft_auto_stage_1", "Respond (CQ/RR73/73)"),
+    const QStringList stageTexts{uiText("ft_auto_stage_0", "No automatic transmitting"), uiText("ft_auto_stage_1", "Respond (CQ/RR73/73)"),
                                  uiText("ft_auto_stage_2", "Call CQ"), uiText("ft_auto_stage_3", "CQ and respond alternately"),
                                  uiText("ft_auto_stage_4", "Answer, CQ when idle")};
     for (int stage = 0; stage <= 4; ++stage) {
@@ -671,7 +671,7 @@ void MainWindow::setupFt8Page()
     nameStage(m_cmbAutoStage);
     connect(m_cmbAutoStage, QOverload<int>::of(&QComboBox::currentIndexChanged), m_cmbAutoStage,
             [this, nameStage](int) { nameStage(m_cmbAutoStage); });
-    m_cmbAutoStage->setToolTip(uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 answers nothing and calls no CQ by itself (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue."));
+    m_cmbAutoStage->setToolTip(uiText("ft_auto_stage_tooltip", "What Auto mode does: 0 No automatic transmitting (manual QSOs only); 1 answers only CQ, RR73 and 73 of other stations; 2 only calls CQ and works the stations that answer; 3 switches between answering and calling CQ after the set number of QSOs; 4 m³ answers suitable stations; if there is no suitable station for the set number of slots, m³ calls CQ itself. Applies when Auto mode is on. After STOP or a mode/band change select the stage again to continue."));
     m_cmbAutoStage->setStyleSheet(QStringLiteral(
         "QComboBox#ftAutoStage { border: 2px solid #F28C00; border-radius: 4px; padding: 3px 6px; }"
         "QComboBox#ftAutoStage:disabled { border-color: palette(mid); }"));
