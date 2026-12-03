@@ -11,11 +11,9 @@ permissions:
 
 env:
   # Qt 6 from the official Qt release archives (aqtinstall checks the archive
-  # hashes against Qt's metadata). Linux and macOS use exactly this version.
+  # hashes against Qt's metadata). Linux uses exactly this version.
   M3_QT_VERSION: 6.12.1
   M3_AQT_VERSION: 3.3.0
-
-env:
   M3_BUILD_NUMBER: ${{ github.run_number }}
   M3_BUILD_COMMIT: ${{ github.sha }}
 
