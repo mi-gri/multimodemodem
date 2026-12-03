@@ -1,4 +1,5 @@
 #include "CtyUpdater.h"
+#include "../utils/NetworkRequest.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -22,6 +23,7 @@ void CtyUpdater::start(bool userInitiated)
     m_userInitiated = userInitiated;
     m_tooLarge = false;
     QNetworkRequest request{QUrl(CtyCountryFile::downloadUrl())};
+    m3PrepareRequest(request);
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MultiModeModem"));
     // HTTPS only; redirects may not downgrade to HTTP. TLS is verified by Qt.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);

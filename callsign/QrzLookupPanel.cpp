@@ -1,4 +1,5 @@
 #include "QrzLookupPanel.h"
+#include "../utils/NetworkRequest.h"
 #include "../M3Version.h"
 #include "../settings/AppSettings.h"
 #include "../utils/RuntimeI18n.h"
@@ -103,6 +104,7 @@ void QrzLookupPanel::setAccountCredentials(const QString& username, const QStrin
 void QrzLookupPanel::request(const QList<QPair<QString,QString>>& query, std::function<void(QrzResponse)> done) {
     const quint64 generation = m_generation;
     QNetworkRequest request(QUrl(QStringLiteral("https://xmldata.qrz.com/xml/current/")));
+    m3PrepareRequest(request);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
     request.setRawHeader("User-Agent", "MultiModeModem/" M3_VERSION_STRING);
     // Credentials/session keys stay in the TLS POST body, never in URLs/logs.
