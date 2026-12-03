@@ -457,8 +457,12 @@ void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completio
     if(m_shutdownInProgress || m_runtimeShutdownComplete || (enabled && m_txBlockedForShutdown)){completion(false);return;}
     auto *controller=m_rigController;
     const bool verifyCatDial = enabled && m_settings.hamlibCatEnabled;
-    m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial] {
+    const qint64 keyDeadline = enabled ? m_pttKeyDeadlineUtcMs : 0;
+    m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial, keyDeadline] {
         if (verifyCatDial && !controller->confirmTxDialForKeying(authorizedDial)) return false;
+        // The CAT worker may run this late (busy CAT, stalled GUI): a slot whose
+        // audio deadline has passed is lost, so the rig is not keyed for it.
+        if (keyDeadline > 0 && QDateTime::currentMSecsSinceEpoch() >= keyDeadline) return false;
         return controller->setPtt(enabled);
     },
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},std::move(completion),3000,!enabled);
@@ -1653,7 +1657,19 @@ void MainWindow::prearmFtPreparedSlotTransmit()
     };
     prepareFtSplitForTx([this,complete,token,generation](bool ok){
         if(!ok || token!=m_ft8PendingTxToken || generation!=m_txRequestGeneration){complete(false);return;}
+        // Key only while the slot can still be sent: PTT needs about 200 ms over
+        // CAT before the audio has to start (dev 10: the split result reached a
+        // stalled GUI 1.2-1.7 s late and the rig was keyed after the slot was lost).
+        constexpr qint64 kPttKeyMarginMs = 150;
+        const qint64 deadline = m_pendingFt8TxPlan.tune ? 0 : pendingFt8AudioStartDeadlineUtcMs();
+        if (deadline > 0 && QDateTime::currentMSecsSinceEpoch() + kPttKeyMarginMs >= deadline) {
+            appendLog(uiText("ft_ptt_too_late_log", "FT TX: CAT preparation finished too close to the audio deadline; PTT stays off for this slot."));
+            complete(false);
+            return;
+        }
+        m_pttKeyDeadlineUtcMs = deadline;
         keyPttForTx(complete);
+        m_pttKeyDeadlineUtcMs = 0;
     });
 
 }

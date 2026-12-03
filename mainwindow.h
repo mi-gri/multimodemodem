@@ -3013,6 +3013,9 @@ private:
     bool m_offlineAnalysisActive = false;
     AsyncCatCommand *m_catCommand = nullptr;
     bool m_txPreparationPending = false;
+    // UTC ms after which a queued CAT PTT-on of the prepared FT slot must not key
+    // any more (the slot is lost); 0 = no deadline (Tune, other modes).
+    qint64 m_pttKeyDeadlineUtcMs = 0;
     quint64 m_txRequestGeneration = 0;
     void requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial = 0.0);
     RxDecoderWorker *m_rxDecoderWorker = nullptr;
