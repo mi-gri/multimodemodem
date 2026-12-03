@@ -164,7 +164,8 @@ void MainWindow::setupJs8DisplayPage()
     m_menuJs8To = new QMenu(m_btnJs8ToMenu);
     m_btnJs8ToMenu->setMenu(m_menuJs8To);
     m_btnJs8ClearTo = new QPushButton(QStringLiteral("\u00d7"), m_js8DisplayPage);
-    m_btnJs8ClearTo->setMaximumWidth(26);
+    // Narrow, but wide enough for the style padding around the × glyph.
+    m_btnJs8ClearTo->setMaximumWidth(qMax(26, m_btnJs8ClearTo->minimumSizeHint().width()));
     m_btnJs8ClearTo->setToolTip(uiText("js8_clear_to", "Back to @ALLCALL (deselect the station)"));
     m_editJs8Tx = new QLineEdit(m_js8DisplayPage);
     m_editJs8Tx->setPlaceholderText(uiText("js8_tx_placeholder", "Message, e.g. HW CPY? or free text"));

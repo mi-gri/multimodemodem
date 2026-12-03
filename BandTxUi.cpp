@@ -367,8 +367,11 @@ void MainWindow::setupManualFrequencyAndQuickBands(QGridLayout *layout, QWidget 
 {
     // Row 3: manual dial frequency, only without CAT.
     m_manualFrequencyWidget = new QWidget(readout);
-    auto *manualRow = new QHBoxLayout(m_manualFrequencyWidget);
-    manualRow->setContentsMargins(0, 4, 0, 0);
+    auto *manualColumn = new QVBoxLayout(m_manualFrequencyWidget);
+    manualColumn->setContentsMargins(0, 4, 0, 0);
+    manualColumn->setSpacing(2);
+    auto *manualRow = new QHBoxLayout;
+    manualColumn->addLayout(manualRow);
     auto *manualLabel = new QLabel(uiText("manual_frequency_label", "Frequency (no CAT):"), m_manualFrequencyWidget);
     m_editManualFrequency = new QLineEdit(m_manualFrequencyWidget);
     m_editManualFrequency->setObjectName(QStringLiteral("manualDialFrequency"));
@@ -381,7 +384,9 @@ void MainWindow::setupManualFrequencyAndQuickBands(QGridLayout *layout, QWidget 
     manualRow->addWidget(manualLabel);
     manualRow->addWidget(m_editManualFrequency, 1);
     manualRow->addWidget(mhz);
-    manualRow->addWidget(m_lblManualFrequencyState);
+    // The state goes below the entry: in the narrow readout it cut the label off.
+    m_lblManualFrequencyState->setWordWrap(true);
+    manualColumn->addWidget(m_lblManualFrequencyState);
     connect(m_editManualFrequency, &QLineEdit::returnPressed, this, [this]() {
         const double hz = M3StandardFrequencies::parseFrequency(m_editManualFrequency->text());
         if (hz <= 0.0) {

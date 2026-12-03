@@ -68,6 +68,7 @@ void qtCapture(QtMsgType type, const QMessageLogContext &context, const QString 
         if (type == QtFatalMsg) log.flush();
         inside = false;
     }
+    if (type == QtDebugMsg || type == QtInfoMsg) return;
     if (previousHandler) previousHandler(type,context,message);
     else {const QByteArray text=qFormatLogMessage(type,context,message).toLocal8Bit();std::fprintf(stderr,"%s\n",text.constData());}
     if (type == QtFatalMsg) std::abort();

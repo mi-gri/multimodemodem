@@ -21,6 +21,18 @@
 static void check(bool v,const char *why){if(!v){std::cerr<<why<<'\n';std::exit(1);}}
 static QVector<QJsonObject> read(const QString &p){QVector<QJsonObject> rows;for(const auto &line:readGzipLog(p).split('\n')){if(line.isEmpty())continue;QJsonParseError err;auto d=QJsonDocument::fromJson(line,&err);check(err.error==QJsonParseError::NoError,"valid JSONL");rows.append(d.object());}return rows;}
 int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicationName("M3DiagnosticsRegression");
+ if(argc==3&&QString(argv[1])=="--messages"){
+  auto &capture=SessionDiagnostics::instance();
+  SessionDiagnostics::installQtCapture();
+  check(capture.start(QString::fromLocal8Bit(argv[2])),"message capture start");
+  qDebug("diagnostic debug regression");
+  qInfo("diagnostic info regression");
+  qWarning("diagnostic warning regression");
+  qCritical("diagnostic critical regression");
+  capture.stop();
+  SessionDiagnostics::restoreQtCapture();
+  return 0;
+ }
  if(argc==3&&QString(argv[1])=="--fatal"){
 #ifdef Q_OS_UNIX
   const rlimit noCore{0,0};setrlimit(RLIMIT_CORE,&noCore);
@@ -51,6 +63,21 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicatio
  const auto crashes=QDir(crashFolder).entryList({"*.jsonl.gz"},QDir::Files);check(crashes.size()==1,"fatal log preserved");
  const auto recovered=readGzipLog(QDir(crashFolder).filePath(crashes.first()),true);
  check(recovered.contains("diagnostic fatal regression")&&!recovered.contains("session.end"),"fatal barrier preserves readable prefix without a false complete footer");
+ const auto messageFolder=dir.path()+"/messages";
+ QProcess messages;
+ auto environment=QProcessEnvironment::systemEnvironment();
+ environment.insert("QT_LOGGING_RULES","*.debug=true\n*.info=true");
+ messages.setProcessEnvironment(environment);
+ messages.start(QCoreApplication::applicationFilePath(),{"--messages",messageFolder});
+ check(messages.waitForFinished(10000)&&messages.exitCode()==0,"message child completed");
+ const auto console=messages.readAllStandardError();
+ check(!console.contains("diagnostic debug regression")&&!console.contains("diagnostic info regression"),"routine diagnostics are quiet on stderr");
+ check(console.contains("diagnostic warning regression")&&console.contains("diagnostic critical regression"),"warning and critical messages remain visible");
+ const auto messageLogs=QDir(messageFolder).entryList({"*.jsonl.gz"},QDir::Files);
+ check(messageLogs.size()==1,"message gzip exists");
+ const auto captured=readGzipLog(QDir(messageFolder).filePath(messageLogs.first()));
+ check(captured.contains("diagnostic debug regression")&&captured.contains("diagnostic info regression")&&
+       captured.contains("diagnostic warning regression")&&captured.contains("diagnostic critical regression"),"all severities are recorded");
  {const auto keep=dir.path()+"/retention";QDir().mkpath(keep);const auto now=QDateTime::currentDateTimeUtc();
   const QStringList names{"MultiModeModem_1.jsonl.gz","MultiModeModem_2.jsonl.gz","MadModem_3.jsonl.gz","MultiModeModem_4.jsonl.gz","notes.jsonl.gz","readme.txt"};
   for(int i=0;i<names.size();++i){QFile f(keep+"/"+names[i]);check(f.open(QIODevice::WriteOnly)&&f.write(QByteArray(100,'x'))==100,"retention fixture");f.flush();f.setFileTime(now.addSecs(-3600*(names.size()-i)),QFileDevice::FileModificationTime);f.close();}

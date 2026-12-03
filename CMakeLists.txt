@@ -1644,7 +1644,7 @@ if(BUILD_TESTING)
         settings/AppSettings.cpp rotator/RotatorPeakSearch.cpp
         dxcc/CtyCountryFile.cpp utils/RuntimeI18n.cpp utils/CockpitTheme.cpp utils/WindowResize.cpp)
     target_include_directories(m3_logbook_workflow_regression PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(m3_logbook_workflow_regression PRIVATE ${QT}::Core ${QT}::Gui ${QT}::Widgets ${QT}::Network ${QT}::PrintSupport)
+    target_link_libraries(m3_logbook_workflow_regression PRIVATE ${QT}::Core ${QT}::Gui ${QT}::Widgets ${QT}::Network ${QT}::PrintSupport m3_diagnostics)
     add_test(NAME m3_logbook_workflow_regression COMMAND m3_logbook_workflow_regression)
     set_tests_properties(m3_logbook_workflow_regression PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 

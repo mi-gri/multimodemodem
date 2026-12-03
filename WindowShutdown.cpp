@@ -282,10 +282,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
     QTimer::singleShot(0, qApp, &QCoreApplication::quit);
 }
 
-void MainWindow::shutdownLog(const QString &message) const
+void MainWindow::shutdownLog(const QString &message, QtMsgType severity) const
 {
     const QString line = QStringLiteral("[shutdown] ") + message;
-    qWarning().noquote() << line;
+    if (severity == QtWarningMsg) qWarning().noquote() << line;
+    else qInfo().noquote() << line;
     if (ui != nullptr && ui->txtLog != nullptr) {
         const QString timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz"));
         ui->txtLog->appendPlainText(QStringLiteral("[%1] %2").arg(timestamp, line));
@@ -353,7 +354,7 @@ bool MainWindow::releaseDirectPtt()
 MainWindow::PttReleaseResult MainWindow::releaseTransmitterNow()
 {
     const bool directReleased = releaseDirectPtt();
-    if (!directReleased) shutdownLog(QStringLiteral("Serial PTT OFF failed; check the transmitter"));
+    if (!directReleased) shutdownLog(QStringLiteral("Serial PTT OFF failed; check the transmitter"), QtWarningMsg);
     if (m_catCommand != nullptr) m_catCommand->cancel();
     if (m_rigController == nullptr)
         return directReleased ? PttReleaseResult::Released : PttReleaseResult::Failed;
@@ -374,18 +375,18 @@ MainWindow::PttReleaseResult MainWindow::releaseTransmitterNow()
         release();
     } else if (controller->thread() == nullptr || !controller->thread()->isRunning() ||
                !QMetaObject::invokeMethod(controller, release, Qt::QueuedConnection)) {
-        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"));
+        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"), QtWarningMsg);
         return directReleased ? PttReleaseResult::Unconfirmed : PttReleaseResult::Failed;
     }
     if (!done->tryAcquire(1, kPttReleaseTimeoutMs)) {
-        shutdownLog(QStringLiteral("CAT PTT OFF not confirmed within %1 ms; check the transmitter").arg(kPttReleaseTimeoutMs));
+        shutdownLog(QStringLiteral("CAT PTT OFF not confirmed within %1 ms; check the transmitter").arg(kPttReleaseTimeoutMs), QtWarningMsg);
         return directReleased ? PttReleaseResult::Unconfirmed : PttReleaseResult::Failed;
     }
     const PttReleaseResult catResult = result->load();
     if (catResult == PttReleaseResult::Failed) {
-        shutdownLog(QStringLiteral("CAT PTT OFF failed; check the transmitter"));
+        shutdownLog(QStringLiteral("CAT PTT OFF failed; check the transmitter"), QtWarningMsg);
     } else if (catResult == PttReleaseResult::Unconfirmed) {
-        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"));
+        shutdownLog(QStringLiteral("CAT PTT OFF could not be confirmed; check the transmitter"), QtWarningMsg);
     } else if (directReleased) {
         shutdownLog(QStringLiteral("PTT released"));
     }
@@ -416,7 +417,7 @@ void MainWindow::stopCwSerialForShutdown()
     m_cwSerialTx->requestStop();
     constexpr int kCwStopTimeoutMs = 1000;
     if (m_cwSerialTx->wait(kCwStopTimeoutMs)) return;
-    shutdownLog(QStringLiteral("CW KEY worker did not stop within %1 ms; check the transmitter").arg(kCwStopTimeoutMs));
+    shutdownLog(QStringLiteral("CW KEY worker did not stop within %1 ms; check the transmitter").arg(kCwStopTimeoutMs), QtWarningMsg);
     m_cwSerialTx->setParent(nullptr);   // never destroy a running thread; the end of the process closes its port
     m_cwSerialTx = nullptr;
 }
@@ -629,7 +630,7 @@ void MainWindow::shutdownRuntime(const char *reason)
         } else {
             shutdownLog(QStringLiteral("thread exceeded shared %1 ms shutdown budget; detaching for process exit: %2")
                             .arg(kGracefulShutdownBudgetMs)
-                            .arg(worker.name));
+                            .arg(worker.name), QtWarningMsg);
             worker.thread->setParent(nullptr);
         }
     }

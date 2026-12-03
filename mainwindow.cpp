@@ -449,6 +449,26 @@ MainWindow::MainWindow(QWidget *parent)
     m_rxUiAudioDispatcher->setObjectName("rx-ui");m_dspAudioDispatcher->setObjectName("rx-dsp");
     if(m_settings.sessionDiagnosticsEnabled && !SessionDiagnostics::instance().enabled())SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder);
     SessionDiagnostics::instance().settings(m_settings);
+    // GUI lag monitor: a 100 ms timer that fires late means the GUI thread was
+    // blocked. Recorded with the visible page so stalls (e.g. CAT results
+    // reaching the GUI late before a TX slot) can be traced to their source.
+    {
+        auto *lagTimer = new QTimer(this);
+        auto *lagClock = new QElapsedTimer;
+        lagClock->start();
+        connect(lagTimer, &QTimer::timeout, this, [this, lagClock]() {
+            const qint64 elapsed = lagClock->restart();
+            if (elapsed < 350 || !SessionDiagnostics::instance().enabled()) return;
+            QString page;
+            if (QWidget *focus = QApplication::focusWidget()) page = focus->objectName();
+            auto *map = findChild<QWidget *>(QStringLiteral("qsoMapCanvas"));
+            SessionDiagnostics::instance().record("ui.stall", {{"lag_ms", double(elapsed - 100)}, {"focus", page},
+                                                               {"map_visible", map != nullptr && map->isVisible()},
+                                                               {"mode", ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString()}});
+        });
+        connect(this, &QObject::destroyed, lagTimer, [lagClock]() { delete lagClock; });
+        lagTimer->start(100);
+    }
     connect(m_ft8RxDecoder,&Ft8RxDecoder::statusChanged,m_ft8RxDecoder,[](const QString &text){SessionDiagnostics::instance().record("ft.status",{{"message",text}});},Qt::DirectConnection);
     connect(m_ft8RxDecoder,&Ft8RxDecoder::runtimeDiagnostic,m_ft8RxDecoder,[](const QString &text){SessionDiagnostics::instance().record("ft.runtime",{{"message",text}});},Qt::DirectConnection);
 
@@ -680,8 +700,8 @@ MainWindow::~MainWindow()
     m_msk144QsoForm = nullptr;
     m_q65QsoForm = nullptr;
     m_js8QsoForm = nullptr;
-    qWarning().noquote() << QStringLiteral("[shutdown] deleting UI");
+    qInfo().noquote() << QStringLiteral("[shutdown] deleting UI");
     delete ui;
     ui = nullptr;
-    qWarning().noquote() << QStringLiteral("[shutdown] MainWindow destructor done");
+    qInfo().noquote() << QStringLiteral("[shutdown] MainWindow destructor done");
 }
