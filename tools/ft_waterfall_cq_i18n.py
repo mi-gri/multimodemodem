@@ -2130,3 +2130,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
  'Tile image exceeded the pixel safety limit':('Tile image exceeded the pixel safety limit', "L'immagine della tile supera il limite di sicurezza dei pixel", "L'image de la tuile dépasse la limite de sécurité en pixels", 'Kachelbild überschreitet das Pixel-Sicherheitslimit', 'Flisbildet overskred sikkerhetsgrensen for piksler', 'Obrázek dlaždice překročil bezpečnostní limit pixelů'),
 }.items()})
+SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'Tile request exceeded the 30 s time limit':('Tile request exceeded the 30 s time limit', 'La richiesta della tile ha superato il limite di 30 s', 'La requête de tuile a dépassé la limite de 30 s', 'Kachelanfrage überschreitet das Zeitlimit von 30 s', 'Flisforespørselen overskred tidsgrensen på 30 s', 'Požadavek na dlaždici překročil časový limit 30 s'),
+ 'reply too large (over %1 KiB) - check the Wavelog/Cloudlog URL':('reply too large (over %1 KiB) - check the Wavelog/Cloudlog URL', 'risposta troppo grande (oltre %1 KiB) - controlla l\'URL di Wavelog/Cloudlog', 'réponse trop grande (plus de %1 Kio) - vérifiez l\'URL Wavelog/Cloudlog', 'Antwort zu groß (über %1 KiB) - Wavelog/Cloudlog-URL prüfen', 'svaret er for stort (over %1 KiB) - kontroller Wavelog/Cloudlog-URL-en', 'odpověď je příliš velká (přes %1 KiB) - zkontrolujte URL Wavelog/Cloudlog'),
+}.items()})
