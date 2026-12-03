@@ -700,8 +700,8 @@ MainWindow::~MainWindow()
     m_msk144QsoForm = nullptr;
     m_q65QsoForm = nullptr;
     m_js8QsoForm = nullptr;
-    qWarning().noquote() << QStringLiteral("[shutdown] deleting UI");
+    qInfo().noquote() << QStringLiteral("[shutdown] deleting UI");
     delete ui;
     ui = nullptr;
-    qWarning().noquote() << QStringLiteral("[shutdown] MainWindow destructor done");
+    qInfo().noquote() << QStringLiteral("[shutdown] MainWindow destructor done");
 }

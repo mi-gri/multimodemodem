@@ -1711,7 +1711,7 @@ private:
      * @brief Opens the configured RTS PTT line for image TX.
      */
     // carriesSignal = false: a bare PTT test without audio (only the dial permission applies).
-    void keyPttForTx(std::function<void(bool)> completion, bool carriesSignal = true);
+    void keyPttForTx(std::function<void(bool)> completion, bool carriesSignal = true, qint64 latestKeyUtcMs = 0);
     M3TxBand::Span txAudioSpan() const;       // audio frequencies of the next transmission in the active mode
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
@@ -1958,7 +1958,7 @@ private:
     QString uiTextFromSource(const QString &prefix, const QString &source) const;
     QString localizedRuntimeText(const QString &prefix, const QString &message) const;
     void shutdownRuntime(const char *reason);
-    void shutdownLog(const QString &message) const;
+    void shutdownLog(const QString &message, QtMsgType severity = QtInfoMsg) const;
     void beginPendingRxAudioRecording();
     void updateRxAudioRecordingActions();
 
@@ -3015,9 +3015,9 @@ private:
     bool m_txPreparationPending = false;
     // UTC ms after which a queued CAT PTT-on of the prepared FT slot must not key
     // any more (the slot is lost); 0 = no deadline (Tune, other modes).
-    qint64 m_pttKeyDeadlineUtcMs = 0;
     quint64 m_txRequestGeneration = 0;
-    void requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial = 0.0);
+    void requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial = 0.0,
+                       qint64 latestKeyUtcMs = 0);
     RxDecoderWorker *m_rxDecoderWorker = nullptr;
     QThread *m_rxDecoderThread = nullptr;
     bool m_rxConfigPending = false;

@@ -251,10 +251,14 @@ void MainWindow::showTxBlockedWarning(const QString &modeLabel,
     }
 }
 
-void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesSignal)
+void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesSignal, qint64 latestKeyUtcMs)
 {
     // After the program was told to end nothing keys again (a dialog loop may still be unwinding); no completion.
     if (m_txBlockedForShutdown || m_shutdownInProgress || m_runtimeShutdownComplete) return;
+    if (latestKeyUtcMs > 0 && QDateTime::currentMSecsSinceEpoch() >= latestKeyUtcMs) {
+        completion(false);
+        return;
+    }
     if (m_directPttReleaseFailed) {
         if (!m_directPttBlockLogged) {
             m_directPttBlockLogged = true;
@@ -308,13 +312,13 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         auto *controller = m_rigController;
         m_catCommand->request(controller, [controller, authorizedDial] { return controller->confirmTxDialForKeying(authorizedDial); },
             [] { return true; },
-            [this, completion, carriesSignal](bool ok) {
+            [this, completion, carriesSignal, latestKeyUtcMs](bool ok) {
                 if (!ok) {
                     appendLog(uiText("tx_ptt_dial_not_confirmed", "TX/PTT refused: the rig did not confirm the dial frequency right before keying (no answer, CAT busy or a different frequency)."));
                     completion(false);
                     return;
                 }
-                keyPttForTx(completion, carriesSignal);   // now with the value just read back
+                keyPttForTx(completion, carriesSignal, latestKeyUtcMs);
             });
         return;
     }
@@ -331,7 +335,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                     appendLog(QStringLiteral("CAT PTT ON failed, cancelled or timed out; audio TX blocked."));
             }
             completion(ok);
-        }, authorizedDial);
+        }, authorizedDial, latestKeyUtcMs);
         return;
     }
     const bool keyed=[&]() -> bool {
@@ -375,6 +379,11 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
                              uiText("open_audio_ptt_settings", "Open Audio/PTT settings"));
+        return false;
+    }
+
+    if (latestKeyUtcMs > 0 && QDateTime::currentMSecsSinceEpoch() >= latestKeyUtcMs) {
+        m_pttSerial.close();
         return false;
     }
 
@@ -452,17 +461,20 @@ void MainWindow::unkeyPttAfterTx()
 
 }
 
-void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial)
+void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completion, double authorizedDial,
+                               qint64 latestKeyUtcMs)
 {
     if(m_shutdownInProgress || m_runtimeShutdownComplete || (enabled && m_txBlockedForShutdown)){completion(false);return;}
     auto *controller=m_rigController;
     const bool verifyCatDial = enabled && m_settings.hamlibCatEnabled;
-    const qint64 keyDeadline = enabled ? m_pttKeyDeadlineUtcMs : 0;
-    m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial, keyDeadline] {
+    m_catCommand->request(controller, [controller, enabled, verifyCatDial, authorizedDial, latestKeyUtcMs] {
         if (verifyCatDial && !controller->confirmTxDialForKeying(authorizedDial)) return false;
         // The CAT worker may run this late (busy CAT, stalled GUI): a slot whose
         // audio deadline has passed is lost, so the rig is not keyed for it.
-        if (keyDeadline > 0 && QDateTime::currentMSecsSinceEpoch() >= keyDeadline) return false;
+        if (enabled && latestKeyUtcMs > 0 && QDateTime::currentMSecsSinceEpoch() >= latestKeyUtcMs) {
+            SessionDiagnostics::instance().record("tx.ptt.deadline", {{"latest_key_utc_ms", QString::number(latestKeyUtcMs)}});
+            return false;
+        }
         return controller->setPtt(enabled);
     },
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},std::move(completion),3000,!enabled);
@@ -1662,14 +1674,13 @@ void MainWindow::prearmFtPreparedSlotTransmit()
         // stalled GUI 1.2-1.7 s late and the rig was keyed after the slot was lost).
         constexpr qint64 kPttKeyMarginMs = 150;
         const qint64 deadline = m_pendingFt8TxPlan.tune ? 0 : pendingFt8AudioStartDeadlineUtcMs();
-        if (deadline > 0 && QDateTime::currentMSecsSinceEpoch() + kPttKeyMarginMs >= deadline) {
+        const qint64 latestKeyUtcMs = deadline > 0 ? deadline - kPttKeyMarginMs : 0;
+        if (latestKeyUtcMs > 0 && QDateTime::currentMSecsSinceEpoch() >= latestKeyUtcMs) {
             appendLog(uiText("ft_ptt_too_late_log", "FT TX: CAT preparation finished too close to the audio deadline; PTT stays off for this slot."));
             complete(false);
             return;
         }
-        m_pttKeyDeadlineUtcMs = deadline;
-        keyPttForTx(complete);
-        m_pttKeyDeadlineUtcMs = 0;
+        keyPttForTx(complete, true, latestKeyUtcMs);
     });
 
 }
