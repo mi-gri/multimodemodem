@@ -187,6 +187,8 @@ endif()
 find_program(QHELPGENERATOR_EXECUTABLE
     NAMES qhelpgenerator qhelpgenerator-qt6 qhelpgenerator-qt5
     HINTS
+        "${Qt6_DIR}/../../../libexec"
+        "${Qt6_DIR}/../../../share/qt6/bin"
         "${Qt6_DIR}/../../../bin"
         "${Qt5_DIR}/../../../bin"
         "$ENV{MXE_ROOT}/usr/bin"
