@@ -88,7 +88,8 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
 
     const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
     for (const QAudioDevice &device : devices) {
-        if (device.description() == deviceName) {
+        // Qt 5 settings store the backend device name, which Qt 6 reports as id().
+        if (device.description() == deviceName || QString::fromUtf8(device.id()) == deviceName) {
             selectedDevice = device;
             exactDeviceMatch = true;
             break;

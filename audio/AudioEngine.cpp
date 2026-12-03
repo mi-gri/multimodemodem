@@ -219,7 +219,8 @@ bool AudioEngine::startInput(const QString &deviceName, int requestedSampleRate)
 
     const QList<QAudioDevice> devices = QMediaDevices::audioInputs();
     for (const QAudioDevice &device : devices) {
-        if (device.description() == deviceName) {
+        // Qt 5 settings store the backend device name, which Qt 6 reports as id().
+        if (device.description() == deviceName || QString::fromUtf8(device.id()) == deviceName) {
             selectedDevice = device;
             exactDeviceMatch = true;
             break;
