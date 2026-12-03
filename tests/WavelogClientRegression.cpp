@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTcpServer>
+#include <QPointer>
 #include <QTcpSocket>
 #include <QTimer>
 #include <functional>
@@ -27,6 +28,7 @@ public:
     std::function<QPair<int, QByteArray>(const Request &)> handler;
     QVector<Request> requests;
     bool omitContentLength = false;   // body ends with the connection only
+    int bodyChunks = 1;               // > 1: body delivered in pieces 20 ms apart
     FakeServer()
     {
         connect(&server, &QTcpServer::newConnection, this, [this]() {
@@ -51,8 +53,18 @@ public:
                     socket->write("HTTP/1.1 " + QByteArray::number(reply.first) + " X\r\nContent-Type: application/json\r\n" +
                                   (omitContentLength ? QByteArray()
                                                      : "Content-Length: " + QByteArray::number(reply.second.size()) + "\r\n") +
-                                  "Connection: close\r\n\r\n" + reply.second);
-                    socket->disconnectFromHost();
+                                  "Connection: close\r\n\r\n");
+                    const int pieces = qMax(1, bodyChunks);
+                    const int step = (reply.second.size() + pieces - 1) / pieces;
+                    QPointer<QTcpSocket> guard(socket);
+                    for (int i = 0; i < pieces; ++i) {
+                        const QByteArray part = reply.second.mid(i * step, step);
+                        QTimer::singleShot(20 * i, socket, [guard, part, last = i == pieces - 1]() {
+                            if (!guard) return;
+                            guard->write(part);
+                            if (last) guard->disconnectFromHost();
+                        });
+                    }
                     delete buffer;
                 });
                 connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
@@ -234,6 +246,35 @@ int main(int argc, char **argv)
         QObject::disconnect(e);
     }
     server.omitContentLength = false;
+
+    // QSO reply just under, exactly at and just over the 64 KiB limit, in pieces, with and without length.
+    auto sized = [](int size) {
+        QByteArray body = R"({"status":"created","adif_count":1,"adif_errors":0,"pad":")";
+        const QByteArray tail = "\"}";
+        body += QByteArray(size - body.size() - tail.size(), 'x') + tail;
+        return body;
+    };
+    for (const bool noLength : {false, true}) {
+        for (const int delta : {-1, 0, 1}) {
+            server.omitContentLength = noLength;
+            server.bodyChunks = 5;
+            const QByteArray body = sized(64 * 1024 + delta);
+            server.handler = [body](const Request &) -> QPair<int, QByteArray> { return {201, body}; };
+            bool okFlag = false; QString message;
+            QMetaObject::Connection c = QObject::connect(&client, &WavelogClient::qsoUploaded,
+                [&](const QString &, bool ok, const QString &text) { okFlag = ok; message = text; });
+            client.uploadQso(config, "DL5B", "<CALL:4>DL5B<EOR>", false);
+            const bool done = waitFor(&client, &WavelogClient::qsoUploaded);
+            QObject::disconnect(c);
+            const bool expectOk = delta <= 0;
+            check(done && okFlag == expectOk &&
+                  (expectOk || message == WavelogClient::replyTooLargeMessage(64 * 1024)),
+                  (QByteArray("qso reply limit ") + (noLength ? "without" : "with") + " length, size limit" +
+                   (delta < 0 ? "-1" : delta == 0 ? "" : "+1")).constData());
+        }
+    }
+    server.omitContentLength = false;
+    server.bodyChunks = 1;
 
     // Second ADIF file with the QSOs whose upload failed.
     {
