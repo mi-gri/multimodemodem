@@ -1116,6 +1116,10 @@ QVector<QsoMapWidget::TileSpec> QsoMapWidget::visibleOsmTiles(const QRect &mapRe
     return tiles;
 }
 
+namespace {
+constexpr int kTileRequestDeadlineMs = 30000;
+}
+
 void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
 {
     if (m_tileNetwork == nullptr || tile.key.isEmpty() ||
@@ -1169,6 +1173,14 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
     QNetworkReply *reply = m_tileNetwork->get(request);
     const auto tilePayload = QSharedPointer<QByteArray>::create();
     reply->setReadBufferSize(256 * 1024);
+    // Absolute limit from the start of the request (the transfer timeout only
+    // covers inactivity): a slowly trickling server cannot hold a request slot.
+    QTimer::singleShot(kTileRequestDeadlineMs, reply, [reply]() {
+        if (reply->isRunning()) {
+            reply->setProperty("m3TileDeadline", true);
+            reply->abort();   // finished runs the failure path below once
+        }
+    });
     m_osmTilePending.insert(tile.key);
     QsoMapWidget *self = const_cast<QsoMapWidget *>(this);
     const QString key = tile.key;
@@ -1229,6 +1241,11 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
             ++self->m_osmTileFailureCount;
             self->m_onlineMapFailureReason = M3I18n::text(QStringLiteral("OSM tile endpoint redirected to %1; trying another configured source"))
                                                  .arg(redirectUrl.scheme().toUpper());
+            providerShouldAdvance = true;
+        } else if (reply->property("m3TileDeadline").toBool()) {
+            ++self->m_osmTileFailureCount;
+            self->m_osmLastNetworkError = M3I18n::text(QStringLiteral("Tile request exceeded the 30 s time limit"));
+            self->m_onlineMapFailureReason = self->m_osmLastNetworkError;
             providerShouldAdvance = true;
         } else if (reply->property("m3TileOversize").toBool()) {
             ++self->m_osmTileFailureCount;
