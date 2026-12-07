@@ -20,7 +20,13 @@ inline int runLinuxPortableRuntimeRegression()
     if (QFontDatabase().families().isEmpty() || !QRawFont::fromFont(QApplication::font()).isValid()) {
         out << "FAIL portable font discovery/rasterization\n"; ok = false;
     }
-    for (const QString &group : {QStringLiteral("plugins"), QStringLiteral("qml")}) {
+#ifdef M3_WITH_QT_LOCATION
+    const QStringList groups{QStringLiteral("plugins"), QStringLiteral("qml")};
+#else
+    // Qt 6 releases draw the QSO map from their own OSM tiles: no QML tree.
+    const QStringList groups{QStringLiteral("plugins")};
+#endif
+    for (const QString &group : groups) {
         const QString directory = root.filePath(group);
         if (!QDir(directory).exists()) { out << "FAIL missing " << directory << '\n'; ok = false; }
         QDirIterator files(directory, {QStringLiteral("*.so")}, QDir::Files, QDirIterator::Subdirectories);
@@ -37,7 +43,7 @@ inline int runLinuxPortableRuntimeRegression()
                       "Item { property var point: QtPositioning.coordinate(0, 0); Plugin { name: \"osm\" } }", QUrl());
     QScopedPointer<QObject> object(component.create());
     if (!object) { out << "FAIL QML map imports: " << component.errorString() << '\n'; ok = false; }
-#else
+#elif QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
     out << "FAIL portable release lacks Qt Location support\n"; ok = false;
 #endif
     out << (ok ? "PASS" : "FAIL") << " portable Qt plugins, QML and TLS runtime\n";

@@ -9,7 +9,7 @@ import tempfile
 from bundle_linux_runtime import HOST, dependencies, elf
 
 cache = subprocess.check_output(['ldconfig', '-p'], text=True)
-assert 'libQt5' not in cache and 'libhamlib' not in cache, 'Smoke-test host already has Qt/Hamlib'
+assert 'libQt5' not in cache and 'libQt6' not in cache and 'libhamlib' not in cache, 'Smoke-test host already has Qt/Hamlib'
 with tempfile.TemporaryDirectory(prefix='mm portable ') as temp:
     work = Path(temp)
     with tarfile.open(sys.argv[1]) as archive:

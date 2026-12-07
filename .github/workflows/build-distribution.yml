@@ -10,6 +10,10 @@ permissions:
   contents: read
 
 env:
+  # Qt 6 from the official Qt release archives (aqtinstall checks the archive
+  # hashes against Qt's metadata). Linux and macOS use exactly this version.
+  M3_QT_VERSION: 6.12.1
+  M3_AQT_VERSION: 3.3.0
   M3_BUILD_NUMBER: ${{ github.run_number }}
   M3_BUILD_COMMIT: ${{ github.sha }}
 
@@ -39,16 +43,21 @@ jobs:
       - name: Install build and runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config python3 dpkg-dev patchelf \
-            zlib1g-dev libgl1-mesa-dev libhamlib-dev libfftw3-dev qtbase5-dev qttools5-dev qttools5-dev-tools \
-            qtdeclarative5-dev qtlocation5-dev qtpositioning5-dev qtmultimedia5-dev libqt5serialport5-dev \
-            libqt5opengl5-dev qml-module-qtquick2 qml-module-qtquick-window2 \
-            qml-module-qtlocation qml-module-qtpositioning libqt5multimedia5-plugins libqt5sql5-sqlite qtwayland5
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config python3 python3-pip dpkg-dev patchelf \
+            zlib1g-dev libgl1-mesa-dev libegl1 libopengl0 libhamlib-dev libfftw3-dev libfontconfig1 libdbus-1-3 \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xkb1 libpulse0 libva2 libva-drm2 libwayland-client0 libwayland-cursor0 libwayland-egl1
+      - name: Install Qt
+        run: |
+          python3 -m pip install --user --break-system-packages "aqtinstall==$M3_AQT_VERSION"
+          python3 -m aqt install-qt linux desktop "$M3_QT_VERSION" linux_gcc_64 \
+            -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O "$RUNNER_TEMP/Qt"
+          echo "QT_ROOT=$RUNNER_TEMP/Qt/$M3_QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+          echo "QMAKE=$RUNNER_TEMP/Qt/$M3_QT_VERSION/gcc_64/bin/qmake" >> "$GITHUB_ENV"
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON -DHAMLIB_ROOT=/usr \
-            -DM3_REQUIRE_QT_LOCATION=ON \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON -DHAMLIB_ROOT=/usr \
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=OFF \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
@@ -61,7 +70,7 @@ jobs:
       - name: Verify portable runtime without system Qt or Hamlib
         run: |
           docker run --rm -v "$PWD/dist/packages:/packages:ro" -v "$PWD/scripts:/checks:ro" ubuntu:24.04 \
-            bash -c 'apt-get update && apt-get install -y python3 binutils libgl1 libegl1 fonts-dejavu-core && python3 /checks/test_linux_portable.py /packages/*.tar.gz'
+            bash -c 'apt-get update && apt-get install -y python3 binutils libgl1 libegl1 libopengl0 fonts-dejavu-core && python3 /checks/test_linux_portable.py /packages/*.tar.gz'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: portable-ubuntu24-x64
@@ -92,16 +101,23 @@ jobs:
     steps:
       - name: Install tools and Qt
         run: |
-          dnf install -y git tar gzip gcc-c++ cmake ninja-build python3 pkgconf-pkg-config patchelf \
-            zlib-devel hamlib-devel fftw-devel qt5-qtbase-devel qt5-qttools-devel qt5-qtmultimedia-devel \
-            qt5-qtserialport-devel qt5-qtdeclarative-devel qt5-qtlocation-devel \
-            qt5-qtwayland openssl-libs mesa-libGL-devel rpm-build which findutils
+          dnf install -y git tar gzip gcc-c++ cmake ninja-build python3 python3-pip pkgconf-pkg-config patchelf \
+            zlib-devel hamlib-devel fftw-devel openssl-libs mesa-libGL-devel mesa-libEGL libglvnd-opengl \
+            fontconfig freetype glib2 dbus-libs cups-libs krb5-libs gnutls libusb1 avahi-libs systemd-libs \
+            libX11 libX11-xcb libXext libXrandr libXrender libxcb libxkbcommon libxkbcommon-x11 \
+            xcb-util xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
+            pulseaudio-libs libsndfile libva libwayland-client libwayland-cursor libwayland-egl \
+            rpm-build which findutils binutils
+          python3 -m pip install "aqtinstall==$M3_AQT_VERSION"
+          python3 -m aqt install-qt linux desktop "$M3_QT_VERSION" linux_gcc_64 \
+            -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O /opt/Qt
+          echo "QT_ROOT=/opt/Qt/$M3_QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+          echo "QMAKE=/opt/Qt/$M3_QT_VERSION/gcc_64/bin/qmake" >> "$GITHUB_ENV"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON -DHAMLIB_ROOT=/usr \
-            -DM3_REQUIRE_QT_LOCATION=ON \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON -DHAMLIB_ROOT=/usr \
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=OFF \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
@@ -146,7 +162,7 @@ jobs:
       - name: Verify isolated runtime
         run: |
           docker run --rm -v "$PWD/portable:/packages:ro" -v "$PWD/scripts:/checks:ro" fedora:43 \
-            bash -c 'dnf install -y python3 binutils mesa-libGL mesa-libEGL dejavu-sans-fonts && python3 /checks/test_linux_portable.py /packages/*.tar.gz'
+            bash -c 'dnf install -y python3 binutils mesa-libGL mesa-libEGL libglvnd-opengl dejavu-sans-fonts && python3 /checks/test_linux_portable.py /packages/*.tar.gz'
 
   windows:
     needs: source-check
@@ -162,10 +178,10 @@ jobs:
             base-devel git zip autoconf automake libtool
             mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-fftw mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-python
-            mingw-w64-ucrt-x86_64-qt5-base mingw-w64-ucrt-x86_64-qt5-tools
-            mingw-w64-ucrt-x86_64-qt5-multimedia mingw-w64-ucrt-x86_64-qt5-serialport
-            mingw-w64-ucrt-x86_64-qt5-declarative mingw-w64-ucrt-x86_64-qt5-location
-            mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-angleproject
+            mingw-w64-ucrt-x86_64-qt6-base mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-multimedia mingw-w64-ucrt-x86_64-qt6-serialport
+            mingw-w64-ucrt-x86_64-qt6-imageformats mingw-w64-ucrt-x86_64-qt6-svg mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libusb
       - name: Ensure Inno Setup is available
         shell: pwsh
         run: |
@@ -234,11 +250,22 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install dependencies
-        run: brew install cmake ninja pkg-config qt qtlocation hamlib fftw
+        run: brew install cmake ninja pkg-config hamlib fftw
+      - name: Install Qt
+        run: |
+          python3 -m venv "$RUNNER_TEMP/aqt-venv"
+          "$RUNNER_TEMP/aqt-venv/bin/python" -m pip install "aqtinstall==$M3_AQT_VERSION"
+          "$RUNNER_TEMP/aqt-venv/bin/python" -m aqt install-qt mac desktop "$M3_QT_VERSION" clang_64 \
+            -m qtmultimedia qtserialport qtimageformats -O "$RUNNER_TEMP/Qt"
+          qt_prefix="$RUNNER_TEMP/Qt/$M3_QT_VERSION/macos"
+          test "$("$qt_prefix/bin/qtpaths" --qt-version)" = "$M3_QT_VERSION"
+          test -x "$qt_prefix/bin/macdeployqt"
+          echo "QT_PREFIX=$qt_prefix" >> "$GITHUB_ENV"
       - name: Build application
         run: |
           bash scripts/ci_release_version_guard.sh
-          bash scripts/build_macos.sh -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
+          bash scripts/build_macos.sh -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF \
+            -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON
       - name: Bundle runtime and create portable archives
         timeout-minutes: 15
         run: bash scripts/package_macos.sh
@@ -258,10 +285,28 @@ jobs:
           name: installer-macos-${{ matrix.arch }}
           path: dist/macos/*.pkg
           if-no-files-found: error
+      - name: Verify the installed Qt runtime version
+        run: |
+          python3 - <<'PY'
+          import ctypes
+          import os
+          from pathlib import Path
+
+          expected = os.environ["M3_QT_VERSION"]
+          framework = Path("/Applications/MultiModeModem.app/Contents/Frameworks")
+          qt_core = ctypes.CDLL(str(framework / "QtCore.framework/Versions/A/QtCore"))
+          qt_core.qVersion.restype = ctypes.c_char_p
+          actual = qt_core.qVersion().decode("ascii")
+          print(f"Installed QtCore: {actual} (expected {expected})")
+          if actual != expected:
+              raise SystemExit(1)
+          PY
 
   publish-release:
     name: Publish installers and portable downloads to Releases
     needs: [ubuntu, fedora, fedora-portable-check, windows, macos]
+    # Test branches (manual runs) build and upload artifacts but never publish.
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

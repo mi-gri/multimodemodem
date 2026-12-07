@@ -24,10 +24,9 @@ find_windeployqt() {
     local candidate
     for candidate in \
         "${WINDEPLOYQT:-}" \
-        "$MINGW_PREFIX/bin/windeployqt.exe" \
-        "$MINGW_PREFIX/bin/windeployqt-qt5.exe" \
         "$MINGW_PREFIX/bin/windeployqt6.exe" \
-        windeployqt windeployqt-qt5 windeployqt6; do
+        "$MINGW_PREFIX/bin/windeployqt.exe" \
+        windeployqt6 windeployqt; do
         [[ -z "$candidate" ]] && continue
         if command -v "$candidate" >/dev/null 2>&1; then
             command -v "$candidate"
@@ -78,7 +77,7 @@ build_variant() {
     cmake -S "$ROOT_DIR" -B "$build_dir" -G Ninja \
         -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
         -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" \
-        -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON \
+        -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
         -DHAMLIB_ROOT="$HAMLIB_PREFIX" \
         -DM3_REQUIRE_HAMLIB=ON \
         -DM3_AUTOBUILD_HAMLIB=OFF \

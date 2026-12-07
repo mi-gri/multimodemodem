@@ -23,10 +23,9 @@ find_windeployqt() {
     local candidate
     for candidate in \
         "${WINDEPLOYQT:-}" \
-        "$MINGW_PREFIX/bin/windeployqt.exe" \
-        "$MINGW_PREFIX/bin/windeployqt-qt5.exe" \
         "$MINGW_PREFIX/bin/windeployqt6.exe" \
-        windeployqt windeployqt-qt5 windeployqt6; do
+        "$MINGW_PREFIX/bin/windeployqt.exe" \
+        windeployqt6 windeployqt; do
         [[ -z "$candidate" ]] && continue
         if command -v "$candidate" >/dev/null 2>&1; then
             command -v "$candidate"
@@ -43,23 +42,16 @@ find_windeployqt() {
 WINDEPLOYQT_BIN="$(find_windeployqt || true)"
 if [[ -z "$WINDEPLOYQT_BIN" ]]; then
     echo "ERROR: windeployqt not found." >&2
-    echo "Checked windeployqt, windeployqt-qt5, windeployqt6 and $MINGW_PREFIX/bin." >&2
-    echo "Install/verify ${MSYS2_PACKAGE_PREFIX}-qt5-tools or the matching Qt tools package." >&2
+    echo "Checked windeployqt6, windeployqt and $MINGW_PREFIX/bin." >&2
+    echo "Install/verify ${MSYS2_PACKAGE_PREFIX}-qt6-tools or the matching Qt tools package." >&2
     echo "Available deploy tools:" >&2
     ls -la "$MINGW_PREFIX/bin"/*deploy*qt* 2>/dev/null || true
     exit 1
 fi
 printf '==> Qt deploy tool: %s\n' "$WINDEPLOYQT_BIN"
 
-# Qt5 in MSYS2 lists ANGLE as optional, so installing Qt alone does not provide
-# the DLLs that windeployqt tries to deploy for the dynamic OpenGL backend.
+# Qt 6 no longer uses ANGLE (desktop OpenGL or the software fallback).
 QT_RUNTIME_BIN="$MINGW_PREFIX/bin"
-for dll in libGLESv2.dll libEGL.dll; do
-    if [[ ! -f "$QT_RUNTIME_BIN/$dll" ]]; then
-        echo "ERROR: missing $dll. Install ${MSYS2_PACKAGE_PREFIX}-angleproject before packaging." >&2
-        exit 1
-    fi
-done
 DEPLOY_OPTIONS=(--release --compiler-runtime)
 if [[ ! -f "$QT_RUNTIME_BIN/opengl32sw.dll" ]]; then
     DEPLOY_OPTIONS+=(--no-opengl-sw)
@@ -164,7 +156,7 @@ is_system_dll() {
     local upper_name=""
     upper_name="$(printf '%s' "$dll_name" | tr '[:lower:]' '[:upper:]')"
     case "$upper_name" in
-        API-MS-WIN-*.DLL|EXT-MS-*.DLL|KERNEL32.DLL|KERNELBASE.DLL|USER32.DLL|GDI32.DLL|ADVAPI32.DLL|COMDLG32.DLL|COMCTL32.DLL|SHELL32.DLL|OLE32.DLL|OLEAUT32.DLL|WS2_32.DLL|WSOCK32.DLL|WINMM.DLL|IMM32.DLL|VERSION.DLL|SETUPAPI.DLL|SHLWAPI.DLL|SHCORE.DLL|RPCRT4.DLL|CRYPT32.DLL|CRYPTSP.DLL|IPHLPAPI.DLL|DNSAPI.DLL|NETAPI32.DLL|WTSAPI32.DLL|UXTHEME.DLL|DWMAPI.DLL|MPR.DLL|CFGMGR32.DLL|EVR.DLL|BCRYPT.DLL|BCRYPTPRIMITIVES.DLL|MSVCRT.DLL|SECHOST.DLL|NTDLL.DLL|WINSPOOL.DRV|AUTHZ.DLL|AVRT.DLL|D3D9.DLL|D3D11.DLL|D3D12.DLL|DWRITE.DLL|DXGI.DLL|DXVA2.DLL|GDIPLUS.DLL|MF.DLL|MFPLAT.DLL|MFREADWRITE.DLL|MSIMG32.DLL|NCRYPT.DLL|ODBC32.DLL|PDH.DLL|PROPSYS.DLL|SECUR32.DLL|USERENV.DLL|USP10.DLL|WINHTTP.DLL|WINTRUST.DLL|WLDAP32.DLL|MSVCP*.DLL|VCRUNTIME*.DLL|UCRTBASE.DLL)
+        API-MS-WIN-*.DLL|EXT-MS-*.DLL|KERNEL32.DLL|KERNELBASE.DLL|USER32.DLL|GDI32.DLL|ADVAPI32.DLL|COMDLG32.DLL|COMCTL32.DLL|SHELL32.DLL|OLE32.DLL|OLEAUT32.DLL|WS2_32.DLL|WSOCK32.DLL|WINMM.DLL|IMM32.DLL|VERSION.DLL|SETUPAPI.DLL|SHLWAPI.DLL|SHCORE.DLL|RPCRT4.DLL|CRYPT32.DLL|CRYPTSP.DLL|IPHLPAPI.DLL|DNSAPI.DLL|NETAPI32.DLL|WTSAPI32.DLL|UXTHEME.DLL|DWMAPI.DLL|MPR.DLL|CFGMGR32.DLL|EVR.DLL|BCRYPT.DLL|BCRYPTPRIMITIVES.DLL|MSVCRT.DLL|SECHOST.DLL|NTDLL.DLL|WINSPOOL.DRV|AUTHZ.DLL|AVRT.DLL|D3D9.DLL|D3D11.DLL|D3D12.DLL|DWRITE.DLL|DXGI.DLL|DXVA2.DLL|GDIPLUS.DLL|MF.DLL|MFPLAT.DLL|MFREADWRITE.DLL|MSIMG32.DLL|NCRYPT.DLL|ODBC32.DLL|PDH.DLL|PROPSYS.DLL|SECUR32.DLL|USERENV.DLL|USP10.DLL|WINHTTP.DLL|WINTRUST.DLL|MSCMS.DLL|WLDAP32.DLL|MSVCP*.DLL|VCRUNTIME*.DLL|UCRTBASE.DLL)
             return 0
             ;;
     esac
@@ -385,13 +377,8 @@ package_variant() {
     copy_common_payload "$package_dir" "$package_dir/bin"
 
     # Qt deployment: frameworks/plugins/translations and MinGW compiler runtime.
-    "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" --qmldir "$ROOT_DIR/qml" "$package_dir/bin/$APP_NAME.exe"
-    # Do not retry without QML: that can hide a broken map deployment.
-    for dll in libGLESv2.dll libEGL.dll; do
-        cp -f "$QT_RUNTIME_BIN/$dll" "$package_dir/bin/$dll"
-    done
-    mkdir -p "$package_dir/licenses/ANGLE"
-    cp "$MINGW_PREFIX/share/licenses/angleproject/LICENSE" "$package_dir/licenses/ANGLE/LICENSE"
+    # Qt 6 release builds use no QML (the QSO map draws its own OSM tiles).
+    "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" "$package_dir/bin/$APP_NAME.exe"
 
     # If qhelpgenerator produced .qch files in this build, include them.
     for lang in en it fr de no cs; do
