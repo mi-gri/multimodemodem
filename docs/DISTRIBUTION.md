@@ -27,7 +27,7 @@ Repository policy must allow release writes. Immutable releases require a new ve
 commit is embedded too. Updating a release preserves operator notes and refreshes
 its machine-readable build/commit identity. Build numbers are not reset per version.
 
-The separate **Full regression suite (manual)** runs the extended Qt5/Qt6 checks.
+The separate **Full regression suite (manual)** runs the extended checks with the installers' Qt 6.12.1.
 Native installer/runtime checks belong to the distribution jobs. Signing with
 Windows/Apple publisher credentials is not configured.
 
@@ -63,10 +63,12 @@ release links it. The packages also bundle libraries built by others:
 
 | Package | Bundled libraries | Source of the exact versions |
 |---|---|---|
-| Windows (MSYS2 UCRT64) | Qt 5 (LGPL-3.0), FFTW3 (GPL-2.0+), OpenSSL 3 (Apache-2.0), libusb (LGPL-2.1+), zlib, ANGLE (BSD-3), GCC runtime (GPL-3.0 with runtime exception), winpthreads (MIT) | MSYS2 package sources: https://github.com/msys2/MINGW-packages and the source tarballs at https://repo.msys2.org/mingw/sources/ |
+| Windows (MSYS2 UCRT64) | Qt 6 (LGPL-3.0), FFTW3 (GPL-2.0+), OpenSSL 3 (Apache-2.0), libusb (LGPL-2.1+), zlib, GCC runtime (GPL-3.0 with runtime exception), winpthreads (MIT) | MSYS2 package sources: https://github.com/msys2/MINGW-packages and the source tarballs at https://repo.msys2.org/mingw/sources/ |
 | Windows, Linux | Hamlib (LGPL-2.1+), linked statically | built from `third_party/hamlib_lgpl/source` in this repository |
-| macOS (Homebrew) | Qt 6 (LGPL-3.0), Hamlib (LGPL-2.1+), FFTW3 (GPL-2.0+) | Homebrew formulae name the upstream source URL and checksum: https://github.com/Homebrew/homebrew-core |
-| Linux portable / RUN | Qt 5, FFTW3 and their dependencies from Ubuntu 24.04 or Fedora 43 | `apt-get source` / `dnf download --source` for the versions of that distribution |
+| macOS | Qt 6.12.1 (LGPL-3.0) from the official Qt archives | https://download.qt.io/official_releases/qt/6.12/6.12.1/src/ |
+| macOS (Homebrew) | Hamlib (LGPL-2.1+), FFTW3 (GPL-2.0+) | Homebrew formulae name the upstream source URL and checksum: https://github.com/Homebrew/homebrew-core |
+| Linux portable / RUN | Qt 6.12.1 (LGPL-3.0) from the official Qt archives | https://download.qt.io/official_releases/qt/6.12/6.12.1/src/ |
+| Linux portable / RUN | FFTW3 and the other dependencies from Ubuntu 24.04 or Fedora 43 | `apt-get source` / `dnf download --source` for the versions of that distribution |
 
 Qt is linked dynamically, so users can replace it (LGPL). Hamlib is linked
 statically on Windows and Linux; its complete source and build script are in

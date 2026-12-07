@@ -7,14 +7,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # Same Qt as the installers: official Qt release archives via aqtinstall.
+  M3_QT_VERSION: 6.12.1
+  M3_AQT_VERSION: 3.3.0
+
 jobs:
   linux-regression:
-    name: Linux Qt ${{ matrix.qt }} build and CTest
+    name: Linux Qt 6 build and CTest
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        qt: [5, 6]
 
     steps:
       - name: Checkout
@@ -27,27 +28,26 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config python3 \
-            zlib1g-dev libgl1-mesa-dev libhamlib-dev libfftw3-dev
-          if [ "${{ matrix.qt }}" = "5" ]; then
-            sudo apt-get install -y --no-install-recommends \
-              qtbase5-dev qttools5-dev qttools5-dev-tools \
-              qtdeclarative5-dev qtlocation5-dev qtpositioning5-dev qtmultimedia5-dev \
-              libqt5serialport5-dev libqt5opengl5-dev libqt5sql5-sqlite \
-              qml-module-qtquick2 qml-module-qtquick-window2 \
-              qml-module-qtlocation qml-module-qtpositioning
-          else
-            sudo apt-get install -y --no-install-recommends \
-              qt6-base-dev qt6-tools-dev qt6-multimedia-dev \
-              qt6-serialport-dev libqt6opengl6-dev libqt6sql6-sqlite
-          fi
+            build-essential cmake ninja-build pkg-config python3 python3-pip \
+            zlib1g-dev libgl1-mesa-dev libegl1 libopengl0 libhamlib-dev libfftw3-dev \
+            libfontconfig1 libdbus-1-3 libxkbcommon0 libpulse0
+
+      - name: Install Qt
+        run: |
+          python3 -m pip install --user --break-system-packages "aqtinstall==$M3_AQT_VERSION"
+          python3 -m aqt install-qt linux desktop "$M3_QT_VERSION" linux_gcc_64 \
+            -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O "$RUNNER_TEMP/Qt"
+          qt_root="$RUNNER_TEMP/Qt/$M3_QT_VERSION/gcc_64"
+          test "$("$qt_root/bin/qtpaths" --qt-version)" = "$M3_QT_VERSION"
+          echo "QT_ROOT=$qt_root" >> "$GITHUB_ENV"
 
       - name: Configure portable release build
         run: |
           cmake -S . -B build-ci -G "Unix Makefiles" \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=${{ matrix.qt == 5 && 'ON' || 'OFF' }} \
-            -DM3_REQUIRE_QT_LOCATION=${{ matrix.qt == 5 && 'ON' || 'OFF' }} \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
+            -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
+            -DM3_REQUIRE_QT_LOCATION=OFF \
             -DM3_REQUIRE_HAMLIB=ON \
             -DM3_AUTOBUILD_HAMLIB=OFF \
             -DM3_NATIVE_OPTIMIZE=OFF \
@@ -68,7 +68,6 @@ jobs:
         run: python3 tools/run_ft_response_probes.py build-ci
 
       - name: Check native FT memory with ASan UBSan and LeakSanitizer
-        if: matrix.qt == 5
         run: |
           python3 tools/run_ft_reference_regression.py --build build-ci --sanitize --leaks
           python3 tools/run_ft_coherent_regression.py --build build-ci --probe FtNativeFrontendRegression.cpp --sanitize --leaks
@@ -77,6 +76,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ctest-qt${{ matrix.qt }}
+          name: ctest-qt${{ env.M3_QT_VERSION }}
           path: build-ci/Testing/Temporary/
           if-no-files-found: ignore
