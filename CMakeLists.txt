@@ -1010,12 +1010,17 @@ if(M3_AUTOBUILD_HAMLIB)
        AND EXISTS "${_M3_AUTOBUILD_SCRIPT}"
        AND NOT EXISTS "${_M3_AUTOBUILD_PREFIX}/include/hamlib/rig.h")
         message(STATUS "Bundled Hamlib is missing; building it now: ${_M3_AUTOBUILD_PREFIX}")
+        # Run the script through bash: a checkout does not always keep its executable bit.
+        find_program(M3_BASH_EXECUTABLE bash)
+        if(NOT M3_BASH_EXECUTABLE)
+            message(FATAL_ERROR "M3_AUTOBUILD_HAMLIB needs bash to run ${_M3_AUTOBUILD_SCRIPT}")
+        endif()
         execute_process(
             COMMAND ${CMAKE_COMMAND} -E env
                     "HAMLIB_PREFIX=${_M3_AUTOBUILD_PREFIX}"
                     "HAMLIB_STATIC=on"
                     "HAMLIB_SHARED=off"
-                    "${_M3_AUTOBUILD_SCRIPT}"
+                    "${M3_BASH_EXECUTABLE}" "${_M3_AUTOBUILD_SCRIPT}"
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             RESULT_VARIABLE _hamlib_build_result
         )
