@@ -11,8 +11,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build', type=Path)
     parser.add_argument('--baseline', action='store_true')
-    # FtOperatorQueueUiProbe predates the unified FT queue and no longer compiles; it stays out of the run until it
-    # is ported (the queue is covered by the local qdispatch harness meanwhile).
     parser.add_argument('--probe', choices=['FtRuntimeLatencyProbe', 'FtResponseUiProbe', 'FtTxRecoveryUiProbe', 'FtDriftSettingsUiProbe'])
     parser.add_argument('--repeat', type=int, default=1)
     args = parser.parse_args()
