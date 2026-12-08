@@ -125,7 +125,7 @@ def main():
     parser.add_argument('--qmake', default=os.environ.get('QMAKE') or
                         shutil.which('qmake6') or shutil.which('qmake') or 'qmake')
     parser.add_argument('--system-hamlib', action='store_true',
-                        help='native packages: leave Hamlib to the distribution package dependency')
+                        help='native packages built against a shared distribution Hamlib: leave it to the package dependency')
     args = parser.parse_args()
     root = args.package.resolve()
     binary = root / 'bin/MultiModeModem'
@@ -191,8 +191,11 @@ def main():
     qt_libs = run(args.qmake, '-query', 'QT_INSTALL_LIBS').stdout.strip()
     closure_env = dict(os.environ, LD_LIBRARY_PATH=':'.join(filter(None, [qt_libs, os.environ.get('LD_LIBRARY_PATH', '')])))
     origins.update(deploy_closure(seeds, libdir, skip_hamlib=args.system_hamlib, env=closure_env))
-    if not args.system_hamlib and not list(libdir.glob('libhamlib.so*')):
-        raise RuntimeError('Expected shared Hamlib in the Linux release dependency closure')
+    # Release builds link the bundled Hamlib statically; a shared Hamlib must then be bundled too.
+    needed = run('readelf', '-d', binary).stdout
+    if (not args.system_hamlib and 'Shared library: [libhamlib.so' in needed
+            and not list(libdir.glob('libhamlib.so*'))):
+        raise RuntimeError('Shared Hamlib is required by the executable but missing from the bundle')
     # Strip build-machine RPATHs when present; launcher supplies a private path.
     for file in [binary] + [p for p in origins if elf(p)]:
         dynamic = run('readelf', '-d', file).stdout

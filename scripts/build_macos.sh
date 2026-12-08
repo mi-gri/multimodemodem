@@ -30,14 +30,25 @@ if ! command -v brew >/dev/null 2>&1; then
 fi
 
 QT_PREFIX="${QT_PREFIX:-$(brew --prefix qt 2>/dev/null || true)}"
-HAMLIB_PREFIX="${HAMLIB_PREFIX:-$(brew --prefix hamlib 2>/dev/null || true)}"
+# Hamlib: the bundled source (third_party/hamlib_lgpl), built static, as on Windows and
+# Linux, so every platform ships the same Hamlib with current rig support (e.g. FTX-1).
+# Set HAMLIB_PREFIX to use another installation instead (e.g. "$(brew --prefix hamlib)").
+if [[ -z "${HAMLIB_PREFIX:-}" ]]; then
+    HAMLIB_PREFIX="$ROOT_DIR/third_party/hamlib_lgpl/install-macos-$(uname -m)"
+    if [[ ! -f "$HAMLIB_PREFIX/include/hamlib/rig.h" ]]; then
+        echo "==> Building bundled Hamlib (static) into $HAMLIB_PREFIX"
+        LIBTOOLIZE="${LIBTOOLIZE:-$(command -v glibtoolize || command -v libtoolize)}" \
+        HAMLIB_PREFIX="$HAMLIB_PREFIX" HAMLIB_STATIC=on HAMLIB_SHARED=off JOBS="${JOBS:-$(sysctl -n hw.ncpu)}" \
+            bash "$ROOT_DIR/third_party/hamlib_lgpl/build_hamlib.sh"
+    fi
+fi
 
 if [[ -z "$QT_PREFIX" || ! -d "$QT_PREFIX" ]]; then
     echo "ERROR: Qt not found. Run: brew install qt qtlocation" >&2
     exit 1
 fi
 if [[ -z "$HAMLIB_PREFIX" || ! -d "$HAMLIB_PREFIX" ]]; then
-    echo "ERROR: Hamlib not found. Run: brew install hamlib" >&2
+    echo "ERROR: Hamlib not found at $HAMLIB_PREFIX" >&2
     exit 1
 fi
 

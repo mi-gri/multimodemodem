@@ -44,7 +44,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config python3 python3-pip dpkg-dev patchelf \
-            zlib1g-dev libgl1-mesa-dev libegl1 libopengl0 libhamlib-dev libfftw3-dev libfontconfig1 libdbus-1-3 \
+            autoconf automake libtool \
+            zlib1g-dev libgl1-mesa-dev libegl1 libopengl0 libfftw3-dev libfontconfig1 libdbus-1-3 \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-shape0 libxcb-xkb1 libpulse0 libva2 libva-drm2 libwayland-client0 libwayland-cursor0 libwayland-egl1
       - name: Install Qt
@@ -57,8 +58,8 @@ jobs:
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON -DHAMLIB_ROOT=/usr \
-            -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
+            -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
       - name: Create portable archives
@@ -102,7 +103,8 @@ jobs:
       - name: Install tools and Qt
         run: |
           dnf install -y git tar gzip gcc-c++ cmake ninja-build python3 python3-pip pkgconf-pkg-config patchelf \
-            zlib-devel hamlib-devel fftw-devel openssl-libs mesa-libGL-devel mesa-libEGL libglvnd-opengl \
+            autoconf automake libtool make \
+            zlib-devel fftw-devel openssl-libs mesa-libGL-devel mesa-libEGL libglvnd-opengl \
             fontconfig freetype glib2 dbus-libs cups-libs krb5-libs gnutls libusb1 avahi-libs systemd-libs \
             libX11 libX11-xcb libXext libXrandr libXrender libxcb libxkbcommon libxkbcommon-x11 \
             xcb-util xcb-util-cursor xcb-util-image xcb-util-keysyms xcb-util-renderutil xcb-util-wm \
@@ -117,8 +119,8 @@ jobs:
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON -DHAMLIB_ROOT=/usr \
-            -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
+            -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
       - name: Create portable archives
@@ -250,7 +252,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Install dependencies
-        run: brew install cmake ninja pkg-config hamlib fftw
+        run: brew install cmake ninja pkg-config autoconf automake libtool fftw
       - name: Install Qt
         run: |
           python3 -m venv "$RUNNER_TEMP/aqt-venv"

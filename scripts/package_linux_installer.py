@@ -54,8 +54,8 @@ def main():
         binary = private / 'bin/MultiModeModem'
         if not binary.is_file():
             raise SystemExit('Installed executable missing')
-        # Native packages use system libraries. Never silently ship an untracked
-        # private Hamlib shared object that bypasses the package dependency resolver.
+        # Hamlib is linked statically from third_party/hamlib_lgpl. Never ship an
+        # untracked private Hamlib shared object that bypasses the dependency resolver.
         for pattern in ('lib*/libhamlib.so*',):
             for lib in private.glob(pattern):
                 lib.unlink()
@@ -77,8 +77,8 @@ def main():
                 raise SystemExit(f'Missing runtime data: {name}')
         # Qt 6 comes from the official Qt release and is shipped privately in
         # /usr/lib/multimodemodem (the distributions' Qt 6 is older or differs);
-        # Hamlib, glibc and the graphics stack stay with the distribution.
-        run(sys.executable, ROOT / 'scripts/bundle_linux_runtime.py', private, '--system-hamlib')
+        # Hamlib is linked in statically; glibc and the graphics stack stay with the distribution.
+        run(sys.executable, ROOT / 'scripts/bundle_linux_runtime.py', private)
         real_binary = private / 'bin/MultiModeModem.bin'
         bundled_elves = [real_binary] + [f for f in list((private / 'lib').iterdir()) + list((private / 'plugins').rglob('*.so'))
                                          if f.is_file() and f.read_bytes()[:4] == b'\x7fELF']
@@ -86,7 +86,7 @@ def main():
             (work / 'debian').mkdir()
             (work / 'debian/control').write_text('Source: multimodemodem\nSection: hamradio\nPriority: optional\nMaintainer: Michael Grigutsch, DO3BOX <do3box-github@migri.de>\n\nPackage: multimodemodem\nArchitecture: any\nDescription: Amateur radio digital modem\n')
             native_env = {key: value for key, value in os.environ.items() if key != 'LD_LIBRARY_PATH'}
-            # Everything but the host ABI (glibc, graphics stack) and Hamlib is bundled.
+            # Everything but the host ABI (glibc, graphics stack) is bundled or linked in.
             # dpkg-shlibdeps would map bundled sonames to the distribution's own Qt
             # packages, so the dependencies are taken from the libraries that remain
             # outside the bundle and from the packages that own them.
@@ -133,7 +133,7 @@ License: GPL-3.0-only
 URL: https://github.com/mi-gri/MultiModeModem
 # Qt 6 and its libraries are private (bundled); only distribution ABIs are required.
 AutoReqProv: no
-Requires: libhamlib.so.4()(64bit), libGL.so.1()(64bit), libEGL.so.1()(64bit), libc.so.6()(64bit), fontconfig
+Requires: libGL.so.1()(64bit), libEGL.so.1()(64bit), libc.so.6()(64bit), fontconfig
 %global debug_package %{{nil}}
 %global __os_install_post %{{nil}}
 %description
