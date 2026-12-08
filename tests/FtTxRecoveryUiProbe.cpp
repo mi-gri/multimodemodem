@@ -1,5 +1,6 @@
 // Replays the failed audio-start lifecycle seen in the R31 Windows session.
 #include "mainwindow.h"
+#include "FtProbeTxSetup.h"
 #include "ui_mainwindow.h"
 #include "audio/FtTxWorker.h"
 #include "audio/AudioEngine.h"
@@ -22,7 +23,7 @@ int main(int argc,char **argv){
  // Model an already active RX capture; no test may open a physical device.
  w.m_audioEngine->m_running.store(true);
  for(const QString mode:{QString("FT8"),QString("FT4")})for(bool autoMode:{false,true}){
-  w.ui->cmbMode->setCurrentText(mode);w.m_settings.textMyCallsign="IZ6NNH";w.m_settings.textMyLocator="JN63";
+  w.ui->cmbMode->setCurrentText(mode);m3ProbeTestTxStation(w);w.m_settings.textMyCallsign="IZ6NNH";w.m_settings.textMyLocator="JN63";
   w.stopFt8Sequencer("test setup");w.m_ft8OperatorStopLatched=false;w.m_ft8TxStartFailureCount=0;w.m_ft8AutoModeEnabled=autoMode;
   {QSignalBlocker b(w.m_chkFt8FullAutoQso);w.m_chkFt8FullAutoQso->setChecked(autoMode);}
   const auto profile=Ft8Mode::profileForMode(mode);const auto boundary=QDateTime::currentMSecsSinceEpoch()/profile.slotMs*profile.slotMs;

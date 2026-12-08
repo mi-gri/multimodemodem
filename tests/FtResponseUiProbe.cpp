@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "FtProbeTxSetup.h"
 #include "ui_mainwindow.h"
 #include "callsign/QrzLookupPanel.h"
 #include <QApplication>
@@ -16,7 +17,7 @@ int main(int argc,char**argv){
  MainWindow w;
  w.m_settings.textMyCallsign="IZ6NNH";w.m_settings.textMyLocator="JN63";w.m_settings.ft8NoResponseRetryCount=1;
  for(QString mode:{QString("FT8"),QString("FT4")}) {
-  w.ui->cmbMode->setCurrentText(mode);w.m_settings.textMyCallsign="IZ6NNH";w.m_settings.textMyLocator="JN63";
+  w.ui->cmbMode->setCurrentText(mode);m3ProbeTestTxStation(w);w.m_settings.textMyCallsign="IZ6NNH";w.m_settings.textMyLocator="JN63";
   w.m_ft8OperatorStopLatched=false;
   int period=mode=="FT8"?15000:7500;
   qint64 boundary=QDateTime::currentDateTimeUtc().toMSecsSinceEpoch()/period*period;
@@ -48,7 +49,10 @@ int main(int argc,char**argv){
   {QSignalBlocker block(w.m_editFt8DxCall);w.m_editFt8DxCall->setText("LZ2KSQ");}w.updateFt8SequencerUi();
   require(w.m_qrzLookupPanel->m_call=="LZ2KSQ","initial QRZ selection missing");
   w.m_ft8OperatorStopLatched=false;
-  Ft8RxDecoder::Decode report;report.message="IZ6NNH G0JEI -03";report.frequencyHz=778;report.snrDb=-21;report.slotPeriodMs=period;
+  // An unsolicited caller is only answered with Auto on, stage 1 or higher and "Answer calls without
+  // own CQ" (Filter menu); after a restart Auto is always off and a mode change pauses the stage.
+  w.m_settings.ftAnswerUnsolicited=true;w.m_ft8AutoModeEnabled=true;w.m_autoStagePaused=false;w.m_cmbAutoStage->setCurrentIndex(w.m_cmbAutoStage->findData(1));w.configureAutoPlanner();w.applyAutoPhase();
+  Ft8RxDecoder::Decode report;report.message="IZ6NNH G0JEI -03";report.frequencyHz=778;report.snrDb=-21;report.slotPeriodMs=period;report.slotStartUtcMs=QDateTime::currentDateTimeUtc().toMSecsSinceEpoch()/period*period-period;
   w.processFt8SequencerDecode(report);
   require(w.m_qrzLookupPanel->m_call=="G0JEI","QRZ remained on previous correspondent");
   require(w.m_qrzLookupPanel->m_details->toPlainText().contains("G0JEI"),"QRZ text did not follow active DX");

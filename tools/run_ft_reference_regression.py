@@ -37,8 +37,9 @@ compile_file(s / 'tests/FtReferenceRecoveryRegression.cpp', main)
 link[link.index('CMakeFiles/MultiModeModem.dir/main.cpp.o')] = str(main)
 if a.sanitize:
     objects = []
-    for name in ['modems/ft8/FtReferenceRecovery.cpp', *['third_party/mshv_gpl/ft_reference/' + n for n in
-                  ['decoderft8.cpp', 'decoderft8var.cpp', 'decoderft4.cpp', 'decoderpom.cpp', 'fft.cpp']]]:
+    # Every source of libm3_ft_reference.a, so a new file there cannot go missing from the sanitized link.
+    reference = sorted(p.relative_to(s).as_posix() for p in (s / 'third_party/mshv_gpl/ft_reference').glob('*.cpp'))
+    for name in ['modems/ft8/FtReferenceRecovery.cpp', *reference]:
         obj = out / (Path(name).stem + '.o')
         compile_file(s / name, obj)
         objects.append(str(obj))

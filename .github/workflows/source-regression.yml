@@ -54,7 +54,8 @@ jobs:
             -DM3_AUTOBUILD_HAMLIB=OFF \
             -DM3_NATIVE_OPTIMIZE=OFF \
             -DM3_ENABLE_LTO=OFF \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: Build
         run: |
@@ -65,11 +66,13 @@ jobs:
           ctest --test-dir build-ci --output-on-failure
 
       - name: Check FT sequencer and normal Evil TX recovery
+        timeout-minutes: 20
         env:
           QT_QPA_PLATFORM: offscreen
         run: python3 tools/run_ft_response_probes.py build-ci
 
       - name: Check native FT memory with ASan UBSan and LeakSanitizer
+        timeout-minutes: 45
         run: |
           python3 tools/run_ft_reference_regression.py --build build-ci --sanitize --leaks
           python3 tools/run_ft_coherent_regression.py --build build-ci --probe FtNativeFrontendRegression.cpp --sanitize --leaks
