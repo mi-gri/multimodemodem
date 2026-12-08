@@ -2333,6 +2333,12 @@ void MainWindow::txToneTest()
         return;
     }
 
+    // FT4/FT8 (P-31): this is the only TX button; it schedules the selected message in the TX slot as the former
+    // FT TX button did. While a message is already armed it does nothing (that button was disabled then).
+    if (ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+        if (!m_ft8PendingTxArmed) startFt8TxShell();
+        return;
+    }
     startImageTx();
 }
 

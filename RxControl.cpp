@@ -839,6 +839,11 @@ void MainWindow::toggleRxReady()
         return;
     }
 
+    // FT4/FT8 (P-31): this is the only RX button; it prepares the FT decoder as the former FT RX button did.
+    if (ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+        startFt8RxShell();
+        return;
+    }
     startRx();
 }
 

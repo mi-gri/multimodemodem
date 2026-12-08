@@ -707,6 +707,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 
 # FT TX slot toggle and the Tune button (German: Tune, an established term).
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'ft_automation_group':('Automation','Automazione','Automatisation','Automatik','Automatisering','Automatika'),
  'ft_tx_slot_button':('TX slot %1 · %2','Slot TX %1 · %2','Créneau TX %1 · %2','TX-Slot %1 · %2','TX-slot %1 · %2','TX slot %1 · %2'),
  'ft_slot_even':('even','pari','pair','gerade','partall','sudý'),
  'ft_slot_odd':('odd','dispari','impair','ungerade','oddetall','lichý'),
