@@ -2100,6 +2100,9 @@ void MainWindow::updateFt8ControlStates()
         if (m_cmbFtCqTarget != nullptr) m_cmbFtCqTarget->setEnabled(!m_offlineAnalysisActive && !ft8Pending && !m_txRunning);
         if (m_btnFt8Rx != nullptr) m_btnFt8Rx->setEnabled(!m_txRunning && !m_offlineAnalysisActive && !ft8Pending);
         if (m_btnFt8Tx != nullptr) m_btnFt8Tx->setEnabled(!m_txRunning && !m_offlineAnalysisActive && !ft8Pending);
+        // P-31: the visible TX button is the transport bar's; refresh it with the FT state (armed message, TX).
+        if (ui != nullptr && ui->btnTxTone != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText()))
+            ui->btnTxTone->setEnabled(m_cwKeyReleaseFailed || ftTransportTxEnabled());
         if (m_btnFt8Stop != nullptr) m_btnFt8Stop->setEnabled((m_rxRunning || m_txRunning || ft8Pending || ft8TuneActive || m_ftSession.cqRepeatActive || m_ftSession.qsoActive) && !m_offlineAnalysisActive);
         updateTuneButton();   // the Tune button beside the frequency display
         if (m_chkFt8AutoSeq != nullptr) m_chkFt8AutoSeq->setEnabled(!m_offlineAnalysisActive);

@@ -748,6 +748,7 @@ private slots:
     void installModeFrequencyGroup(const QString &listMode);
     void setFrequencyDetailsShown(bool shown);
     void applyCompactLayout(bool on);
+    bool ftTransportTxEnabled() const;
     void updateSideTabsForMode(const QString &modeName);
     QString frequencyGroupLabel(const QString &group) const;
     void refreshModeBandLists();

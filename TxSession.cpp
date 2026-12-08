@@ -994,8 +994,10 @@ void MainWindow::updateTxControlState()
                                    : uiText("button.transport_tx", "● TX"));
         const bool wsprTxActive = WsprMode::isMode(modeName) &&
             (txBusy || m_nativeWeakSignalTxPending || (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked()));
-        ui->btnTxTone->setEnabled(m_cwKeyReleaseFailed || wsprTxActive || (!rxOnlyTextMode &&
-                                  (txBusy || m_nativeWeakSignalTxPending || canStartTx)));
+        // FT4/FT8 (P-31): this button is the FT TX button; it follows the former FT TX button's state.
+        ui->btnTxTone->setEnabled(ft8Mode ? (m_cwKeyReleaseFailed || ftTransportTxEnabled())
+                                          : (m_cwKeyReleaseFailed || wsprTxActive || (!rxOnlyTextMode &&
+                                             (txBusy || m_nativeWeakSignalTxPending || canStartTx))));
     }
 
     const bool nativeWeakSignalConfigurable =
@@ -2496,4 +2498,12 @@ void MainWindow::updateTuneButton()
     m_btnTune->setChecked(active);
     m_btnTune->setEnabled(active || (!m_txRunning && !m_txPreparationPending && !m_offlineAnalysisActive));
     M3Ui::setSemanticRole(m_btnTune, active ? QStringLiteral("negative") : QString());
+}
+
+// P-31: the transport TX button starts the FT transmission in FT4/FT8. Enabled exactly when the former FT TX button was:
+// no transmission running or being prepared, no message armed yet, no WAV analysis.
+bool MainWindow::ftTransportTxEnabled() const
+{
+    return !m_txRunning && !m_txPreparationPending && !m_ftTxWorkerRunning && !m_ft8PendingTxArmed &&
+           !m_offlineAnalysisActive;
 }
