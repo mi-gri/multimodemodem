@@ -654,8 +654,9 @@ void MainWindow::setupFt8Page()
     // (moved to the Automodes dialog) no-response limit and auto log
     for (QWidget *w : {static_cast<QWidget *>(m_lblFt8NoResponseLimit), static_cast<QWidget *>(m_spinFt8NoResponseLimit),
                        static_cast<QWidget *>(m_chkFt8AutoLog)}) w->hide();
-    controlGrid->addWidget(m_chkFt8HoldTxFreq, 1, 0, 1, 2);
-    controlGrid->addWidget(m_cmbFt8TxStrategy, 1, 2, 1, 3);
+    // Two rows (P-31): stage and its state; then hold TX, TX strategy, add call and the queue.
+    controlGrid->addWidget(m_chkFt8HoldTxFreq, 1, 0);
+    controlGrid->addWidget(m_cmbFt8TxStrategy, 1, 1, 1, 2);
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
     // row laid out like the CQ queue row (checkbox left, list button right).
@@ -747,7 +748,7 @@ void MainWindow::setupFt8Page()
         m_settings.save();
     });
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
-    controlGrid->addWidget(m_btnFt8CallerList, 2, 2, 1, 3);
+    controlGrid->addWidget(m_btnFt8CallerList, 1, 4);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
@@ -761,7 +762,7 @@ void MainWindow::setupFt8Page()
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();
-    controlGrid->addWidget(m_btnFtCqAdd, 2, 0, 1, 2);
+    controlGrid->addWidget(m_btnFtCqAdd, 1, 3);
     connect(m_btnFtCqAdd, &QPushButton::clicked, this, &MainWindow::addSelectedFtCqsToWorkList);
     m_ftCqWorkListTimer.setInterval(1000);
     connect(&m_ftCqWorkListTimer, &QTimer::timeout, this, [this]{
