@@ -3025,6 +3025,7 @@ private:
     QAction *m_actCompactLayout = nullptr;
     bool m_compactLayout = false;
     QFont m_regularFont;
+    bool m_txAudioConfirmed = false;   // TX audio playback confirmed by the output (P-31 red TX button)
     QWidget *m_frequencyReadoutSlot = nullptr;  // CAT readout inside it
     QStackedWidget *m_stkFrequency = nullptr;
     QHash<QString, QWidget *> m_frequencyPages; // "FT", "JS8", list mode, "" (Radio Telescope)

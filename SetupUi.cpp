@@ -614,7 +614,8 @@ void MainWindow::setupCustomWidgets()
         restoreTxLevelForContext();
 
         // The TX button is red for exactly as long as the station transmits: rig PTT keyed (CAT readback) or TX audio
-        // running (all PTT methods, also VOX). Checked every 100 ms; the button is only touched when the state changes.
+        // playback confirmed by the output (all PTT methods, also VOX). Updated on every such change and, as a
+        // safety net, every 100 ms; the button is only touched when the state changes.
         auto *txIndicator = new QTimer(transportBar);
         txIndicator->setInterval(100);
         connect(txIndicator, &QTimer::timeout, this, [this]() { updateTxActiveIndicator(); });
