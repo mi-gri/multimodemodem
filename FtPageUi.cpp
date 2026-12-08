@@ -658,8 +658,15 @@ void MainWindow::setupFt8Page()
     // Two rows (P-31): stage and its state; then TX strategy, add call and the queue. "Hold TX frequency" is the
     // strategy "fixed marker" and is chosen in the strategy list; its box stays as hidden model for the settings.
     m_chkFt8HoldTxFreq->hide();
+    // P-31: RX and TX audio frequency with the TX position in their own group beside the automation.
+    QGroupBox *audioGroup = new QGroupBox(uiText("ft_audio_frequency_group", "Audio frequency"), m_ft8DisplayPage);
+    audioGroup->setObjectName(QStringLiteral("ftAudioFrequency"));
+    QGridLayout *audioGrid = new QGridLayout(audioGroup);
+    audioGrid->setContentsMargins(8, 8, 8, 8);
+    audioGrid->setHorizontalSpacing(6);
+    audioGrid->setVerticalSpacing(6);
     {
-        auto *positionRow = new QWidget(controlGroup);
+        auto *positionRow = new QWidget(audioGroup);
         auto *positionLayout = new QHBoxLayout(positionRow);
         positionLayout->setContentsMargins(0, 0, 0, 0);
         auto *positionLabel = new QLabel(uiText("ft_tx_position", "TX position"), positionRow);
@@ -668,7 +675,7 @@ void MainWindow::setupFt8Page()
         m_cmbFt8TxStrategy->setParent(positionRow);
         positionLayout->addWidget(positionLabel);
         positionLayout->addWidget(m_cmbFt8TxStrategy, 1);
-        controlGrid->addWidget(positionRow, 1, 0, 1, 3);
+        audioGrid->addWidget(positionRow, 1, 0, 1, 4);
     }
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
@@ -761,7 +768,7 @@ void MainWindow::setupFt8Page()
         m_settings.save();
     });
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
-    controlGrid->addWidget(m_btnFt8CallerList, 1, 4);
+    controlGrid->addWidget(m_btnFt8CallerList, 1, 2, 1, 3);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
@@ -775,7 +782,7 @@ void MainWindow::setupFt8Page()
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();
-    controlGrid->addWidget(m_btnFtCqAdd, 1, 3);
+    controlGrid->addWidget(m_btnFtCqAdd, 1, 0, 1, 2);
     connect(m_btnFtCqAdd, &QPushButton::clicked, this, &MainWindow::addSelectedFtCqsToWorkList);
     m_ftCqWorkListTimer.setInterval(1000);
     connect(&m_ftCqWorkListTimer, &QTimer::timeout, this, [this]{
@@ -791,7 +798,14 @@ void MainWindow::setupFt8Page()
     for (int c = 0; c < 5; ++c) controlGrid->setColumnStretch(c, 1);
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
-    mainLayout->addWidget(controlGroup);
+    {
+        auto *controlRow = new QWidget(m_ft8DisplayPage);
+        auto *controlRowLayout = new QHBoxLayout(controlRow);
+        controlRowLayout->setContentsMargins(0, 0, 0, 0);
+        controlRowLayout->addWidget(controlGroup, 3);
+        controlRowLayout->addWidget(audioGroup, 2);
+        mainLayout->addWidget(controlRow);
+    }
 
     m_ft8DisplayPage = wrapTextDisplayPageWithMap(m_ft8DisplayPage, uiText("tab_ft_activity", "FT activity"), QStringLiteral("FT8"), &m_ftQsoMapWidget);
     m_mainDisplayStack->addWidget(m_ft8DisplayPage);
@@ -867,8 +881,10 @@ void MainWindow::setupFt8Page()
                                    : QString());
     updateFt8DecodePerformanceUi();
 
+    // P-31: the decoder name was information only and the RX/TX audio frequencies moved to the middle, so this
+    // group is no longer shown; it keeps the widgets the settings code reads.
     QGroupBox *settingsGroup = new QGroupBox(m_pageFt8Settings);
-    settingsGroup->setProperty("modeSetup", true);   // -> Parameters tab (organizeSidePanel)
+    settingsGroup->hide();
     QGridLayout *settingsGrid = new QGridLayout(settingsGroup);
     settingsGrid->setContentsMargins(8, 8, 8, 8);
     settingsGrid->setHorizontalSpacing(6);
@@ -901,11 +917,25 @@ void MainWindow::setupFt8Page()
 
     settingsGrid->addWidget(new QLabel(uiText("ft_decode_engine", "FT decoder"), settingsGroup), 0, 0);
     settingsGrid->addWidget(m_lblFt8DecodeEngine, 0, 1);
-    settingsGrid->addWidget(new QLabel(uiText("rx_audio_marker", "RX audio marker"), settingsGroup), 1, 0);
-    settingsGrid->addWidget(m_spinFt8RxFreq, 1, 1);
-    settingsGrid->addWidget(new QLabel(uiText("tx_audio_marker", "TX audio marker"), settingsGroup), 2, 0);
-    settingsGrid->addWidget(m_spinFt8TxFreq, 2, 1);
     settingsGrid->setColumnStretch(1, 1);
+    {
+        auto *rxLabel = new QLabel(uiText("rx", "RX"), audioGroup);
+        auto *txLabel = new QLabel(uiText("tx", "TX"), audioGroup);
+        rxLabel->setToolTip(uiText("rx_audio_marker", "RX audio marker"));
+        txLabel->setToolTip(uiText("tx_audio_marker", "TX audio marker"));
+        m_spinFt8RxFreq->setParent(audioGroup);
+        m_spinFt8TxFreq->setParent(audioGroup);
+        if (m_spinFt8RxFreq->toolTip().isEmpty()) m_spinFt8RxFreq->setToolTip(rxLabel->toolTip());
+        if (m_spinFt8TxFreq->toolTip().isEmpty()) m_spinFt8TxFreq->setToolTip(txLabel->toolTip());
+        rxLabel->setBuddy(m_spinFt8RxFreq);
+        txLabel->setBuddy(m_spinFt8TxFreq);
+        audioGrid->addWidget(rxLabel, 0, 0);
+        audioGrid->addWidget(m_spinFt8RxFreq, 0, 1);
+        audioGrid->addWidget(txLabel, 0, 2);
+        audioGrid->addWidget(m_spinFt8TxFreq, 0, 3);
+        audioGrid->setColumnStretch(1, 1);
+        audioGrid->setColumnStretch(3, 1);
+    }
 
     QGroupBox *txGroup = new QGroupBox(m_pageFt8Settings);
     QVBoxLayout *txLayout = new QVBoxLayout(txGroup);
@@ -989,7 +1019,6 @@ void MainWindow::setupFt8Page()
     // P-31: fixed order, the same at every window size (nothing moves between areas): slot bars and UTC clock
     // under the transport bar, then the QSO partner, the six messages and the state line. The tab scrolls when
     // the window is too low; RX, TX and STOP stay visible in the transport bar above it.
-    settingsLayout->addWidget(settingsGroup);
     settingsLayout->addWidget(clockGroup);
     settingsLayout->addWidget(qsoGroup);
     settingsLayout->addWidget(txGroup);
