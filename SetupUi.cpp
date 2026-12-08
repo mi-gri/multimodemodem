@@ -2051,7 +2051,7 @@ void MainWindow::setupHelpTooltips()
 
     const QString modeHelp = uiText("tooltip.mode_selector", "Select the active modem mode: MeteoFax/WEFAX, SSTV, RTTY, PSK/QPSK, MFSK, CW Morse, Feld Hell, FT4 or FT8.");
     setHelpText(ui->cmbMode, modeHelp);
-    setHelpText(ui->btnStartRx, uiText("tooltip.status_rx", "Start or stop reception from the selected audio input."));
+    setHelpText(ui->btnStartRx, uiText("tooltip.status_rx_stops_tx", "Start or stop reception from the selected audio input. During a transmission it ends the transmission."));
     setHelpText(ui->btnStopRx, "Compatibility stop control kept hidden; the Status RX button now toggles live RX.");
     ui->btnTxTone->setText(uiText("button.transport_tx", "● TX"));
     setHelpText(ui->btnTxTone, uiText("tooltip.status_tx", "Start or stop transmission for the active mode."));
