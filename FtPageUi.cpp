@@ -592,9 +592,10 @@ void MainWindow::setupFt8Page()
     m_chkFt8HoldTxFreq = new QCheckBox(uiText("hold_tx_frequency", "Hold TX frequency"), controlGroup);
     m_chkFt8HoldTxFreq->setToolTip(uiText("hold_tx_frequency_tooltip", "Legacy shortcut: force the red TX marker to stay fixed. The TX strategy selector in the FT settings page is the primary control."));
     m_cmbFt8TxStrategy = new QComboBox(controlGroup);
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_auto_free", "TX auto-free slot"), QStringLiteral("auto_free"));
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_fixed", "TX fixed/manual marker"), QStringLiteral("fixed"));
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_follow_rx", "TX on correspondent frequency"), QStringLiteral("follow_rx"));
+    // Where the TX signal sits in the passband (red marker); the label "TX position" stands before the list (P-31).
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_auto_free", "automatically free"), QStringLiteral("auto_free"));
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_fixed", "fixed (marker)"), QStringLiteral("fixed"));
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_follow_rx", "as the other station"), QStringLiteral("follow_rx"));
     m_cmbFt8TxStrategy->setToolTip(uiText("ft_tx_strategy_tooltip", "Controls the red FT TX marker. Auto-free chooses a clear audio slot with side guards; fixed uses the manual red marker; follow uses the selected/correspondent RX frequency."));
     m_spinFt8CqTimeoutMin = new QSpinBox(controlGroup);
     m_spinFt8CqTimeoutMin->setRange(1, 99);
@@ -657,7 +658,18 @@ void MainWindow::setupFt8Page()
     // Two rows (P-31): stage and its state; then TX strategy, add call and the queue. "Hold TX frequency" is the
     // strategy "fixed marker" and is chosen in the strategy list; its box stays as hidden model for the settings.
     m_chkFt8HoldTxFreq->hide();
-    controlGrid->addWidget(m_cmbFt8TxStrategy, 1, 0, 1, 3);
+    {
+        auto *positionRow = new QWidget(controlGroup);
+        auto *positionLayout = new QHBoxLayout(positionRow);
+        positionLayout->setContentsMargins(0, 0, 0, 0);
+        auto *positionLabel = new QLabel(uiText("ft_tx_position", "TX position"), positionRow);
+        positionLabel->setToolTip(m_cmbFt8TxStrategy->toolTip());
+        positionLabel->setBuddy(m_cmbFt8TxStrategy);
+        m_cmbFt8TxStrategy->setParent(positionRow);
+        positionLayout->addWidget(positionLabel);
+        positionLayout->addWidget(m_cmbFt8TxStrategy, 1);
+        controlGrid->addWidget(positionRow, 1, 0, 1, 3);
+    }
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
     // row laid out like the CQ queue row (checkbox left, list button right).
