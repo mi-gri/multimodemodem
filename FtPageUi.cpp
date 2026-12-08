@@ -654,9 +654,10 @@ void MainWindow::setupFt8Page()
     // (moved to the Automodes dialog) no-response limit and auto log
     for (QWidget *w : {static_cast<QWidget *>(m_lblFt8NoResponseLimit), static_cast<QWidget *>(m_spinFt8NoResponseLimit),
                        static_cast<QWidget *>(m_chkFt8AutoLog)}) w->hide();
-    // Two rows (P-31): stage and its state; then hold TX, TX strategy, add call and the queue.
-    controlGrid->addWidget(m_chkFt8HoldTxFreq, 1, 0);
-    controlGrid->addWidget(m_cmbFt8TxStrategy, 1, 1, 1, 2);
+    // Two rows (P-31): stage and its state; then TX strategy, add call and the queue. "Hold TX frequency" is the
+    // strategy "fixed marker" and is chosen in the strategy list; its box stays as hidden model for the settings.
+    m_chkFt8HoldTxFreq->hide();
+    controlGrid->addWidget(m_cmbFt8TxStrategy, 1, 0, 1, 3);
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
     // row laid out like the CQ queue row (checkbox left, list button right).
