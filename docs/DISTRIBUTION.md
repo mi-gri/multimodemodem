@@ -64,15 +64,17 @@ release links it. The packages also bundle libraries built by others:
 | Package | Bundled libraries | Source of the exact versions |
 |---|---|---|
 | Windows (MSYS2 UCRT64) | Qt 6 (LGPL-3.0), FFTW3 (GPL-2.0+), OpenSSL 3 (Apache-2.0), libusb (LGPL-2.1+), zlib, GCC runtime (GPL-3.0 with runtime exception), winpthreads (MIT) | MSYS2 package sources: https://github.com/msys2/MINGW-packages and the source tarballs at https://repo.msys2.org/mingw/sources/ |
-| Windows, Linux | Hamlib (LGPL-2.1+), linked statically | built from `third_party/hamlib_lgpl/source` in this repository |
+| Windows | Hamlib (LGPL-2.1+), linked statically | built from `third_party/hamlib_lgpl/source` in this repository |
 | macOS | Qt 6.12.1 (LGPL-3.0) from the official Qt archives | https://download.qt.io/official_releases/qt/6.12/6.12.1/src/ |
 | macOS (Homebrew) | Hamlib (LGPL-2.1+), FFTW3 (GPL-2.0+) | Homebrew formulae name the upstream source URL and checksum: https://github.com/Homebrew/homebrew-core |
 | Linux portable / RUN | Qt 6.12.1 (LGPL-3.0) from the official Qt archives | https://download.qt.io/official_releases/qt/6.12/6.12.1/src/ |
-| Linux portable / RUN | FFTW3 and the other dependencies from Ubuntu 24.04 or Fedora 43 | `apt-get source` / `dnf download --source` for the versions of that distribution |
+| Linux portable / RUN | Hamlib (LGPL-2.1+, linked dynamically), FFTW3 and the other dependencies from Ubuntu 24.04 or Fedora 43 | `apt-get source` / `dnf download --source` for the versions of that distribution |
 
 Qt is linked dynamically, so users can replace it (LGPL). Hamlib is linked
-statically on Windows and Linux; its complete source and build script are in
-this repository, so the program can be rebuilt against a changed Hamlib. The
+statically on Windows; its complete source and build script are in this
+repository, so the program can be rebuilt against a changed Hamlib. On Linux,
+DEB and RPM packages depend on the distribution's Hamlib package, and the
+portable packages bundle the distribution's shared Hamlib library. The
 libraries' license files stay next to them where the deployment tools copy
 them; keep them when repackaging. When publishing a release, note the MSYS2,
 Homebrew and distribution snapshot (date) in the release text, so the exact

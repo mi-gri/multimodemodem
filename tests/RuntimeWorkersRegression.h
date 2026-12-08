@@ -32,8 +32,18 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         // Hamlib treats bare names as network hosts, even with the dummy backend.
         cat.rigPath = QStringLiteral("/m3-hamlib-dummy");
         cat.pollIntervalMs = 250;
-        cat.pttEnabled = true;   // the dummy rig only; nothing leaves the process
-        cat.pttMethod = QStringLiteral("cat_hamlib");
+        // Hamlib before 4.6 refuses PTT on a backend whose default PTT type is None, which is the dummy's;
+        // m3 deliberately keeps the backend default for CAT PTT (as WSJT-X does). Distribution builds such
+        // as Ubuntu 24.04 (Hamlib 4.5.5) therefore cannot key the dummy rig; real rigs are not affected.
+        // There the dummy runs without PTT and only the keying checks are skipped.
+        const QRegularExpressionMatch hamlibVersion =
+            QRegularExpression(QStringLiteral("(\\d+)\\.(\\d+)")).match(QString::fromLatin1(hamlib_version2));
+        const int hamlibMajor = hamlibVersion.captured(1).toInt(), hamlibMinor = hamlibVersion.captured(2).toInt();
+        // M3_TEST_DUMMY_WITHOUT_PTT runs the older-Hamlib path on a newer Hamlib as well.
+        const bool dummyCanKey = (hamlibMajor > 4 || (hamlibMajor == 4 && hamlibMinor >= 6)) &&
+                                 !qEnvironmentVariableIsSet("M3_TEST_DUMMY_WITHOUT_PTT");
+        cat.pttEnabled = dummyCanKey;   // the dummy rig only; nothing leaves the process
+        cat.pttMethod = dummyCanKey ? QStringLiteral("cat_hamlib") : QStringLiteral("none");
         QObject::connect(&dummy, &HamlibController::errorOccurred, &dummy, [](const QString &message) {
             QTextStream(stderr) << "Hamlib dummy: " << message << '\n';
         });
@@ -44,26 +54,20 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         check(dummy.freshTxDialHz() == 0.0, "stale CAT reading cannot authorize TX");
         dummy.pollNow();
         check(dummy.freshTxDialHz() == receiveDial, "successful unchanged readback refreshes the TX dial");
-        // Hamlib before 4.6 rejects PTT on a backend whose default PTT type is None, which is the dummy's;
-        // m3 deliberately keeps the backend default for CAT PTT (as WSJT-X does). Distribution builds such
-        // as Ubuntu 24.04 (Hamlib 4.5.5) therefore cannot key the dummy rig; real rigs are not affected.
-        const QRegularExpressionMatch hamlibVersion =
-            QRegularExpression(QStringLiteral("(\\d+)\\.(\\d+)")).match(QString::fromLatin1(hamlib_version2));
-        const int hamlibMajor = hamlibVersion.captured(1).toInt(), hamlibMinor = hamlibVersion.captured(2).toInt();
-        if (hamlibMajor < 4 || (hamlibMajor == 4 && hamlibMinor < 6)) {
-            QTextStream(stdout) << "SKIP dummy CAT PTT and split checks: " << hamlib_version2
-                                << " cannot key a backend without PTT type\n";
+        if (!dummyCanKey) {
+            QTextStream(stdout) << "SKIP dummy CAT keying checks (dummy rig without PTT; " << hamlib_version2 << ")\n";
         } else {
-        check(dummy.setPtt(true), "dummy CAT PTT on");
-        QThread::msleep(2600); // no polling while keyed
-        check(dummy.freshTxDialHz() == receiveDial, "the dial checked before keying stays valid while PTT is on");
-        check(dummy.setPtt(false) && dummy.freshTxDialHz() == receiveDial, "and right after PTT off, until the readback");
-        check(dummy.txDialNeedsReadback(), "the held value is not a readback for a new keying");
-        check(dummy.confirmTxDialForKeying(receiveDial) && !dummy.txDialNeedsReadback(),
-              "the next keying reads the rig first and then accepts the unchanged dial");
-        check(!dummy.confirmTxDialForKeying(receiveDial + 1000.0), "a keying authorized for another dial is refused");
-        app.processEvents();   // the readback queued by PTT off
-        check(dummy.freshTxDialHz() == receiveDial, "readback after PTT off refreshes the dial");
+            check(dummy.setPtt(true), "dummy CAT PTT on");
+            QThread::msleep(2600); // no polling while keyed
+            check(dummy.freshTxDialHz() == receiveDial, "the dial checked before keying stays valid while PTT is on");
+            check(dummy.setPtt(false) && dummy.freshTxDialHz() == receiveDial, "and right after PTT off, until the readback");
+            check(dummy.txDialNeedsReadback(), "the held value is not a readback for a new keying");
+            check(dummy.confirmTxDialForKeying(receiveDial) && !dummy.txDialNeedsReadback(),
+                  "the next keying reads the rig first and then accepts the unchanged dial");
+            check(!dummy.confirmTxDialForKeying(receiveDial + 1000.0), "a keying authorized for another dial is refused");
+            app.processEvents();   // the readback queued by PTT off
+            check(dummy.freshTxDialHz() == receiveDial, "readback after PTT off refreshes the dial");
+        }
         const bool prepared = dummy.beginFtSplitTx(QStringLiteral("fake_it"), 100);
         check(prepared && dummy.freshTxDialHz() == receiveDial, "prepared split keeps the RX dial for TX checks");
         QThread::msleep(2600);
@@ -71,7 +75,6 @@ inline int runRuntimeWorkersRegression(QApplication &app)
         check(dummy.endFtSplitTx() && dummy.freshTxDialHz() == receiveDial, "split restoration verifies the RX dial");
         check(dummy.disconnectRig() && !dummy.isConnected() && dummy.freshTxDialHz() == 0.0,
               "CAT disconnect invalidates the TX dial");
-        }
     }
 #endif
     QThread rxThread;
