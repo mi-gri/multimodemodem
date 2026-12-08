@@ -54,7 +54,7 @@ License: GPL, as preserved in `third_party/mshv_gpl/`.
 
 Location: `third_party/hamlib_lgpl/source/`
 
-Used for radio CAT/PTT and rotator control. The bundled build scripts build Hamlib for Linux and Windows/MXE.
+Used for radio CAT/PTT and rotator control. The bundled build scripts build Hamlib for Linux, macOS and Windows; every release package links it statically.
 
 License: Hamlib library LGPL-2.1-or-later; some upstream tools/examples are GPL-2.0-or-later.
 
