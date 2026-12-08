@@ -3643,8 +3643,11 @@ void MainWindow::setupUiConnections()
     if (m_chkFt8HoldTxFreq != nullptr) {
         connect(m_chkFt8HoldTxFreq, &QCheckBox::toggled,
                 this, [this](bool checked) {
-                    if (checked && m_cmbFt8TxStrategy != nullptr) {
-                        const int idx = m_cmbFt8TxStrategy->findData(QStringLiteral("fixed"));
+                    // Hold TX frequency is the TX strategy "fixed marker": ticking selects it, unticking goes back to
+                    // the automatic free slot. (Unticking used to keep "fixed", so the box ticked itself again.)
+                    if (m_cmbFt8TxStrategy != nullptr &&
+                        (checked || ft8TxFrequencyStrategyKey() == QStringLiteral("fixed"))) {
+                        const int idx = m_cmbFt8TxStrategy->findData(checked ? QStringLiteral("fixed") : QStringLiteral("auto_free"));
                         if (idx >= 0) {
                             const QSignalBlocker block(m_cmbFt8TxStrategy);
                             m_cmbFt8TxStrategy->setCurrentIndex(idx);
