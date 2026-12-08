@@ -2507,3 +2507,12 @@ bool MainWindow::ftTransportTxEnabled() const
     return !m_txRunning && !m_txPreparationPending && !m_ftTxWorkerRunning && !m_ft8PendingTxArmed &&
            !m_offlineAnalysisActive;
 }
+
+// The transport TX button is red while the station really transmits (see setupCustomWidgets).
+void MainWindow::updateTxActiveIndicator()
+{
+    if (ui == nullptr || ui->btnTxTone == nullptr) return;
+    const bool transmitting = m_lastRigPttOn || m_txRunning || m_ftTxWorkerRunning ||
+                              (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning());
+    M3ButtonFeedback::setLatched(ui->btnTxTone, transmitting, uiText("tx_active_tooltip", "Transmitting"));
+}

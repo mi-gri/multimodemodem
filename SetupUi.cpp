@@ -612,6 +612,13 @@ void MainWindow::setupCustomWidgets()
         transportLayout->addWidget(m_spinTxLevel, 0);
         ui->modeTabLayout->insertWidget(0, transportBar, 0);
         restoreTxLevelForContext();
+
+        // The TX button is red for exactly as long as the station transmits: rig PTT keyed (CAT readback) or TX audio
+        // running (all PTT methods, also VOX). Checked every 100 ms; the button is only touched when the state changes.
+        auto *txIndicator = new QTimer(transportBar);
+        txIndicator->setInterval(100);
+        connect(txIndicator, &QTimer::timeout, this, [this]() { updateTxActiveIndicator(); });
+        txIndicator->start();
     }
 
     if (ui->mainHorizontalSplitter != nullptr &&
@@ -2508,6 +2515,7 @@ void MainWindow::setupProcessingConnections()
         connect(m_rigController, &HamlibController::pttChanged,
                 this, [this](bool enabled) {
                     m_lastRigPttOn = enabled;
+                    updateTxActiveIndicator();
                     updateRigControlStatusUi();
                     appendLog(enabled ? QStringLiteral("PTT: ON") : QStringLiteral("PTT: OFF"));
                 },

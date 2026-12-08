@@ -728,6 +728,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'ft_tx_position_fixed':('fixed (marker)','fissa (marcatore)','fixe (marqueur)','fest (Marker)','fast (markør)','pevná (značka)'),
  'ft_tx_position_follow_rx':('as the other station','come la stazione corrispondente','comme le correspondant','wie Gegenstation','som motparten','jako protistanice'),
  'ft_audio_frequency_group':('Audio frequency','Frequenza audio','Fréquence audio','Audiofrequenz','Lydfrekvens','Zvukový kmitočet'),
+ 'tx_active_tooltip':('Transmitting','In trasmissione','En émission','Sendet','Sender','Vysílá'),
  'ft_automation_group':('Automation','Automazione','Automatisation','Automatik','Automatisering','Automatika'),
  'ft_tx_slot_button':('TX slot %1 · %2','Slot TX %1 · %2','Créneau TX %1 · %2','TX-Slot %1 · %2','TX-slot %1 · %2','TX slot %1 · %2'),
  'ft_slot_even':('even','pari','pair','gerade','partall','sudý'),
