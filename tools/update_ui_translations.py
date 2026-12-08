@@ -75,14 +75,28 @@ def write_ini(path: Path, lang: str, data: OrderedDict[str, str]) -> None:
             f.write(f"{k}={esc(v)}\n")
 
 
+def program_sources() -> list[Path]:
+    """C++ sources of the program itself.
+
+    Build folders (`build`, `build-qt6`, `build-asan`, ...) hold local test programs whose
+    strings must not become translation keys: the harvest has to give the same result in a
+    developer tree and in a clean checkout.
+    """
+    files = []
+    for p in sorted(list(ROOT.rglob("*.cpp")) + list(ROOT.rglob("*.h"))):
+        parts = p.relative_to(ROOT).parts[:-1]
+        if any(part.startswith("build") or part.startswith("verification-") or part in ("third_party", "tests")
+               for part in parts):
+            continue
+        files.append(p)
+    return files
+
+
 def harvest_keys() -> OrderedDict[str, str]:
     out: OrderedDict[str, str] = OrderedDict()
 
     ui_pat = re.compile(r'uiText\s*\(\s*"([^"]+)"\s*,\s*"((?:\\.|[^"])*)"', re.S)
-    for p in sorted(list(ROOT.rglob("*.cpp")) + list(ROOT.rglob("*.h"))):
-        ps = str(p)
-        if "/build-" in ps or "/third_party/" in ps or "/tests/" in ps or "/verification-" in ps:
-            continue
+    for p in program_sources():
         text = p.read_text(encoding="utf-8", errors="replace")
         for m in ui_pat.finditer(text):
             key = m.group(1)
@@ -167,10 +181,7 @@ def harvest_keys() -> OrderedDict[str, str]:
             return False
         return any(ch.isalpha() for ch in src)
 
-    for p in sorted(list(ROOT.rglob("*.cpp")) + list(ROOT.rglob("*.h"))):
-        ps = str(p)
-        if "/build-" in ps or "/third_party/" in ps or "/tests/" in ps or "/verification-" in ps:
-            continue
+    for p in program_sources():
         text = p.read_text(encoding="utf-8", errors="replace")
         for pat, kind in visible_patterns:
             for m in pat.finditer(text):
@@ -191,8 +202,7 @@ def harvest_keys() -> OrderedDict[str, str]:
     # English source.  Register text.<source> keys for those used in the code.
     from de_ui_completion_i18n import DE as _DE_COMPLETION
     code = "\n".join(p.read_text(encoding="utf-8", errors="replace")
-                     for p in sorted(list(ROOT.rglob("*.cpp")) + list(ROOT.rglob("*.h")))
-                     if "/build" not in str(p) and "/third_party/" not in str(p) and "/tests/" not in str(p))
+                     for p in program_sources())
     for _source in _DE_COMPLETION:
         literal = _source.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
         if literal in code:
