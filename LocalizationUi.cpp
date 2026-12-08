@@ -769,6 +769,10 @@ void MainWindow::applyUiLanguage()
             if (i >= 0) ui->sideTabWidget->setTabText(i, uiText("tab_qrz", "QRZ"));
         }
         if (m_grpFrequencyHeader != nullptr) m_grpFrequencyHeader->setTitle(uiText("frequency", "Frequency"));
+        if (m_btnFrequencyDetails != nullptr) {
+            m_btnFrequencyDetails->setText(uiText("frequency_details", "Details"));
+            m_btnFrequencyDetails->setToolTip(uiText("frequency_details_tooltip", "Shows or hides the stored frequencies and the free frequency entry."));
+        }
         if (m_tabCatRotator != nullptr) {
             const int i = ui->sideTabWidget->indexOf(m_tabCatRotator);
             if (i >= 0) ui->sideTabWidget->setTabText(i, uiText("tab_rotator", "Rotator"));

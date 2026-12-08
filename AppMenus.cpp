@@ -255,6 +255,16 @@ void MainWindow::rebuildMenuBar()
         addPage(m_menuDecode, QStringLiteral("ft_decoder"), Page::FtDecoder);
     }
     addPage(m_menuView, QStringLiteral("display"), Page::Display);
+    // P-31: compact layout, the same areas with less space (smaller font, lower displays and buttons).
+    m_actCompactLayout = m_menuView->addAction(QString());
+    m_actCompactLayout->setCheckable(true);
+    m_actCompactLayout->setChecked(QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat)
+                                       .value(QStringLiteral("UI/compactLayout"), false).toBool());
+    connect(m_actCompactLayout, &QAction::toggled, this, [this](bool on) {
+        QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat).setValue(QStringLiteral("UI/compactLayout"), on);
+        applyCompactLayout(on);
+    });
+    if (m_actCompactLayout->isChecked()) applyCompactLayout(true);
     if (m_menuLanguage != nullptr) {
         bar->removeAction(m_menuLanguage->menuAction());
         m_menuView->addMenu(m_menuLanguage);
@@ -319,6 +329,10 @@ void MainWindow::retranslateMenuBar()
     set("scheduler", uiText("mi_scheduler", "Scheduler (QSY plan) …"));
     set("ft_decoder", uiText("mi_ft_decoder", "FT8 / FT4 decoder options …"));
     set("display", uiText("mi_display", "Display / FT colours …"));
+    if (m_actCompactLayout != nullptr) {
+        m_actCompactLayout->setText(uiText("mi_compact_layout", "Compact layout"));
+        m_actCompactLayout->setToolTip(uiText("mi_compact_layout_tooltip", "Same areas and controls with less space: smaller text, lower displays and buttons, frequency details folded."));
+    }
     set("diagnostics", uiText("mi_diagnostics", "Diagnostics …"));
     if (m_actAutoMode != nullptr) m_actAutoMode->setText(uiText("mi_auto_mode", "Auto mode"));
     refreshAutomodesDialog();
@@ -498,4 +512,40 @@ void MainWindow::appendLog(const QString &message, M3::LogLevel level)
     const QString line = QString("[%1] %2").arg(timestamp, localized);
     if (show) ui->txtLog->appendPlainText(line);
     appendRuntimeLogLine(line, level);
+}
+
+void MainWindow::applyCompactLayout(bool on)
+{
+    // Every control keeps its area and group (P-31); only sizes change.
+    if (m_compactLayout == on) return;
+    if (!m_compactLayout) m_regularFont = font();
+    m_compactLayout = on;
+    QFont f = m_regularFont;
+    if (on) {
+        if (f.pointSizeF() > 0) f.setPointSizeF(qMax(7.0, f.pointSizeF() - 1.0));
+        else if (f.pixelSize() > 0) f.setPixelSize(qMax(9, f.pixelSize() - 1));
+    }
+    setFont(f);
+    const int lcd = on ? 26 : 40;
+    for (QLCDNumber *display : {m_lcdRigReadoutFrequency, m_lcdFt8UtcClock}) {
+        if (display == nullptr) continue;
+        display->setMinimumHeight(lcd);
+        display->setMaximumHeight(on ? lcd : QWIDGETSIZE_MAX);
+    }
+    if (m_sideTransportBar != nullptr) {
+        for (QWidget *w : m_sideTransportBar->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (qobject_cast<QAbstractButton *>(w) == nullptr && qobject_cast<QAbstractSpinBox *>(w) == nullptr) continue;
+            w->setMinimumHeight(on ? 24 : 30);
+            w->setMaximumHeight(on ? 26 : 34);
+        }
+        if (QLayout *l = m_sideTransportBar->layout()) l->setContentsMargins(on ? 2 : 4, on ? 2 : 4, on ? 2 : 4, on ? 2 : 4);
+    }
+    if (m_grpFrequencyHeader != nullptr && m_grpFrequencyHeader->layout() != nullptr) {
+        m_grpFrequencyHeader->layout()->setContentsMargins(8, on ? 2 : 6, 8, on ? 2 : 6);
+        m_grpFrequencyHeader->layout()->setSpacing(on ? 2 : 4);
+    }
+    setFrequencyDetailsShown(on ? false
+                                : QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat)
+                                      .value(QStringLiteral("UI/frequencyDetails"), false).toBool());
+    if (m_tableFt8TxMessages != nullptr) QTimer::singleShot(0, this, [this]() { fitFt8TxTableHeight(); });
 }

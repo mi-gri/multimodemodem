@@ -707,6 +707,22 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 
 # FT TX slot toggle and the Tune button (German: Tune, an established term).
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'frequency_details':('Details','Dettagli','Détails','Details','Detaljer','Podrobnosti'),
+ 'frequency_details_tooltip':(
+  'Shows or hides the stored frequencies and the free frequency entry.',
+  'Mostra o nasconde le frequenze memorizzate e l’inserimento libero della frequenza.',
+  'Affiche ou masque les fréquences enregistrées et la saisie libre de la fréquence.',
+  'Zeigt oder verbirgt die gespeicherten Frequenzen und die freie Frequenzeingabe.',
+  'Viser eller skjuler de lagrede frekvensene og fri frekvensinntasting.',
+  'Zobrazí nebo skryje uložené kmitočty a volné zadání kmitočtu.'),
+ 'mi_compact_layout':('Compact layout','Layout compatto','Disposition compacte','Kompaktes Layout','Kompakt oppsett','Kompaktní rozvržení'),
+ 'mi_compact_layout_tooltip':(
+  'Same areas and controls with less space: smaller text, lower displays and buttons, frequency details folded.',
+  'Stesse aree e comandi in meno spazio: testo più piccolo, display e pulsanti più bassi, dettagli della frequenza chiusi.',
+  'Mêmes zones et commandes avec moins de place : texte plus petit, affichages et boutons plus bas, détails de fréquence repliés.',
+  'Gleiche Bereiche und Bedienelemente auf weniger Platz: kleinere Schrift, niedrigere Anzeigen und Knöpfe, Frequenz-Details eingeklappt.',
+  'Samme områder og kontroller på mindre plass: mindre tekst, lavere visninger og knapper, frekvensdetaljer lukket.',
+  'Stejné oblasti a ovládací prvky na menším místě: menší text, nižší displeje a tlačítka, podrobnosti kmitočtu sbalené.'),
  'ft_automation_group':('Automation','Automazione','Automatisation','Automatik','Automatisering','Automatika'),
  'ft_tx_slot_button':('TX slot %1 · %2','Slot TX %1 · %2','Créneau TX %1 · %2','TX-Slot %1 · %2','TX-slot %1 · %2','TX slot %1 · %2'),
  'ft_slot_even':('even','pari','pair','gerade','partall','sudý'),

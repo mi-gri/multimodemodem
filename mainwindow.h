@@ -746,6 +746,8 @@ private slots:
     void refreshFrequencyPickers();
     QWidget *frequencyTabPage(const QString &pageKey);
     void installModeFrequencyGroup(const QString &listMode);
+    void setFrequencyDetailsShown(bool shown);
+    void applyCompactLayout(bool on);
     void updateSideTabsForMode(const QString &modeName);
     QString frequencyGroupLabel(const QString &group) const;
     void refreshModeBandLists();
@@ -3013,6 +3015,14 @@ private:
     QStackedWidget *m_stkModeSetup = nullptr;    // one page per mode page
     QHash<QWidget *, QWidget *> m_modeSetupPages; // mode page -> parameters page (nullptr: none)                // for skipping hidden side tabs
     QGroupBox *m_grpFrequencyHeader = nullptr;  // Frequency area above the side tabs (all modes)
+    // P-31: stored frequencies and free entry fold away under "Details" (state kept in UI/frequencyDetails).
+    QToolButton *m_btnFrequencyDetails = nullptr;
+    QList<QPointer<QWidget>> m_frequencyDetailWidgets;
+    bool m_frequencyDetailsShown = false;
+    // P-31: optional compact layout (View menu, UI/compactLayout): the same areas, denser.
+    QAction *m_actCompactLayout = nullptr;
+    bool m_compactLayout = false;
+    QFont m_regularFont;
     QWidget *m_frequencyReadoutSlot = nullptr;  // CAT readout inside it
     QStackedWidget *m_stkFrequency = nullptr;
     QHash<QString, QWidget *> m_frequencyPages; // "FT", "JS8", list mode, "" (Radio Telescope)

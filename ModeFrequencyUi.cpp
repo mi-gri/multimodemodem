@@ -20,6 +20,7 @@
 #include <QLineEdit>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QToolButton>
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
@@ -61,6 +62,20 @@ QWidget *MainWindow::frequencyTabPage(const QString &pageKey)
         m_stkFrequency = new QStackedWidget(m_grpFrequencyHeader);
         m_stkFrequency->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
         layout->addWidget(m_stkFrequency);
+        // P-31: stored frequencies and the free entry fold away; band, CAT readout and the manual frequency stay.
+        m_frequencyDetailsShown = QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat)
+                                      .value(QStringLiteral("UI/frequencyDetails"), false).toBool();
+        m_btnFrequencyDetails = new QToolButton(m_grpFrequencyHeader);
+        m_btnFrequencyDetails->setObjectName(QStringLiteral("frequencyDetailsToggle"));
+        m_btnFrequencyDetails->setAutoRaise(true);
+        m_btnFrequencyDetails->setCheckable(true);
+        m_btnFrequencyDetails->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        m_btnFrequencyDetails->setToolTip(uiText("frequency_details_tooltip", "Shows or hides the stored frequencies and the free frequency entry."));
+        layout->addWidget(m_btnFrequencyDetails, 0, Qt::AlignLeft);
+        connect(m_btnFrequencyDetails, &QToolButton::toggled, this, [this](bool on) {
+            setFrequencyDetailsShown(on);
+            QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat).setValue(QStringLiteral("UI/frequencyDetails"), on);
+        });
         if (sideLayout != nullptr) sideLayout->insertWidget(0, m_grpFrequencyHeader);
         else ui->modeTabLayout->insertWidget(0, m_grpFrequencyHeader);
         // The stack takes the height of the current page, not of the largest.
@@ -175,8 +190,10 @@ int MainWindow::addFrequencyPickerRows(QGridLayout *grid, int row, QWidget *pare
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
         picker.stored->setPlaceholderText(uiText("stored_frequencies_none_selected", "(rig not on a stored frequency)"));
 #endif
-        grid->addWidget(new QLabel(uiText("stored_frequencies", "Stored"), parent), row, 0);
+        auto *storedLabel = new QLabel(uiText("stored_frequencies", "Stored"), parent);
+        grid->addWidget(storedLabel, row, 0);
         grid->addWidget(picker.stored, row++, 1);
+        m_frequencyDetailWidgets << storedLabel << picker.stored;
         QComboBox *stored = picker.stored;
         const auto mode = picker.listMode;
         connect(stored, QOverload<int>::of(&QComboBox::activated), this, [this, stored, mode](int index) {
@@ -188,8 +205,11 @@ int MainWindow::addFrequencyPickerRows(QGridLayout *grid, int row, QWidget *pare
     picker.entry->setPlaceholderText(uiText("frequency_entry_placeholder", "e.g. 14.080 MHz or 4583 kHz, Enter tunes"));
     picker.entry->setToolTip(uiText("frequency_entry_tooltip", "Dial frequency to tune the CAT-connected rig to, also outside the amateur bands (receive). Without a unit, values below 1000 are MHz, larger ones kHz."));
     picker.entry->setClearButtonEnabled(true);
-    grid->addWidget(new QLabel(uiText("frequency_entry", "Enter"), parent), row, 0);
+    auto *entryLabel = new QLabel(uiText("frequency_entry", "Enter"), parent);
+    grid->addWidget(entryLabel, row, 0);
     grid->addWidget(picker.entry, row++, 1);
+    m_frequencyDetailWidgets << entryLabel << picker.entry;
+    setFrequencyDetailsShown(m_frequencyDetailsShown);
     QLineEdit *entry = picker.entry;
     connect(entry, &QLineEdit::returnPressed, this, [this, entry]() {
         const double hz = M3StandardFrequencies::parseFrequency(entry->text());
@@ -354,4 +374,19 @@ void MainWindow::qsyForModeChange(const QString &modeName)
     if (rigHz <= 0.0) return;
     const double target = M3StandardFrequencies::dialHz(listMode, M3StandardFrequencies::bandOf(rigHz));
     if (target > 0.0 && std::fabs(rigHz - target) >= 1.0) qsyOrSetManual(target, modeName);
+}
+
+void MainWindow::setFrequencyDetailsShown(bool shown)
+{
+    // The compact layout keeps the details folded; they open on demand.
+    m_frequencyDetailsShown = shown;
+    for (const QPointer<QWidget> &w : std::as_const(m_frequencyDetailWidgets))
+        if (w != nullptr) w->setVisible(shown);
+    if (m_btnFrequencyDetails != nullptr) {
+        const QSignalBlocker block(m_btnFrequencyDetails);
+        m_btnFrequencyDetails->setChecked(shown);
+        m_btnFrequencyDetails->setArrowType(shown ? Qt::DownArrow : Qt::RightArrow);
+        m_btnFrequencyDetails->setText(uiText("frequency_details", "Details"));
+    }
+    if (m_stkFrequency != nullptr) m_stkFrequency->adjustSize();
 }
