@@ -2611,6 +2611,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                     prepared->config.ft4!=(m_modeName==QStringLiteral("FT4")))) prepared.reset();
     const int generation = m_decodeGeneration.load(std::memory_order_acquire);
     const QString label = currentShortLabel();
+    const QString jobMyCall = m_myCall.trimmed().toUpper();
     const QString jobModeName = modeName();
     const int jobSlotMs = currentSlotMs();
     const QString phase = phaseLabel.isEmpty() ? QStringLiteral("boundary") : phaseLabel;
@@ -2639,7 +2640,7 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
     const quint64 timestampJumps = m_timestampJumps;
     const quint64 invalidSlotsSkipped = m_invalidSlotsSkipped;
 
-    auto job = [this, samples, prepared, slotStartUtc, generation, phase, jobModeName, jobSlotMs,
+    auto job = [this, samples, prepared, slotStartUtc, generation, phase, jobModeName, jobSlotMs, jobMyCall,
                 audioBlocksReceived, audioBoundarySplits, audioSequenceGaps,
                 audioGapSamples, audioOverlapSamples, currentCaptureQueueLatencyMs,
                 maxCaptureQueueLatencyMs,
@@ -2694,13 +2695,29 @@ void Ft8RxDecoder::startAsyncDecodeSlot(const QVector<double> &samples,
                 // Passive reception can display CRC-validated pass results now.
                 // Keep these separate from canonical publication: the complete
                 // batch must still reach Auto CQ and the sequencer unchanged.
+                // A direct call to me (answer to my CQ without an active QSO) is
+                // published canonically as soon as a pass finds it: waiting for the
+                // whole boundary job costs up to a second of the reply reserve (P-32).
+                auto addressedToMe = [&jobMyCall](const Decode &decode) {
+                    if (jobMyCall.isEmpty()) return false;
+                    QString first = decode.message.trimmed().toUpper().section(QLatin1Char(' '), 0, 0);
+                    first.remove(QLatin1Char('<')).remove(QLatin1Char('>'));
+                    if (first == jobMyCall) return true;
+                    const QStringList mine = jobMyCall.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+                    const QStringList theirs = first.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+                    for (const QString &part : mine) {
+                        if (part.size() >= 3 && theirs.contains(part)) return true;
+                    }
+                    return false;
+                };
                 QSet<QString> presented;
                 std::function<void(const QVector<Decode> &)> progressPublisher =
-                    [this, &publishBatch, &phase, &slotStartUtc, generation, &presented](const QVector<Decode> &batch) {
+                    [this, &publishBatch, &phase, &slotStartUtc, generation, &presented, &addressedToMe](const QVector<Decode> &batch) {
                         if (slotStartUtc.toMSecsSinceEpoch() < m_liveSlotCutoffUtcMs.load()) return;
                         if (batch.isEmpty() || decodeCancellationRequested() ||
                             generation != m_decodeGeneration.load(std::memory_order_acquire)) return;
-                        if (m_qsoDeadlineActive.load(std::memory_order_acquire)) {
+                        if (m_qsoDeadlineActive.load(std::memory_order_acquire) ||
+                            std::any_of(batch.cbegin(), batch.cend(), addressedToMe)) {
                             publishBatch(batch, phase + QStringLiteral(" progress"));
                             return;
                         }
