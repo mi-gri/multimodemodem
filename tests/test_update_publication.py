@@ -67,7 +67,8 @@ p.write_text(json.dumps(d));print(result);sys.exit(status)
     expected_native={f'MultiModeModem-{version}-Linux-Ubuntu24.04-64bit-Package.deb',f'MultiModeModem-{version}-Linux-Fedora43-64bit-Package.rpm'}
     assert expected_native <= d['uploaded'].keys()
     assert len(d['uploaded'])==19, d['uploaded'].keys()
-    checksums={name:sha for sha,name in (line.split('  ',1) for line in d['checksums'].splitlines())}
+    assert d['checksums'].splitlines()[0]==f'# MultiModeModem release {version} build 115', 'signed release identity missing'
+    checksums={name:sha for sha,name in (line.split('  ',1) for line in d['checksums'].splitlines() if not line.startswith('#'))}
     assert checksums=={name:sha for name,sha in d['uploaded'].items() if name not in ('SHA256SUMS.txt','SHA256SUMS.txt.sig')}
     sums_file=t/'sums.txt';sums_file.write_text(d['checksums']);sig_file=t/'sums.sig';sig_file.write_bytes(bytes.fromhex(d['signature']))
     subprocess.run(['openssl','pkeyutl','-verify','-inkey',str(key),'-rawin','-in',str(sums_file),'-sigfile',str(sig_file)],check=True,capture_output=True)

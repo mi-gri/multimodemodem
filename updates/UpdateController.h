@@ -25,8 +25,11 @@ public:
     static QJsonObject selectAsset(const QJsonObject& release, const QStringList& names);
     /// SHA-256 (lowercase hex) of @p name from a checksum list whose Ed25519
     /// signature verifies against one of @p keys; empty with @p reason otherwise.
+    /// With @p version set, the signed list must also carry exactly that release
+    /// identity ("# MultiModeModem release <version> build <build>").
     static QByteArray verifiedChecksum(const QByteArray& sums, const QByteArray& signature, const QString& name,
-                                       const QList<QByteArray>& keys, QString* reason = nullptr);
+                                       const QList<QByteArray>& keys, QString* reason = nullptr,
+                                       const QString& version = QString(), quint64 build = 0);
     static QList<QByteArray> signingKeys();
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;

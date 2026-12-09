@@ -331,7 +331,7 @@ void UpdateController::offer(const QJsonObject& release) {
     fetch(sumsUrl, 1024*1024, [this, url, name, size, signatureUrl](const QByteArray& sums) {
         fetch(signatureUrl, 4096, [this, url, name, size, sums](const QByteArray& signature) {
             QString reason;
-            const QByteArray sha = verifiedChecksum(sums, signature, name, signingKeys(), &reason);
+            const QByteArray sha = verifiedChecksum(sums, signature, name, signingKeys(), &reason, m_version, m_releaseBuild);
             if (sha.isEmpty()) { fail(reason); return; }
             download(url, name, sha, size);
         });
@@ -343,7 +343,8 @@ QList<QByteArray> UpdateController::signingKeys() {
     return keys;
 }
 QByteArray UpdateController::verifiedChecksum(const QByteArray& sums, const QByteArray& signature, const QString& name,
-                                              const QList<QByteArray>& keys, QString* reason) {
+                                              const QList<QByteArray>& keys, QString* reason,
+                                              const QString& version, quint64 build) {
     auto refuse = [reason](const QString& text) { if (reason) *reason = text; return QByteArray(); };
     // The signature covers the exact bytes of SHA256SUMS.txt; only then are
     // its lines trusted. A release copied without the private key cannot pass.
@@ -351,8 +352,17 @@ QByteArray UpdateController::verifiedChecksum(const QByteArray& sums, const QByt
     for (const auto& key : keys) if (M3Ed25519::verify(signature, sums, key)) { signedByKey = true; break; }
     if (!signedByKey) return refuse(uiText("update_signature_invalid", "The release signature is not valid. Update cancelled; no program files were changed."));
     static const QRegularExpression line("^([a-fA-F0-9]{64}) [ *](.+)$");
+    static const QRegularExpression identity("^# MultiModeModem release ([0-9]+\\.[0-9]+\\.[0-9]+) build ([1-9][0-9]*)$");
     QByteArray sha;
+    int identities = 0;
+    bool identityMatches = false;
     for (const auto& raw : sums.split('\n')) {
+        const auto id = identity.match(QString::fromUtf8(raw).trimmed());
+        if (id.hasMatch()) {
+            ++identities;
+            identityMatches = id.captured(1) == version && id.captured(2).toULongLong() == build;
+            continue;
+        }
         const auto match = line.match(QString::fromUtf8(raw).trimmed());
         if (match.hasMatch() && match.captured(2) == name) {
             if (!sha.isEmpty()) return refuse(uiText("update_invalid", "Invalid release information."));
@@ -360,6 +370,10 @@ QByteArray UpdateController::verifiedChecksum(const QByteArray& sums, const QByt
         }
     }
     if (sha.isEmpty()) return refuse(uiText("update_checksum_missing", "The release has no checksum for this package. Update cancelled."));
+    // The package names carry no build number: without the signed identity an older signed package of
+    // the same version could be offered as a newer build (security check 09.12.).
+    if (!version.isEmpty() && (identities != 1 || !identityMatches || build == 0))
+        return refuse(uiText("update_identity_mismatch", "The signed release does not match the offered version and build. Update cancelled; no program files were changed."));
     return sha;
 }
 void UpdateController::download(const QUrl& url, const QString& name, const QByteArray& sha, qint64 size) {

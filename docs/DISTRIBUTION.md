@@ -40,6 +40,12 @@ signature verifies against a public key compiled into the program
 release copied or altered without the private key therefore cannot be installed
 through the updater.
 
+The first line of the signed list names the release identity,
+`# MultiModeModem release <version> build <run number>`. Package names carry no
+build number, so m3 also requires that this signed line matches exactly the
+version and build it offers; an older signed package of the same version cannot
+be presented as a newer build. `sha256sum -c` skips the line.
+
 - **Secret:** repository secret `M3_UPDATE_SIGNING_KEY` holds the private key in
   PEM form. Without it, or with a key whose public half is not listed in
   `UpdateSigningKeys.h`, the publish job stops before anything is uploaded.

@@ -129,10 +129,25 @@ int main(int argc,char **argv){
         check(UpdateController::verifiedChecksum(forged,signature,"MultiModeModem-9.9.9-Windows-64bit-Installer-AutoCPU.exe",{key}).isEmpty(),"altered checksum list accepted");
         check(UpdateController::verifiedChecksum(sums,signature,"MultiModeModem-9.9.9-macOS-Intel-Portable.zip",UpdateController::signingKeys()).isEmpty(),"fixture signature accepted by the release keys");
         check(UpdateController::verifiedChecksum(sums,{},"MultiModeModem-9.9.9-macOS-Intel-Portable.zip",{key}).isEmpty(),"unsigned checksum list accepted");
+        check(UpdateController::verifiedChecksum(sums,signature,"MultiModeModem-9.9.9-macOS-Intel-Portable.zip",{key},&reason,"9.9.9",57).isEmpty() &&
+              reason.contains("version"),"signed list without release identity accepted for an offered build");
+        // Signed release identity (security check 09.12.): fixture key of this test only.
+        const QByteArray idKey=QByteArray::fromHex("655c1fd1b5923b261be00968b006aed148e08d19bc7b714773d0764e00d34f1f");
+        const QByteArray idSums=QByteArray("# MultiModeModem release 9.9.9 build 57\n")+QByteArray(64,'a')+"  MultiModeModem-9.9.9-Windows-64bit-Installer-AutoCPU.exe\n"+
+                                QByteArray(64,'b')+"  MultiModeModem-9.9.9-macOS-Intel-Portable.zip\n";
+        const QByteArray idSig=QByteArray::fromHex("8413d5e1b9a6a9241e734f3b746d2d12009b06650114ec7d4904c7f44cd383c2dcbf683b09fc82016c35ae06f0cb6ddd2df28a7baab3cac8471c7de5dff79c02");
+        const QString mac="MultiModeModem-9.9.9-macOS-Intel-Portable.zip";
+        check(UpdateController::verifiedChecksum(idSums,idSig,mac,{idKey},&reason,"9.9.9",57)==QByteArray(64,'b'),"matching signed identity refused");
+        check(UpdateController::verifiedChecksum(idSums,idSig,mac,{idKey},&reason,"9.9.9",58).isEmpty(),"older signed build offered as newer accepted");
+        check(UpdateController::verifiedChecksum(idSums,idSig,mac,{idKey},&reason,"9.9.10",57).isEmpty(),"signed identity of another version accepted");
+        check(UpdateController::verifiedChecksum(idSums,idSig,mac,{idKey},&reason,"9.9.9",0).isEmpty(),"offer without build number accepted");
+        const QByteArray twoSums=QByteArray("# MultiModeModem release 9.9.9 build 57\n# MultiModeModem release 9.9.9 build 58\n")+QByteArray(64,'b')+"  "+mac.toUtf8()+"\n";
+        const QByteArray twoSig=QByteArray::fromHex("7f152fdade1204fd584b0b59c6e9b3b1e0001d6c20501b0583096c17b3b202ccf7654b50c03114bb0fb2a146bd171a08090f32e9a2b8ef06041ee1bdea662a03");
+        check(UpdateController::verifiedChecksum(twoSums,twoSig,mac,{idKey},&reason,"9.9.9",58).isEmpty(),"ambiguous signed identity accepted");
         check(!UpdateController::signingKeys().isEmpty(),"no release signing key compiled in");
         for(const auto &k:UpdateController::signingKeys())check(k.size()==32,"malformed release signing key");
     }
-    std::cout<<"PASS Ed25519 RFC 8032 vectors, canonical S, signed checksum list accepted, forged/unsigned/foreign-key lists refused\n";
+    std::cout<<"PASS Ed25519 RFC 8032 vectors, canonical S, signed checksum list accepted, forged/unsigned/foreign-key lists refused, signed release identity required\n";
     QSettings settings(AppSettings::settingsFilePath(),QSettings::IniFormat);
     settings.setValue("Updates/checkAtStartup",false);settings.setValue("Updates/channel","beta");settings.sync();   // the paged-prerelease flow below is the beta channel
     QWidget window;QMenu menu;bool idle=false;

@@ -13,6 +13,7 @@ assets_dir="$(cd "${1:?Expected directory containing downloaded packages}" && pw
 bash "$root/scripts/ci_release_version_guard.sh"
 version="$(tr -d '\r\n' < "$root/M3_VERSION.txt")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]
 
 # Collect the complete distribution set; do not publish logs or a partial release.
 shopt -s nullglob
@@ -66,8 +67,11 @@ for arch in x86_64 arm64; do
 done
 (
     cd "$publish_dir"
-    for package in "${packages[@]}"; do sha256sum "${package##*/}"; done > SHA256SUMS.txt
-)
+    # Signed release identity: m3 installs only a package whose signed list names the version and
+    # build it was offered (sha256sum -c skips the comment line).
+    printf '# MultiModeModem release %s build %s\n' "$version" "$GITHUB_RUN_NUMBER"
+    for package in "${packages[@]}"; do sha256sum "${package##*/}"; done
+) > "$publish_dir/SHA256SUMS.txt"
 packages+=("$publish_dir/SHA256SUMS.txt")
 
 # Sign the checksum list before anything is uploaded. The key's public half must
