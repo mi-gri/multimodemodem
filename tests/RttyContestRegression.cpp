@@ -5,6 +5,7 @@
 #include "audio/AudioContinuity.h"
 #include "logbook/AdifLogbook.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QSet>
 #include <QElapsedTimer>
 #include <QJsonObject>
@@ -57,7 +58,7 @@ int main(int argc,char **argv) {
  AudioContinuity c;AudioBlock b;b.samples=QVector<float>(137);b.captureGeneration=1;
  check(!c.accept(b),"first capture");b.firstSampleIndex=137;check(!c.accept(b),"contiguous capture");
  b.firstSampleIndex=500;check(c.accept(b),"unexpected gap resets");c.reset();b.captureGeneration=2;b.firstSampleIndex=0;check(!c.accept(b),"expected restart preserves decoder state");
- LogbookEntry e;e.callsign="K6ABC";e.stationCallsign="IZ6NNH";e.operatorCall="IZ6NNH";e.mode="RTTY";e.band="20m";e.freq="14.085000";e.rstSent=e.rstReceived="599";e.utc=QDateTime(QDate(2026,9,26),QTime(0,5),Qt::UTC);
+ LogbookEntry e;e.callsign="K6ABC";e.stationCallsign="IZ6NNH";e.operatorCall="IZ6NNH";e.mode="RTTY";e.band="20m";e.freq="14.085000";e.rstSent=e.rstReceived="599";e.utc=QDateTime(QDate(2026,9,26),QTime(0,5), QTimeZone::utc());
  e.adifFields={{"CONTEST_ID","CQ-WW-RTTY"},{"APP_M3_RTTY_SESSION","session1"},{"APP_M3_RTTY_TX_CQZONE","15"},{"APP_M3_RTTY_RX_CQZONE","03"},{"APP_M3_RTTY_RX_QTH","CA"}};
  check(CqWwRtty::zoneKey("03")==CqWwRtty::zoneKey("3"),"zone leading zero is not another multiplier");
  check(CqWwRtty::validate(e,true).isEmpty(),"valid complete CQ WW QSO");

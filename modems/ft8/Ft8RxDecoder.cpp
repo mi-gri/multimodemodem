@@ -6,6 +6,7 @@
 #include "FtDiagnostics.h"
 #include "FtReferenceRecovery.h"
 #include <QScopeGuard>
+#include <QTimeZone>
 #include "../../runtime/SessionDiagnostics.h"
 #include "Ft8RxDecoder.h"
 #include "../../utils/BigStackThread.h"
@@ -1631,7 +1632,7 @@ void Ft8RxDecoder::beginUtcSlot(qint64 slotId, int maxPrepadMs, const QString &r
     m_streamingDecodeSlotId = -1;
     m_lastStreamingDecodeSamples = 0;
     m_finalDecodeLaunchedForSlot = false;
-    m_currentSlotStartUtc = QDateTime::fromMSecsSinceEpoch(startMs, Qt::UTC);
+    m_currentSlotStartUtc = QDateTime::fromMSecsSinceEpoch(startMs, QTimeZone::utc());
     m_slotSamples.clear();
     resetIncrementalAnalysis();
     m_initialUtcPadSamples = 0;
@@ -1932,7 +1933,7 @@ void Ft8RxDecoder::analyzeAudioFile(const QString &filePath)
     const int slotSamples = currentSlotSamples();
     const int slotMs = currentSlotMs();
     const int slotCount = qMax(1, static_cast<int>(std::ceil(static_cast<double>(resampled.size()) / static_cast<double>(slotSamples))));
-    const QDateTime baseUtc = QDateTime::fromMSecsSinceEpoch(0, Qt::UTC);
+    const QDateTime baseUtc = QDateTime::fromMSecsSinceEpoch(0, QTimeZone::utc());
     int totalCandidates = 0;
     int totalDecodes = 0;
     int totalClampedLowReports = 0;
@@ -2135,7 +2136,7 @@ void Ft8RxDecoder::beginUtcSlotAtOffset(qint64 slotId, int prepadSamples, const 
     m_lastStreamingDecodeSamples = 0;
     m_finalDecodeLaunchedForSlot = false;
     const qint64 startMs = slotId * static_cast<qint64>(currentSlotMs());
-    m_currentSlotStartUtc = QDateTime::fromMSecsSinceEpoch(startMs, Qt::UTC);
+    m_currentSlotStartUtc = QDateTime::fromMSecsSinceEpoch(startMs, QTimeZone::utc());
     m_slotSamples.clear();
     resetIncrementalAnalysis();
     m_initialUtcPadSamples = qBound(0, prepadSamples, qMax(0, slotSamples - 1));

@@ -16,6 +16,7 @@
 #include "widgets/QsoMapWidget.h"
 
 #include <QCheckBox>
+#include <QTimeZone>
 #include <QComboBox>
 #include <QDateTime>
 #include <QGridLayout>
@@ -413,7 +414,7 @@ void MainWindow::wsprPlanNextPeriod()
     const bool transmit = percent > 0 && !(afterTx && percent <= 50) &&
                           static_cast<int>(QRandomGenerator::global()->bounded(100)) < percent;
     // At least 5 s to prepare the waveform and key the rig.
-    const QString nextAt = QDateTime::fromMSecsSinceEpoch(nextStart, Qt::UTC).toString(QStringLiteral("HH:mm"));
+    const QString nextAt = QDateTime::fromMSecsSinceEpoch(nextStart, QTimeZone::utc()).toString(QStringLiteral("HH:mm"));
     if (!transmit || nextStart - nowMs < 5000 || m_nativeWeakSignalTxPending) {
         const QString why = percent <= 0 ? uiText("wspr_reason_zero", "TX share 0 %")
             : (afterTx && percent <= 50) ? uiText("wspr_reason_after_tx", "previous period transmitted")
@@ -425,8 +426,8 @@ void MainWindow::wsprPlanNextPeriod()
                                                                    {"tx_percent", percent}, {"reason", why}});
         if (m_lblWsprTxStatus != nullptr)
             m_lblWsprTxStatus->setText(uiText("wspr_tx_next_rx", "Beacon on: %1 UTC receive, next decision at %2 UTC")
-                                           .arg(QDateTime::fromMSecsSinceEpoch(nextStart, Qt::UTC).toString(QStringLiteral("HH:mm")),
-                                                QDateTime::fromMSecsSinceEpoch(nextStart + periodMs / 2, Qt::UTC).toString(QStringLiteral("HH:mm:ss"))));
+                                           .arg(QDateTime::fromMSecsSinceEpoch(nextStart, QTimeZone::utc()).toString(QStringLiteral("HH:mm")),
+                                                QDateTime::fromMSecsSinceEpoch(nextStart + periodMs / 2, QTimeZone::utc()).toString(QStringLiteral("HH:mm:ss"))));
         return;
     }
     appendLog(uiText("log.wspr_decision_transmit", "WSPR %1 UTC: transmit (TX share %2 %).").arg(nextAt).arg(percent));
@@ -465,7 +466,7 @@ void MainWindow::wsprArmPeriod(qint64 periodStartMs)
         });
     const qint64 delayMs = qMax<qint64>(qint64{1}, periodStartMs - QDateTime::currentMSecsSinceEpoch());
     m_nativeWeakSignalTxTimer.start(static_cast<int>(delayMs));
-    const QString at = QDateTime::fromMSecsSinceEpoch(periodStartMs, Qt::UTC).toString(QStringLiteral("HH:mm"));
+    const QString at = QDateTime::fromMSecsSinceEpoch(periodStartMs, QTimeZone::utc()).toString(QStringLiteral("HH:mm"));
     appendLog(QStringLiteral("WSPR TX armed: %1 UTC, %2 Hz, %3").arg(at).arg(hz, 0, 'f', 0).arg(message));
     SessionDiagnostics::instance().record("wspr.tx.armed", {{"period_utc_ms", periodStartMs}, {"audio_hz", hz}, {"message", message}});
     if (m_lblWsprTxStatus != nullptr)

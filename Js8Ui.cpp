@@ -14,6 +14,7 @@
 #include "widgets/WaterfallWidget.h"
 
 #include <QMenu>
+#include <QTimeZone>
 #include <QRegularExpression>
 #include <QToolButton>
 #include <QApplication>
@@ -603,7 +604,7 @@ void MainWindow::setupJs8Page()
             const auto sub = static_cast<Js8Mode::Submode>(submode);
             const int periodS = Js8Mode::parameters(sub).periodSeconds;
             const qint64 nowS = QDateTime::currentSecsSinceEpoch();
-            const QDateTime slot = QDateTime::fromSecsSinceEpoch((nowS - periodS) / periodS * periodS, Qt::UTC);
+            const QDateTime slot = QDateTime::fromSecsSinceEpoch((nowS - periodS) / periodS * periodS, QTimeZone::utc());
             appendLog(QStringLiteral("JS8 %1 %2 UTC: %3 frame(s)").arg(Js8Mode::submodeName(sub), slot.toString(QStringLiteral("HH:mm:ss"))).arg(count));
             SessionDiagnostics::instance().record("rx.status", {{"mode", "JS8"}, {"message", QStringLiteral("period decoded")},
                                                                 {"submode", Js8Mode::submodeName(sub)}, {"frames", count}});

@@ -4,6 +4,7 @@
 #include "../utils/SystemResourceManager.h"
 
 #include <QDateTime>
+#include <QTimeZone>
 #include <QFontMetrics>
 #include <QMouseEvent>
 #include <QPainter>
@@ -312,7 +313,7 @@ bool WaterfallWidget::takePeriodBoundary()
     m_lastRowPeriod = period;
     if (boundary) {
         PeriodLabel label;
-        label.text = QDateTime::fromMSecsSinceEpoch(period * m_periodMs, Qt::UTC).toString(QStringLiteral("HH:mm:ss"));
+        label.text = QDateTime::fromMSecsSinceEpoch(period * m_periodMs, QTimeZone::utc()).toString(QStringLiteral("HH:mm:ss"));
         m_periodLabels.append(label);
     }
     return boundary;

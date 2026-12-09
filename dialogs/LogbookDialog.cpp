@@ -3,6 +3,7 @@
 #include "../logbook/LogbookMessages.h"
 #include "../dxcc/CtyCountryFile.h"
 #include <QPointer>
+#include <QTimeZone>
 #include "../logbook/CqWwRtty.h"
 #include "ContestExportWizard.h"
 #include <QWizard>
@@ -192,10 +193,16 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     auto* interval=new QWidget(this); auto* dates=new QHBoxLayout(interval);dates->setContentsMargins(0,0,0,0);
     m_fromEnabled=new QCheckBox(L("From UTC"),interval);m_toEnabled=new QCheckBox(L("Until UTC (excluded)"),interval);
     const auto today=QDateTime::currentDateTimeUtc().date();
-    m_fromDateEdit=new QDateTimeEdit(QDateTime(today,QTime(0,0),Qt::UTC),interval);
-    m_toDateEdit=new QDateTimeEdit(QDateTime(today.addDays(1),QTime(0,0),Qt::UTC),interval);
+    m_fromDateEdit=new QDateTimeEdit(QDateTime(today,QTime(0,0), QTimeZone::utc()),interval);
+    m_toDateEdit=new QDateTimeEdit(QDateTime(today.addDays(1),QTime(0,0), QTimeZone::utc()),interval);
     m_fromDateEdit->setObjectName("logbookFromUtc");m_toDateEdit->setObjectName("logbookUntilUtc");
-    for(auto* edit:{m_fromDateEdit,m_toDateEdit}) {edit->setTimeSpec(Qt::UTC);edit->setCalendarPopup(true);edit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");}
+    for(auto* edit:{m_fromDateEdit,m_toDateEdit}) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        edit->setTimeZone(QTimeZone::utc());
+#else
+        edit->setTimeSpec(Qt::UTC);
+#endif
+        edit->setCalendarPopup(true);edit->setDisplayFormat("yyyy-MM-dd HH:mm:ss");}
     m_fromEnabled->setChecked(true);m_toEnabled->setChecked(true);
     dates->addWidget(m_fromEnabled);dates->addWidget(m_fromDateEdit,1);dates->addWidget(m_toEnabled);dates->addWidget(m_toDateEdit,1);
     mainLayout->addWidget(interval); interval->hide();
@@ -610,7 +617,7 @@ void LogbookDialog::refreshTable()
     }),m_displayedRecords.end());
     const int period=m_period->currentIndex();
     QDateTime from,until;
-    const auto today=QDateTime(QDateTime::currentDateTimeUtc().date(),QTime(0,0),Qt::UTC);
+    const auto today=QDateTime(QDateTime::currentDateTimeUtc().date(),QTime(0,0), QTimeZone::utc());
     if(period==1) {from=today;until=today.addDays(1);}
     else if(period==2) {from=today.addDays(-1);until=today;}
     else if(period==3) {from=today.addDays(-6);until=today.addDays(1);}

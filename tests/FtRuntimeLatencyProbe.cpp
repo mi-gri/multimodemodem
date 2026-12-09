@@ -1,6 +1,7 @@
 #include "modems/ft8/Ft8RxDecoder.h"
 #include "modems/ft8/tx/Ft8Transmitter.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -27,7 +28,7 @@ int main(int argc,char**argv) {
     QElapsedTimer timer;timer.start();
     if(mode=="FT8")rx.subtractDecodedSignal(samples,c,decode);else rx.subtractFt4DecodedSignal(samples,c,tones);
     if(rep>=3)elapsed+=timer.nsecsElapsed()/1e6;
-    hash.addData(reinterpret_cast<const char*>(samples.constData()),samples.size()*sizeof(double));
+    hash.addData(QByteArray::fromRawData(reinterpret_cast<const char*>(samples.constData()),int(samples.size()*sizeof(double))));
    }
    std::cout<<mode.toStdString()<<" subtraction mean_ms="<<elapsed/40<<'\n';
   }
@@ -61,7 +62,7 @@ int main(int argc,char**argv) {
    auto b=QObject::connect(&rx,&Ft8RxDecoder::decodeBatchFinished,&loop,[&](qint64,const QString &phase){if(phase=="boundary")++finalBatches;},Qt::QueuedConnection);
    auto c=QObject::connect(&rx,&Ft8RxDecoder::performanceUpdated,&loop,[&](const Ft8RxDecoder::PerfStats &s){stats=s;loop.quit();},Qt::QueuedConnection);
    QTimer::singleShot(15000,&loop,&QEventLoop::quit);
-   rx.startAsyncDecodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL,Qt::UTC),"boundary");loop.exec();
+   rx.startAsyncDecodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc()),"boundary");loop.exec();
    QObject::disconnect(a);QObject::disconnect(b);QObject::disconnect(c);
    if(rows.size()!=6 || unique.size()!=6 || finalBatches!=1){for(const auto &d:rows)std::cerr<<"ASYNC row "<<d.message.toStdString()<<'\n';std::cerr<<"ASYNC failure rows/unique/final="<<rows.size()<<'/'<<unique.size()<<'/'<<finalBatches<<'\n';return 1;}
 #ifndef BASELINE
@@ -82,9 +83,9 @@ int main(int argc,char**argv) {
    std::cout<<"ASYNC "<<mode.toStdString()<<" six unique results and one final boundary batch PASS; context updates "<<contextMs<<" ms\n";
   } else {
 #ifdef BASELINE
-  rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL,Qt::UTC),&count,&stats);
+  rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc()),&count,&stats);
 #else
-  rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL,Qt::UTC),&count,&stats,[&](const QVector<Ft8RxDecoder::Decode>&batch){
+  rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc()),&count,&stats,[&](const QVector<Ft8RxDecoder::Decode>&batch){
    std::cerr<<mode.toStdString()<<" progress at "<<timer.nsecsElapsed()/1e6<<" ms:";
    for(const auto&d:batch){std::cerr<<" ["<<d.message.toStdString()<<"]";if(d.message.contains("LZ2KSQ") && first<0)first=timer.nsecsElapsed()/1e6;}std::cerr<<'\n';
   });

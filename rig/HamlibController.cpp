@@ -2312,8 +2312,8 @@ bool HamlibController::hrdReadResponse(const QString &command, QString *reply, Q
             }
             if (static_cast<quint32>(buffer.size()) >= totalSize) {
                 const QByteArray payloadBytes = buffer.mid(16, static_cast<int>(totalSize) - 16);
-                QString text = QString::fromUtf16(reinterpret_cast<const ushort *>(payloadBytes.constData()),
-                                                  payloadBytes.size() / static_cast<int>(sizeof(ushort)));
+                QString text = QString::fromUtf16(reinterpret_cast<const char16_t *>(payloadBytes.constData()),
+                                                  payloadBytes.size() / static_cast<int>(sizeof(char16_t)));
                 const int nul = text.indexOf(QChar(0));
                 if (nul >= 0) {
                     text.truncate(nul);

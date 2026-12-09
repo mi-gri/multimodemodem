@@ -11,6 +11,18 @@
 #include <array>
 
 namespace {
+// Qt 6: globalPos() is deprecated in favour of globalPosition(); Qt 5 has only globalPos().
+template <typename Event> QPoint m3GlobalPos(const Event *event)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return event->globalPosition().toPoint();
+#else
+    return event->globalPos();
+#endif
+}
+}
+
+namespace {
 class ResizeHandle final : public QWidget {
 public:
     ResizeHandle(QWidget *window, Qt::Edges edges) : QWidget(window), m_edges(edges) {
@@ -34,7 +46,7 @@ protected:
             return;
         }
 #endif
-        m_origin = event->globalPos();
+        m_origin = m3GlobalPos(event);
         m_geometry = owner->geometry();
         m_dragging = true;
         grabMouse();
@@ -44,7 +56,7 @@ protected:
         if (!m_dragging) return;
         if (!(event->buttons() & Qt::LeftButton)) { finish(); return; }
         QWidget *owner = parentWidget();
-        const QPoint delta = event->globalPos() - m_origin;
+        const QPoint delta = m3GlobalPos(event) - m_origin;
         const QSize minimum = owner->minimumSize().expandedTo(owner->minimumSizeHint());
         const QSize maximum = owner->maximumSize();
         QRect rect = m_geometry;

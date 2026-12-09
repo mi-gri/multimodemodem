@@ -4,6 +4,7 @@
 #include "modems/ft8/Ft8RxDecoder.h"
 #include "dsp/common/DspConditioner.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QFile>
 #include <cstring>
 #include <iostream>
@@ -59,7 +60,7 @@ int main(int argc,char**argv){QCoreApplication app(argc,argv);if(argc!=3)return 
   }
   check(std::all_of(occupied.begin(),occupied.end(),[](auto b){return b==1;}),"complete FT UTC slot not collected");
   Ft8RxDecoder::Candidate candidate;candidate.baseHz=1033;candidate.startSec=ft4?.336:.5; // ordinary FT4 candidate grid, after shaping lead
-  Ft8RxDecoder::Decode decoded;const auto slotTime=QDateTime::fromMSecsSinceEpoch(slotUtc/1000000,Qt::UTC);
+  Ft8RxDecoder::Decode decoded;const auto slotTime=QDateTime::fromMSecsSinceEpoch(slotUtc/1000000, QTimeZone::utc());
   const bool ok=ft4?rx.decodeFt4Candidate(recovered,slotTime,candidate,decoded):rx.decodeCandidate(recovered,slotTime,candidate,decoded,nullptr,nullptr,nullptr,false,false);
   std::cout<<(ft4?"FT4":"FT8")<<" ppm="<<ppm<<" blocks="<<blocks<<" rate="<<engine.m_captureTracker.measuredRate()<<" decoded="<<ok<<" message="<<decoded.message.toStdString()<<std::endl;
   check(ok&&decoded.message=="IZ6NNH LZ2KSQ RR73","native clock-corrected CRC/message failed");

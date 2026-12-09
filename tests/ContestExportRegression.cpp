@@ -2,6 +2,7 @@
 #include "utils/CockpitTheme.h"
 #include "utils/RuntimeI18n.h"
 #include <QApplication>
+#include <QTimeZone>
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QTableWidget>
@@ -20,7 +21,7 @@ LogbookEntry qso(int year, int minute=5) {
     LogbookEntry e;
     e.callsign="K6ABC"; e.stationCallsign="IZ6NNH"; e.mode="RTTY"; e.band="20m";
     e.freq="14.085"; e.rstSent=e.rstReceived="599";
-    e.utc=QDateTime(CqWwRtty::startDate(year),QTime(12,minute),Qt::UTC);
+    e.utc=QDateTime(CqWwRtty::startDate(year),QTime(12,minute), QTimeZone::utc());
     e.adifFields={{"CONTEST_ID","CQ-WW-RTTY"},{"MY_CQ_ZONE","15"},{"CQZ","03"},{"STATE","CA"}};
     return e;
 }
@@ -47,7 +48,7 @@ int main(int argc,char** argv) {
         check(selected && selected->records.size()==3,"restarts combined; other years, modes, contests and stations excluded");
         check(selected->inferred.count(true)==1,"untagged exchange/date inference visible");
         check(CqWwRtty::startDate(2028)==QDate(2028,9,23),"last full September weekend");
-        auto edge=e; edge.utc=QDateTime(QDate(2026,9,27),QTime(23,59,59),Qt::UTC);
+        auto edge=e; edge.utc=QDateTime(QDate(2026,9,27),QTime(23,59,59), QTimeZone::utc());
         check(CqWwRtty::inPeriod(edge.utc) && !CqWwRtty::inPeriod(edge.utc.addSecs(1)),"UTC end boundary exclusive");
         QTemporaryDir profilesDir;
         QFile profileFile(profilesDir.filePath("rules.json"));
@@ -114,7 +115,7 @@ int main(int argc,char** argv) {
               stationWizard.currentPage()->subTitle().contains("IZ6NNH"),
               "missing station can be explicitly supplied and is visible in preview");
         auto wpx=e; wpx.adifFields={{"CONTEST_ID","CQ-WPX-RTTY"},{"STX","001"},{"SRX","002"}};
-        wpx.utc=QDateTime(QDate(2026,2,14),QTime(12,0),Qt::UTC);
+        wpx.utc=QDateTime(QDate(2026,2,14),QTime(12,0), QTimeZone::utc());
         ContestExportWizard wpxWizard({wpx}); wpxWizard.show(); app.processEvents();
         wpxWizard.next(); wpxWizard.next(); app.processEvents();
         auto* automatic=wpxWizard.findChild<QCheckBox*>("automaticContestExchange");

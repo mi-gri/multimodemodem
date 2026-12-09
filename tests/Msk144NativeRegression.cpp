@@ -2,6 +2,7 @@
 #include "modems/msk144/tx/Msk144Transmitter.h"
 
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QDateTime>
 #include <QVector>
 
@@ -50,7 +51,7 @@ bool testFullFrame()
     decoder.setRxFrequencyHz(centreHz);
     decoder.setFrequencyToleranceHz(50);
     const QVector<Msk144Decode> results =
-        decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, Qt::UTC));
+        decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, QTimeZone::utc()));
     const bool ok = containsMessage(results, transmitter.normalizedMessage(), false);
     std::cout << (ok ? "PASS" : "FAIL") << " MSK144 full-frame round-trip\n";
     return ok;
@@ -77,7 +78,7 @@ bool testShortFrame()
     decoder.setMyCall(QStringLiteral("IZ6NNH"));
     decoder.setDxCall(QStringLiteral("K1ABC"));
     const QVector<Msk144Decode> results =
-        decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, Qt::UTC));
+        decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, QTimeZone::utc()));
     const bool ok = containsMessage(results, transmitter.normalizedMessage(), true);
     std::cout << (ok ? "PASS" : "FAIL") << " MSK40 short-frame round-trip\n";
     return ok;

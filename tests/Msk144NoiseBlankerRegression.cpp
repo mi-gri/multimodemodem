@@ -6,6 +6,7 @@
 #include "modems/msk144/tx/Msk144Transmitter.h"
 
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QDateTime>
 #include <QVector>
 
@@ -33,7 +34,7 @@ bool decodes(const QVector<float> &samples)
     decoder.setDecodeDepth(2);
     decoder.setRxFrequencyHz(kCentreHz);
     decoder.setFrequencyToleranceHz(50);
-    const auto results = decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, Qt::UTC));
+    const auto results = decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, QTimeZone::utc()));
     return std::any_of(results.cbegin(), results.cend(), [](const Msk144Decode &r) {
         return r.message.trimmed().toUpper() == QStringLiteral("CQ IZ6NNH JN61") && !r.shortMessage;
     });

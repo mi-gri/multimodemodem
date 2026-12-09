@@ -2,6 +2,7 @@
 #include "modems/ft8/Ft8RxDecoder.h"
 #include "utils/SystemResourceManager.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,7 +21,7 @@ int main(int argc,char **argv){
   Ft8RxDecoder rx;rx.setModeName(samples.size()<100000?"FT4":"FT8");
   const bool offline=qEnvironmentVariableIsSet("PROBE_OFFLINE");rx.m_offlineAnalysisActive=offline;
   Ft8RxDecoder::PerfStats s;s.phase=offline?"offline":"boundary";
-  auto rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL,Qt::UTC),nullptr,&s);
+  auto rows=rx.decodeSlot(samples,QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc()),nullptr,&s);
   QJsonArray ds;for(const auto&d:rows)ds.append(QJsonObject{{"message",d.message},{"freq",d.frequencyHz},{"dt",d.dt},{"snr",d.snrDb}});
   std::cout<<QJsonDocument(QJsonObject{{"file",QString(argv[i])},{"total_ms",s.totalMs},{"passes",s.passCount},{"workers",s.workerCount},{"search_ms",s.candidateSearchMs},{"decode_ms",s.candidateDecodeMs},{"osd_tried",s.osdGf2Tried},{"osd_skips",s.osdGf2BudgetSkips},{"coherent_attempts",s.coherentMetricAttempts},{"coherent_decodes",s.coherentMetricDecodes},{"candidates",s.candidateCount},{"budget_hit",s.timeBudgetHit},{"stop",s.earlyStopReason},{"decodes",ds}}).toJson(QJsonDocument::Compact).constData()<<std::endl;
  }

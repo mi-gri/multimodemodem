@@ -5,6 +5,7 @@
 #include "modems/ft8/FtSlotScheduler.h"
 #include "modems/ft8/tx/Ft8Transmitter.h"
 #include <QApplication>
+#include <QTimeZone>
 #include <QSettings>
 #include <QTableWidget>
 #include <QRadioButton>
@@ -74,7 +75,7 @@ int main(int argc,char **argv){
     for(int i=0;i<n/4&&i+offset<samples.size();++i)samples[i+offset]+=pcm[i*4]*(k==0?.06:.12);++k;
    }
    if(phase=="wsjtx-gate")samples.resize(mode=="FT8"?162000:73200);
-   const auto decodeSlotUtc=QDateTime::fromMSecsSinceEpoch(QDateTime::currentMSecsSinceEpoch()/period*period,Qt::UTC);
+   const auto decodeSlotUtc=QDateTime::fromMSecsSinceEpoch(QDateTime::currentMSecsSinceEpoch()/period*period, QTimeZone::utc());
    M3Ft::AnalysisConfig config;config.epoch=1;config.ft4=mode=="FT4";config.slotUtcMs=decodeSlotUtc.toMSecsSinceEpoch();config.markerHz=1033;config.lowHz=rx.m_searchLowHz;config.highHz=rx.m_searchHighHz;
    rx.m_incrementalAnalysis->submit(config,0,samples);
    const int expected=(samples.size()-(config.ft4?576:1920)-1)/(config.ft4?576:480)+1;

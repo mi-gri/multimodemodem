@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <QScopedValueRollback>
+#include <QTimeZone>
 #include "utils/ButtonFeedback.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
@@ -238,7 +239,7 @@ void MainWindow::handleFtSlotUpdated(const QString &modeLabel,
                                       modeLabel);
     }
     if (m_lcdFt8UtcClock != nullptr && ftClock) {
-        m_lcdFt8UtcClock->display(QDateTime::fromMSecsSinceEpoch(nowUtcMs, Qt::UTC).time().toString("HH:mm:ss"));
+        m_lcdFt8UtcClock->display(QDateTime::fromMSecsSinceEpoch(nowUtcMs, QTimeZone::utc()).time().toString("HH:mm:ss"));
     }
     if (m_lblFt8WindowStatus != nullptr) {
         const QString currentPeriod = firstPeriodNow ? QStringLiteral("I") : QStringLiteral("II");

@@ -2,6 +2,7 @@
 #include "modems/ft8/Ft8RxDecoder.h"
 #include "dsp/gpu/FtSyncCompute.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QFile>
 #include <QElapsedTimer>
 #include <QThread>
@@ -19,7 +20,7 @@ int main(int argc,char **argv){
   const bool ft4=samples.size()<100000;Ft8RxDecoder rx;rx.setModeName(ft4?"FT4":"FT8");
   rx.setRadioFrequencyHz(7074000);rx.setDriftRxOptions(false,20);
   auto candidates=ft4?rx.findFt4Candidates(samples):rx.findCandidates(samples);
-  const auto utc=QDateTime::fromMSecsSinceEpoch(1792309800000LL,Qt::UTC);
+  const auto utc=QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc());
   int accepted=0;
   for(int k=0;k<qMin(24,candidates.size());++k){Ft8RxDecoder::Decode a,b;
    rx.setGpuDecodeEnabled(false);

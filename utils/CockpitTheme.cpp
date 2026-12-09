@@ -36,6 +36,18 @@
 #include <QWidget>
 
 namespace {
+// Qt 6: globalPos() is deprecated in favour of globalPosition(); Qt 5 has only globalPos().
+template <typename Event> QPoint m3GlobalPos(const Event *event)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return event->globalPosition().toPoint();
+#else
+    return event->globalPos();
+#endif
+}
+}
+
+namespace {
 class CompactToolTips final : public QObject
 {
 public:
@@ -439,7 +451,7 @@ protected:
     {
         if (event->button() == Qt::LeftButton && m_owner != nullptr) {
             m_dragging = true;
-            m_dragOffset = event->globalPos() - m_owner->frameGeometry().topLeft();
+            m_dragOffset = m3GlobalPos(event) - m_owner->frameGeometry().topLeft();
             event->accept();
             return;
         }
@@ -458,7 +470,7 @@ protected:
                 m_dragOffset = QPoint(m_owner->width() / 2, height() / 2);
                 updateMaximizeButtonIcon();
             }
-            m_owner->move(event->globalPos() - m_dragOffset);
+            m_owner->move(m3GlobalPos(event) - m_dragOffset);
             event->accept();
             return;
         }

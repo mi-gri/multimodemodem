@@ -3,6 +3,7 @@
 #include "../../dsp/common/RxNoiseBlanker.h"
 
 #include <QtGlobal>
+#include <QTimeZone>
 #include <QtMath>
 #include <QPointer>
 #include <QMetaObject>
@@ -331,7 +332,7 @@ void Msk144Decoder::beginUtcPeriod(qint64 periodId, qint64 firstSampleUtcNs)
     m_currentPeriodId = periodId;
     const qint64 periodNs = static_cast<qint64>(m_periodSeconds) * 1000000000LL;
     const qint64 periodStartNs = periodId * periodNs;
-    m_periodStartUtc = QDateTime::fromMSecsSinceEpoch(periodStartNs / 1000000LL, Qt::UTC);
+    m_periodStartUtc = QDateTime::fromMSecsSinceEpoch(periodStartNs / 1000000LL, QTimeZone::utc());
     m_samples12k.clear();
     m_nextPingAnalysisSample = 0;
 

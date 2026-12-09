@@ -2,6 +2,7 @@
 #include "../dxcc/CtyCountryFile.h"
 
 #include <QSet>
+#include <QTimeZone>
 #include <QVariantMap>
 
 LogbookIndexWorker::LogbookIndexWorker(QObject *parent)
@@ -318,7 +319,7 @@ void LogbookIndexWorker::lookupFt(quint64 requestId,
         const int recentBandModeMinutes = qBound(0, query.value(QStringLiteral("recentBandModeMinutes")).toInt(), 24 * 60 * 30);
         const qint64 referenceUtcMs = query.value(QStringLiteral("referenceUtcMs")).toLongLong();
         const QDateTime referenceUtc = referenceUtcMs > 0
-            ? QDateTime::fromMSecsSinceEpoch(referenceUtcMs, Qt::UTC)
+            ? QDateTime::fromMSecsSinceEpoch(referenceUtcMs, QTimeZone::utc())
             : now;
 
         result.insert(QStringLiteral("call"), call);

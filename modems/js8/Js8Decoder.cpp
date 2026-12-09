@@ -4,6 +4,7 @@
 #include "Js8Message.h"
 
 #include <QMetaObject>
+#include <QTimeZone>
 #include <QtGlobal>
 
 #include <array>
@@ -156,7 +157,7 @@ void Js8Decoder::beginPeriod(Capture &c, qint64 periodId, qint64 firstSampleUtcN
     const qint64 periodNs = qint64(p.periodSeconds) * 1000000000LL;
     c.periodId = periodId;
     c.submitted = false;
-    c.start = QDateTime::fromMSecsSinceEpoch(periodId * periodNs / 1000000LL, Qt::UTC);
+    c.start = QDateTime::fromMSecsSinceEpoch(periodId * periodNs / 1000000LL, QTimeZone::utc());
     c.samples.clear();
     c.samples.reserve(p.nmax());
     const qint64 offsetNs = qMax<qint64>(qint64{0}, firstSampleUtcNs - periodId * periodNs);

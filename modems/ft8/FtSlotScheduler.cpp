@@ -1,6 +1,7 @@
 #include "FtSlotScheduler.h"
 
 #include <QDateTime>
+#include <QTimeZone>
 #include <QTimer>
 #include <QTime>
 #include <QtGlobal>
@@ -97,7 +98,7 @@ void FtSlotScheduler::emitSlotSnapshot(qint64 nowMs, bool force)
     const int slotMs = qMax(1000, profile.slotMs);
     const int cycleMs = qMax(slotMs * 2, profile.cycleMs);
 
-    const QDateTime now = QDateTime::fromMSecsSinceEpoch(nowMs, Qt::UTC);
+    const QDateTime now = QDateTime::fromMSecsSinceEpoch(nowMs, QTimeZone::utc());
     const QTime t = now.time();
     const int msOfDay = (((t.hour() * 60 + t.minute()) * 60) + t.second()) * 1000 + t.msec();
     const int cyclePosMs = msOfDay % cycleMs;

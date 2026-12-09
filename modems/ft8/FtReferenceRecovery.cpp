@@ -3,6 +3,7 @@
 #include "../../runtime/FtDecodeWorkerPool.h"
 #include "../../runtime/SessionDiagnostics.h"
 #include <QCryptographicHash>
+#include <QTimeZone>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QScopeGuard>
@@ -44,7 +45,7 @@ FtReferenceRecovery::Result FtReferenceRecovery::decode(const QVector<double>&sa
  const QString input=r.phase+QString::fromLatin1(digest.toHex());
  if(frame->inputs.contains(input)){result.rows=frame->rows;result.cached=true;return result;}
  for(auto it=state->frames.begin();it!=state->frames.end();){if(it.key()<r.slotUtcMs-60000)it=state->frames.erase(it);else ++it;}
- const QString utc=QDateTime::fromMSecsSinceEpoch(r.slotUtcMs,Qt::UTC).time().toString(QStringLiteral("HHmmss"));
+ const QString utc=QDateTime::fromMSecsSinceEpoch(r.slotUtcMs, QTimeZone::utc()).time().toString(QStringLiteral("HHmmss"));
  const bool fresh=state->lastSlot!=r.slotUtcMs;
  for(int i=0;i<lanes;++i){if(stopped())break;
   if(is4){if(int(state->ft4.size())<=i)state->ft4.emplace_back(new MshvReference::DecoderFt4(i));auto &d=*state->ft4[i];

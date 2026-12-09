@@ -3,6 +3,7 @@
 #include "ContestExchange.h"
 #include "GenericCabrillo.h"
 #include <QFile>
+#include <QTimeZone>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -57,7 +58,7 @@ inline Window windowFor(const Identity& profile, const QDateTime& utc, bool* sch
     if(month && (calendar.value("last_full_weekend").toBool() || profile.id=="CQ-WW-RTTY")) {
         QDate last(year,month,1); last=last.addMonths(1).addDays(-1);
         while(last.dayOfWeek()!=7) last=last.addDays(-1);
-        const QDateTime start(last.addDays(-1),QTime(0,0),Qt::UTC);
+        const QDateTime start(last.addDays(-1),QTime(0,0),QTimeZone::utc());
         const auto end=start.addSecs(qint64(calendar.value("duration_hours").toInt(48))*3600-1);
         if(scheduled) *scheduled=true;
         return utc>=start && utc<=end ? Window{start,end,start.toString(Qt::ISODate)} : Window{};

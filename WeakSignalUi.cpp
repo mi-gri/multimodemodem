@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <QScopedValueRollback>
+#include <QTimeZone>
 #include "utils/ButtonFeedback.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
@@ -1268,7 +1269,7 @@ void MainWindow::scheduleNativeWeakSignalPeriodTx()
                         : msk144 ? QStringLiteral("MSK144")
                                  : Q65Mode::modeName(currentQ65Submode());
     const QString boundary = QDateTime::fromMSecsSinceEpoch(
-                                 m_nativeWeakSignalTxBoundaryUtcMs, Qt::UTC)
+                                 m_nativeWeakSignalTxBoundaryUtcMs, QTimeZone::utc())
                                  .time().toString(QStringLiteral("HH:mm:ss.zzz"));
     const QString armed = js8
         ? M3I18n::text(QStringLiteral("%1 TX armed: UTC %2")).arg(label, boundary)

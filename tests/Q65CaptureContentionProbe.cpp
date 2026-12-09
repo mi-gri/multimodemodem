@@ -6,6 +6,7 @@
 #include "modems/weak_signal/WeakSignalCodecLock.h"
 #include "audio/BoundedAudioDispatcher.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QThread>
 #include <QElapsedTimer>
 #include <QJsonDocument>
@@ -22,7 +23,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);
   std::atomic_bool locked{false};std::thread holder([&]{WeakSignalCodecLock::mutex().lock();locked=true;QThread::msleep(750);WeakSignalCodecLock::mutex().unlock();});while(!locked)QThread::msleep(1);
   QMetaObject::invokeMethod(rx,[&,blocking]{
    if(blocking){Q65NativeEngine engine;Q65NativeEngine::Configuration c;c.periodSeconds=15;c.rxFrequencyHz=1375;c.dfToleranceHz=50;c.singleDecode=true;c.apDecode=false;engine.decode(wave,100,c);}
-   else{rx->m_samples12k=wave;rx->m_currentPeriodId=100;rx->m_periodStartUtc=QDateTime::fromMSecsSinceEpoch(1500000,Qt::UTC);rx->tryPeriodDecode(true);}
+   else{rx->m_samples12k=wave;rx->m_currentPeriodId=100;rx->m_periodStartUtc=QDateTime::fromMSecsSinceEpoch(1500000, QTimeZone::utc());rx->tryPeriodDecode(true);}
    rx->beginUtcPeriod(101,1515000000000LL);rx->m_nextOutputUtcNs=1515000000000LL;
   },Qt::QueuedConnection);
   for(int n=0;n<100;++n){AudioBlock block;block.sampleRate=48000;block.samples=QVector<float>(1024);block.firstSampleIndex=n*1024;block.captureSequence=n+1;block.captureGeneration=1;block.firstSampleUtcNs=1515000000000LL+n*1024LL*1000000000LL/48000;queue->enqueue(block);QThread::msleep(5);}

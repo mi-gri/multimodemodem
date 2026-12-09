@@ -12,6 +12,7 @@
 #include "HvPackUnpackMsg/pack_unpack_msg77.h"
 
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QTemporaryDir>
 #include <cstdio>
 #include <random>
@@ -65,7 +66,7 @@ int main(int argc, char **argv)
     ctx.inbox = &inbox;
     ctx.heardRecentFirst = QStringList{QStringLiteral("DL1ABC"), QStringLiteral("OE1XYZ")};
     ctx.heardReport = [](const QString &) { return QStringLiteral("+05 (1m)"); };
-    QDateTime utc = QDateTime::fromSecsSinceEpoch(1800000000, Qt::UTC);
+    QDateTime utc = QDateTime::fromSecsSinceEpoch(1800000000, QTimeZone::utc());
     long js8Commands = 0;
     for (long n = 0; n < iterations; ++n) {
         QString frame;

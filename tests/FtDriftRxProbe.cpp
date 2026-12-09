@@ -2,6 +2,7 @@
 #include "modems/ft8/Ft8RxDecoder.h"
 #include "modems/ft8/tx/Ft8Transmitter.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QFile>
 #include <QElapsedTimer>
 #include <QSet>
@@ -40,7 +41,7 @@ int main(int argc, char **argv)
     if (gpuProbe) QThread::msleep(100); // probe-only warmup, outside measured DSP
     rx.setRadioFrequencyHz(144000000.0);
     rx.setModeName(mode); rx.setMyCall("IZ6NNH"); rx.setDxCall("LZ2KSQ"); rx.setRxMarkerHz(1033);
-    const auto utc = QDateTime::fromMSecsSinceEpoch(1792309800000LL, Qt::UTC);
+    const auto utc = QDateTime::fromMSecsSinceEpoch(1792309800000LL, QTimeZone::utc());
     const double truth = argc > 4 ? QString(argv[4]).toDouble() : 0;
     const bool expected = argc > 5 ? QString(argv[5]) == "yes" : true;
     QElapsedTimer timer; timer.start();

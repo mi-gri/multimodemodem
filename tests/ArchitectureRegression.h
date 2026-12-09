@@ -268,9 +268,10 @@ inline int runArchitectureRegression(QApplication &app)
     {
         // A rewrite by another program (not a mere append, which is taken
         // over) must stop the write until the log is reloaded.
-        QFile external(mirror.fileName()); external.open(QIODevice::ReadOnly);
+        QFile external(mirror.fileName());
+        check(external.open(QIODevice::ReadOnly), "test log mirror opens for reading");
         const QByteArray original = external.readAll(); external.close();
-        external.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        check(external.open(QIODevice::WriteOnly | QIODevice::Truncate), "test log mirror opens for the external rewrite");
         external.write("# external edit\n" + original); external.close();
         store.append(entry("EK1KE", "retry-id"), complete, true);
         store.drain();

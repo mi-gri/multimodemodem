@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <QScopedValueRollback>
+#include <QTimeZone>
 #include "utils/ButtonFeedback.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
@@ -2060,7 +2061,7 @@ void MainWindow::updateFt8TxBannerUi()
         if (boundaryMs <= 0) {
             return QStringLiteral("--");
         }
-        return QDateTime::fromMSecsSinceEpoch(boundaryMs, Qt::UTC)
+        return QDateTime::fromMSecsSinceEpoch(boundaryMs, QTimeZone::utc())
             .toString(QStringLiteral("HH:mm:ss 'UTC'"));
     };
 

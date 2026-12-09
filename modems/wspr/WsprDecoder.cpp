@@ -2,6 +2,7 @@
 #include "WsprDecoder.h"
 
 #include <QThread>
+#include <QTimeZone>
 #include <memory>
 
 #include "WsprEngine.h"
@@ -74,7 +75,7 @@ void WsprDecoder::beginPeriod(qint64 periodId, qint64 firstSampleUtcNs)
 {
     m_periodId = periodId;
     const qint64 startNs = periodId * kPeriodNs;
-    m_periodUtc = QDateTime::fromMSecsSinceEpoch(startNs / 1000000LL, Qt::UTC);
+    m_periodUtc = QDateTime::fromMSecsSinceEpoch(startNs / 1000000LL, QTimeZone::utc());
     m_samples.clear();
     m_samples.reserve(kDecodeSamples);
     m_periodSubmitted = false;

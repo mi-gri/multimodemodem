@@ -5,6 +5,7 @@
 #include "modems/ft8/FtSlotScheduler.h"
 #include "modems/ft8/tx/Ft8Transmitter.h"
 #include <QApplication>
+#include <QTimeZone>
 #include <QSettings>
 #include <QTableWidget>
 #include <QRadioButton>
@@ -80,7 +81,7 @@ int main(int argc,char **argv){
    QObject::connect(&rx,&Ft8RxDecoder::performanceUpdated,&loop,[&](const Ft8RxDecoder::PerfStats &s){stats=s;done=true;},Qt::QueuedConnection);
    QTimer tick;tick.setInterval(1);QObject::connect(&tick,&QTimer::timeout,&loop,[&]{if(w.m_pendingFt8PreparedModulator&&ready<0)ready=clock.nsecsElapsed()/1e6;if(done&&ready>=0)loop.quit();});
    tick.start();QTimer::singleShot(10000,&loop,&QEventLoop::quit);clock.start();
-   rx.startAsyncDecodeSlot(samples,QDateTime::fromMSecsSinceEpoch(QDateTime::currentMSecsSinceEpoch()/period*period,Qt::UTC),phase);loop.exec();
+   rx.startAsyncDecodeSlot(samples,QDateTime::fromMSecsSinceEpoch(QDateTime::currentMSecsSinceEpoch()/period*period, QTimeZone::utc()),phase);loop.exec();
    std::cout<<QJsonDocument(QJsonObject{{"kind","rx-to-prepared"},{"mode",mode},{"phase",phase},{"done",done},{"rows",rows},{"decoder_ms",stats.totalMs},{"armed_ms",arm},{"prepared_ms",ready},{"post_decode_ms",ready-stats.totalMs}}).toJson(QJsonDocument::Compact).constData()<<std::endl;
    need(done,"RX decoding did not complete");
   }

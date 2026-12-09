@@ -1,5 +1,6 @@
 #include "logbook/ContestExport.h"
 #include <QCoreApplication>
+#include <QTimeZone>
 #include <QDir>
 #include <iostream>
 #include <stdexcept>
@@ -67,8 +68,8 @@ int main(int argc,char** argv) {
                     const QMap<QString,QString> frequencies{{"160m","1.830"},{"80m","3.550"},{"40m","7.040"},{"20m","14.085"},{"15m","21.085"},{"10m","28.085"},{"2m","144.050"}};
                     e.freq=frequencies.value(e.band);
                 }
-                e.utc=QDateTime(QDate(2026,4,11),QTime(12,0),Qt::UTC);
-                if(profile.id=="CQ-WW-RTTY") e.utc=QDateTime(CqWwRtty::startDate(2026),QTime(12,0),Qt::UTC);
+                e.utc=QDateTime(QDate(2026,4,11),QTime(12,0), QTimeZone::utc());
+                if(profile.id=="CQ-WW-RTTY") e.utc=QDateTime(CqWwRtty::startDate(2026),QTime(12,0), QTimeZone::utc());
                 const auto periods=definition.value("periods").toArray();
                 if(!periods.isEmpty()) e.utc=QDateTime::fromString(periods.first().toObject().value("start_utc").toString(),Qt::ISODate);
                 e.adifFields["CONTEST_ID"]=profile.id;
@@ -91,8 +92,8 @@ int main(int argc,char** argv) {
                 raw.adifFields["STX_STRING"]=tx; raw.adifFields["SRX_STRING"]=rx;
                 check(automaticExchange(raw,profile,true,&error)==tx && automaticExchange(raw,profile,false,&error)==rx,
                       "ADIF exchange strings: "+key+" "+error);
-                auto prior=e; prior.utc=QDateTime(e.utc.date().addYears(-1),e.utc.time(),Qt::UTC);
-                if(profile.id=="CQ-WW-RTTY") prior.utc=QDateTime(CqWwRtty::startDate(2025),QTime(12,0),Qt::UTC);
+                auto prior=e; prior.utc=QDateTime(e.utc.date().addYears(-1),e.utc.time(), QTimeZone::utc());
+                if(profile.id=="CQ-WW-RTTY") prior.utc=QDateTime(CqWwRtty::startDate(2025),QTime(12,0), QTimeZone::utc());
                 check(discover({e,restarted,prior},profiles).editions.size()==2,"separate years: "+key);
                 examples.insert(key,e); ++covered;
             }
@@ -118,7 +119,7 @@ int main(int argc,char** argv) {
         sprint.adifFields["STX_STRING"]="K6ABC IZ6NNH 001 LUCIAN DX";
         sprint.adifFields["SRX_STRING"]="IZ6NNH 002 BOB CA K6ABC";
         check(automaticExchange(sprint,profiles["NA_SPRINT_RTTY"],false,&error)=="002 BOB CA","Sprint does not duplicate leading/trailing calls in exchange columns");
-        auto scry=examples["rttyops_scry"],scry2=scry;scry2.utc=QDateTime(QDate(2026,8,30),QTime(13,0),Qt::UTC);
+        auto scry=examples["rttyops_scry"],scry2=scry;scry2.utc=QDateTime(QDate(2026,8,30),QTime(13,0), QTimeZone::utc());
         check(discover({scry,scry2},profiles).editions.size()==2,"independent SCRY periods remain separate");
         auto tour=examples["r3a_cup_digi_rtty"],tour2=tour;tour2.utc=tour.utc.addSecs(7200);
         check(discover({tour,tour2},profiles).editions.size()==1,"R3A tours belong to the same edition");

@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <QScopedValueRollback>
+#include <QTimeZone>
 #include "utils/ButtonFeedback.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
@@ -738,7 +739,7 @@ void MainWindow::selectFt8OppositePeriodFromDecode(const Ft8RxDecoder::Decode &d
     bool haveSlot = false;
     int cyclePosMs = 0;
     if (decode.slotStartUtcMs > 0) {
-        const QTime decodedTime = QDateTime::fromMSecsSinceEpoch(decode.slotStartUtcMs, Qt::UTC).time();
+        const QTime decodedTime = QDateTime::fromMSecsSinceEpoch(decode.slotStartUtcMs, QTimeZone::utc()).time();
         const int msOfDay = (((decodedTime.hour() * 60 + decodedTime.minute()) * 60) + decodedTime.second()) * 1000 + decodedTime.msec();
         cyclePosMs = msOfDay % cycleMs;
         haveSlot = true;

@@ -3,6 +3,7 @@
 #include "AdifLogbook.h"
 
 #include <QByteArray>
+#include <QTimeZone>
 #include <QCryptographicHash>
 #include <QLockFile>
 #include <QStandardPaths>
@@ -120,7 +121,7 @@ QDateTime utcFromAdif(const QString &date, const QString &time)
         return QDateTime();
     }
 
-    return QDateTime(qdate, qtime, Qt::UTC);
+    return QDateTime(qdate, qtime, QTimeZone::utc());
 }
 
 int endOfEohBytes(const QByteArray &bytes)

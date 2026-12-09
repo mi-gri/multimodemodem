@@ -5,6 +5,7 @@
 #include "utils/CockpitTheme.h"
 #include "utils/RuntimeI18n.h"
 #include <QApplication>
+#include <QTimeZone>
 #include <QTableWidget>
 #include <QComboBox>
 #include <QDateTimeEdit>
@@ -33,7 +34,7 @@ int main(int argc,char** argv) {
  try {
   QTemporaryDir temp;const auto path=temp.filePath("log.adi");
   QVector<LogbookEntry> contacts;
-  const auto date=QDateTime(QDate(2026,10,7),QTime(17,0),Qt::UTC);
+  const auto date=QDateTime(QDate(2026,10,7),QTime(17,0), QTimeZone::utc());
   for(int i=0;i<5;++i) {LogbookEntry e;e.callsign=QString("F%1ABC").arg(i+1);e.stationCallsign="IZ6NNH";e.band=i==3?"12m":"2m";e.mode=i==4?"FT4":"FT8";e.freq=e.band=="2m"?"144.174":"24.915";e.utc=date.addSecs(i*60);e.grid="JN18";e.rstSent="-10";e.rstReceived="-12";contacts.append(e);}
   QFile file(path);check(file.open(QIODevice::WriteOnly),"fixture opens");file.write(AdifLogbook::recordsToAdif(contacts).toUtf8());file.close();
   AdifLogbook log(path);QString error;check(log.load(&error),"fixture loads");

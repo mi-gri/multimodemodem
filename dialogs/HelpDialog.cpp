@@ -27,6 +27,7 @@
 
 #ifdef M3_WITH_QT_HELP
 #include <QHelpContentWidget>
+#include <QHelpLink>
 #include <QHelpEngine>
 #include <QHelpIndexWidget>
 #include <QTabWidget>
@@ -253,8 +254,9 @@ bool HelpDialog::setupQtHelpBackend(const QUrl &startUrl)
                 this, [this](const QUrl &url) { openUrl(url); });
     }
     if (m_indexWidget != nullptr) {
-        connect(m_indexWidget, &QHelpIndexWidget::linkActivated,
-                this, [this](const QUrl &url, const QString &) { openUrl(url); });
+        // documentActivated (Qt 5.15+) replaces the deprecated linkActivated.
+        connect(m_indexWidget, &QHelpIndexWidget::documentActivated,
+                this, [this](const QHelpLink &document, const QString &) { openUrl(document.url); });
     }
 
     connect(m_searchEdit, &QLineEdit::textChanged, this, [this](const QString &text) {

@@ -1,4 +1,5 @@
 #include "../modems/ft8/FtWorkQueue.h"
+#include <QTimeZone>
 #include <cstdio>
 #include <cstdlib>
 
@@ -22,7 +23,7 @@ static FtQueueEntry entry(const char *call, QueueSource src, int snr = -10, bool
 
 int main()
 {
-    const QDateTime t0 = QDateTime::fromMSecsSinceEpoch(1000000, Qt::UTC);
+    const QDateTime t0 = QDateTime::fromMSecsSinceEpoch(1000000, QTimeZone::utc());
     auto at = [&](int s) { return t0.addSecs(s); };
     {   // order: pinned, callers FIFO, value, no-reply last
         FtWorkQueue q;
