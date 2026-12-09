@@ -256,6 +256,10 @@ void MainWindow::refreshFtCqWorkListUi()
     const int sortColumn=header->sortIndicatorSection();const Qt::SortOrder sortOrder=header->sortIndicatorOrder();
     const bool sorted=m_ftCqTable->isSortingEnabled();
     m_ftCqTable->setSortingEnabled(false);
+    // ResizeToContents measures every row again on each setItem once the window is laid out:
+    // a refresh of 40 rows took over a second and cost TX slots (P-33). Fill without it, size once.
+    m_ftCqTable->setUpdatesEnabled(false);
+    header->setSectionResizeMode(QHeaderView::Interactive);
     // Preserve the selected calls across the refresh.
     QSet<QString> selectedCalls;
     for(const auto &i:m_ftCqTable->selectionModel()->selectedRows())if(auto *cell=m_ftCqTable->item(i.row(),2))selectedCalls.insert(cell->text());
@@ -311,5 +315,7 @@ void MainWindow::refreshFtCqWorkListUi()
     m_ftCqTable->setSortingEnabled(true);
     if(sorted&&sortColumn>0)m_ftCqTable->sortByColumn(sortColumn,sortOrder);
     else m_ftCqTable->sortByColumn(0,Qt::AscendingOrder);
+    header->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_ftCqTable->setUpdatesEnabled(true);
     updateFtQueueWantedUi();
 }
