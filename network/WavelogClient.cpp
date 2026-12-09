@@ -255,6 +255,8 @@ QNetworkReply *WavelogClient::postJson(const QUrl &url, const QByteArray &body)
 {
     QNetworkRequest request(url);
     m3PrepareRequest(request);
+    // The body carries the API key: never follow a redirect (Qt 6 would follow it to another host). Like QRZ.
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
@@ -309,6 +311,7 @@ void WavelogClient::fetchStations(const Config &config)
     QNetworkRequest request(endpoint(config.url, QStringLiteral("station_info/") +
                                                  QString::fromLatin1(QUrl::toPercentEncoding(config.apiKey.trimmed()))));
     m3PrepareRequest(request);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);   // key in the URL
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("%1/%2").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING)));

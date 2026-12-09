@@ -29,6 +29,7 @@ public:
     QVector<Request> requests;
     bool omitContentLength = false;   // body ends with the connection only
     int bodyChunks = 1;               // > 1: body delivered in pieces 20 ms apart
+    QByteArray extraHeaders;          // e.g. "Location: ...\r\n" for a redirect
     FakeServer()
     {
         connect(&server, &QTcpServer::newConnection, this, [this]() {
@@ -50,7 +51,7 @@ public:
                     request.body = buffer->mid(headerEnd + 4, length);
                     requests.append(request);
                     const auto reply = handler(request);
-                    socket->write("HTTP/1.1 " + QByteArray::number(reply.first) + " X\r\nContent-Type: application/json\r\n" +
+                    socket->write("HTTP/1.1 " + QByteArray::number(reply.first) + " X\r\nContent-Type: application/json\r\n" + extraHeaders +
                                   (omitContentLength ? QByteArray()
                                                      : "Content-Length: " + QByteArray::number(reply.second.size()) + "\r\n") +
                                   "Connection: close\r\n\r\n");
@@ -308,6 +309,26 @@ int main(int argc, char **argv)
               "upload of one id removes only that QSO");
     }
 
-    std::cout << "PASS endpoint/payloads/replies/stations/upload+retry/rejection/radio/pending file\n";
+    {   // A redirect to another origin is not followed: the API key (body or URL) must not reach that host.
+        FakeServer origin, other;
+        other.handler = [](const Request &) -> QPair<int, QByteArray> { return {201, R"({"status":"created","adif_count":1,"adif_errors":0})"}; };
+        origin.extraHeaders = "Location: http://127.0.0.1:" + QByteArray::number(other.server.serverPort()) + "/index.php/api/qso\r\n";
+        origin.handler = [](const Request &) -> QPair<int, QByteArray> { return {307, "{}"}; };
+        WavelogClient redirected;
+        redirected.setRetryDelays({});
+        WavelogClient::Config target{origin.url(), "KEY", "7"};
+        bool uploadedOk = true;
+        QObject::connect(&redirected, &WavelogClient::qsoUploaded, [&](const QString &, bool ok) { uploadedOk = ok; });
+        redirected.uploadQso(target, "DL6C", "<CALL:4>DL6C<EOR>", false);
+        check(waitFor(&redirected, &WavelogClient::qsoUploaded), "redirected upload reported");
+        origin.extraHeaders = "Location: http://127.0.0.1:" + QByteArray::number(other.server.serverPort()) + "/index.php/api/station_info/KEY\r\n";
+        redirected.fetchStations(target);
+        check(waitFor(&redirected, &WavelogClient::stationsFetched), "redirected station request reported");
+        QEventLoop settle; QTimer::singleShot(200, &settle, &QEventLoop::quit); settle.exec();
+        check(origin.requests.size() == 2 && other.requests.isEmpty(), "redirect to another origin not followed");
+        check(!uploadedOk, "redirected upload is not reported as uploaded");
+    }
+
+    std::cout << "PASS endpoint/payloads/replies/stations/upload+retry/rejection/radio/pending file/redirect\n";
     return 0;
 }
