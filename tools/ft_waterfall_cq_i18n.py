@@ -707,6 +707,37 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 
 # FT TX slot toggle and the Tune button (German: Tune, an established term).
 KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
+ 'frequency_details':('Details','Dettagli','Détails','Details','Detaljer','Podrobnosti'),
+ 'frequency_details_tooltip':(
+  'Shows or hides the stored frequencies and the free frequency entry.',
+  'Mostra o nasconde le frequenze memorizzate e l’inserimento libero della frequenza.',
+  'Affiche ou masque les fréquences enregistrées et la saisie libre de la fréquence.',
+  'Zeigt oder verbirgt die gespeicherten Frequenzen und die freie Frequenzeingabe.',
+  'Viser eller skjuler de lagrede frekvensene og fri frekvensinntasting.',
+  'Zobrazí nebo skryje uložené kmitočty a volné zadání kmitočtu.'),
+ 'mi_compact_layout':('Compact layout','Layout compatto','Disposition compacte','Kompaktes Layout','Kompakt oppsett','Kompaktní rozvržení'),
+ 'mi_compact_layout_tooltip':(
+  'Same areas and controls with less space: smaller text, lower displays and buttons, frequency details folded.',
+  'Stesse aree e comandi in meno spazio: testo più piccolo, display e pulsanti più bassi, dettagli della frequenza chiusi.',
+  'Mêmes zones et commandes avec moins de place : texte plus petit, affichages et boutons plus bas, détails de fréquence repliés.',
+  'Gleiche Bereiche und Bedienelemente auf weniger Platz: kleinere Schrift, niedrigere Anzeigen und Knöpfe, Frequenz-Details eingeklappt.',
+  'Samme områder og kontroller på mindre plass: mindre tekst, lavere visninger og knapper, frekvensdetaljer lukket.',
+  'Stejné oblasti a ovládací prvky na menším místě: menší text, nižší displeje a tlačítka, podrobnosti kmitočtu sbalené.'),
+ 'ft_tx_position':('TX position','Posizione TX','Position TX','TX-Position','TX-posisjon','Poloha TX'),
+ 'ft_tx_position_auto_free':('automatically free','libera automatica','libre automatique','automatisch frei','automatisk ledig','automaticky volná'),
+ 'ft_tx_position_fixed':('fixed (marker)','fissa (marcatore)','fixe (marqueur)','fest (Marker)','fast (markør)','pevná (značka)'),
+ 'ft_tx_position_follow_rx':('as the other station','come la stazione corrispondente','comme le correspondant','wie Gegenstation','som motparten','jako protistanice'),
+ 'ft_audio_frequency_group':('Audio frequency','Frequenza audio','Fréquence audio','Audiofrequenz','Lydfrekvens','Zvukový kmitočet'),
+ 'tx_active_tooltip':('Transmitting','In trasmissione','En émission','Sendet','Sender','Vysílá'),
+ 'tooltip.status_rx_stops_tx':(
+  'Start or stop reception from the selected audio input. During a transmission it ends the transmission.',
+  'Avvia o ferma la ricezione dall’ingresso audio scelto. Durante una trasmissione la termina.',
+  'Démarre ou arrête la réception depuis l’entrée audio choisie. Pendant une émission, il y met fin.',
+  'Startet oder stoppt den Empfang vom gewählten Audioeingang. Während einer Aussendung beendet er sie.',
+  'Starter eller stopper mottak fra valgt lydinngang. Under en sending avslutter den sendingen.',
+  'Spustí nebo zastaví příjem z vybraného zvukového vstupu. Během vysílání vysílání ukončí.'),
+ 'transport_rx_stops_tx_log':('RX pressed during TX: transmission stopped.','RX premuto durante TX: trasmissione fermata.','RX pressé pendant TX : émission arrêtée.','RX während TX gedrückt: Aussendung beendet.','RX trykket under TX: sendingen stoppet.','RX stisknuto během TX: vysílání zastaveno.'),
+ 'ft_automation_group':('Automation','Automazione','Automatisation','Automatik','Automatisering','Automatika'),
  'ft_tx_slot_button':('TX slot %1 · %2','Slot TX %1 · %2','Créneau TX %1 · %2','TX-Slot %1 · %2','TX-slot %1 · %2','TX slot %1 · %2'),
  'ft_slot_even':('even','pari','pair','gerade','partall','sudý'),
  'ft_slot_odd':('odd','dispari','impair','ungerade','oddetall','lichý'),

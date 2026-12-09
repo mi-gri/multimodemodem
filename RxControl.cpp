@@ -220,7 +220,7 @@ void MainWindow::setReceiverRunning(bool running)
     const bool idle = !m_rxRunning && !m_txRunning && !m_offlineAnalysisActive;
     const bool configurable = !m_txRunning && !m_offlineAnalysisActive;
 
-    ui->btnStartRx->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
+    ui->btnStartRx->setEnabled(!m_offlineAnalysisActive);   // during TX: RX ends the transmission (P-31)
     ui->btnStopRx->setEnabled(m_rxRunning);
 
     ui->cmbMode->setEnabled(idle);
@@ -397,9 +397,11 @@ void MainWindow::updateMainStateButton()
         return;
     }
 
-    if (m_txRunning) {
-        ui->btnStartRx->setText(uiText("button.transport_tx_busy", "● TX"));
-        ui->btnStartRx->setEnabled(false);
+    if (m_txRunning || m_txPreparationPending) {
+        // P-31: the button stays RX while transmitting (TX is the red button beside it); a click ends the
+        // transmission and returns to receive.
+        ui->btnStartRx->setText(uiText("button.transport_rx", "▶ RX"));
+        ui->btnStartRx->setEnabled(!m_offlineAnalysisActive);
         return;
     }
 
@@ -830,7 +832,15 @@ void MainWindow::toggleRxReady()
         return;
     }
 
-    if (m_txRunning || m_txPreparationPending || m_offlineAnalysisActive) {
+    if (m_offlineAnalysisActive) {
+        return;
+    }
+
+    // P-31: RX during a transmission (or its preparation) ends it and returns to receive; the stop path restarts RX.
+    if (m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning ||
+        (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
+        appendLog(uiText("transport_rx_stops_tx_log", "RX pressed during TX: transmission stopped."));
+        stopImageTx();
         return;
     }
 
@@ -839,6 +849,11 @@ void MainWindow::toggleRxReady()
         return;
     }
 
+    // FT4/FT8 (P-31): this is the only RX button; it prepares the FT decoder as the former FT RX button did.
+    if (ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+        startFt8RxShell();
+        return;
+    }
     startRx();
 }
 

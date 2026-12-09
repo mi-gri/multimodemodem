@@ -612,6 +612,14 @@ void MainWindow::setupCustomWidgets()
         transportLayout->addWidget(m_spinTxLevel, 0);
         ui->modeTabLayout->insertWidget(0, transportBar, 0);
         restoreTxLevelForContext();
+
+        // The TX button is red for exactly as long as the station transmits: rig PTT keyed (CAT readback) or TX audio
+        // playback confirmed by the output (all PTT methods, also VOX). Updated on every such change and, as a
+        // safety net, every 100 ms; the button is only touched when the state changes.
+        auto *txIndicator = new QTimer(transportBar);
+        txIndicator->setInterval(100);
+        connect(txIndicator, &QTimer::timeout, this, [this]() { updateTxActiveIndicator(); });
+        txIndicator->start();
     }
 
     if (ui->mainHorizontalSplitter != nullptr &&
@@ -2043,7 +2051,7 @@ void MainWindow::setupHelpTooltips()
 
     const QString modeHelp = uiText("tooltip.mode_selector", "Select the active modem mode: MeteoFax/WEFAX, SSTV, RTTY, PSK/QPSK, MFSK, CW Morse, Feld Hell, FT4 or FT8.");
     setHelpText(ui->cmbMode, modeHelp);
-    setHelpText(ui->btnStartRx, uiText("tooltip.status_rx", "Start or stop reception from the selected audio input."));
+    setHelpText(ui->btnStartRx, uiText("tooltip.status_rx_stops_tx", "Start or stop reception from the selected audio input. During a transmission it ends the transmission."));
     setHelpText(ui->btnStopRx, "Compatibility stop control kept hidden; the Status RX button now toggles live RX.");
     ui->btnTxTone->setText(uiText("button.transport_tx", "● TX"));
     setHelpText(ui->btnTxTone, uiText("tooltip.status_tx", "Start or stop transmission for the active mode."));
@@ -2508,6 +2516,7 @@ void MainWindow::setupProcessingConnections()
         connect(m_rigController, &HamlibController::pttChanged,
                 this, [this](bool enabled) {
                     m_lastRigPttOn = enabled;
+                    updateTxActiveIndicator();
                     updateRigControlStatusUi();
                     appendLog(enabled ? QStringLiteral("PTT: ON") : QStringLiteral("PTT: OFF"));
                 },
@@ -3643,8 +3652,11 @@ void MainWindow::setupUiConnections()
     if (m_chkFt8HoldTxFreq != nullptr) {
         connect(m_chkFt8HoldTxFreq, &QCheckBox::toggled,
                 this, [this](bool checked) {
-                    if (checked && m_cmbFt8TxStrategy != nullptr) {
-                        const int idx = m_cmbFt8TxStrategy->findData(QStringLiteral("fixed"));
+                    // Hold TX frequency is the TX strategy "fixed marker": ticking selects it, unticking goes back to
+                    // the automatic free slot. (Unticking used to keep "fixed", so the box ticked itself again.)
+                    if (m_cmbFt8TxStrategy != nullptr &&
+                        (checked || ft8TxFrequencyStrategyKey() == QStringLiteral("fixed"))) {
+                        const int idx = m_cmbFt8TxStrategy->findData(checked ? QStringLiteral("fixed") : QStringLiteral("auto_free"));
                         if (idx >= 0) {
                             const QSignalBlocker block(m_cmbFt8TxStrategy);
                             m_cmbFt8TxStrategy->setCurrentIndex(idx);

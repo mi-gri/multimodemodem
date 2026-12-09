@@ -994,8 +994,10 @@ void MainWindow::updateTxControlState()
                                    : uiText("button.transport_tx", "● TX"));
         const bool wsprTxActive = WsprMode::isMode(modeName) &&
             (txBusy || m_nativeWeakSignalTxPending || (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked()));
-        ui->btnTxTone->setEnabled(m_cwKeyReleaseFailed || wsprTxActive || (!rxOnlyTextMode &&
-                                  (txBusy || m_nativeWeakSignalTxPending || canStartTx)));
+        // FT4/FT8 (P-31): this button is the FT TX button; it follows the former FT TX button's state.
+        ui->btnTxTone->setEnabled(ft8Mode ? (m_cwKeyReleaseFailed || ftTransportTxEnabled())
+                                          : (m_cwKeyReleaseFailed || wsprTxActive || (!rxOnlyTextMode &&
+                                             (txBusy || m_nativeWeakSignalTxPending || canStartTx))));
     }
 
     const bool nativeWeakSignalConfigurable =
@@ -1941,6 +1943,9 @@ void MainWindow::stopImageTx()
 
 void MainWindow::handleTxStarted()
 {
+    // Called when the output confirmed playback (TxAudioEngine::started, also via the FT worker).
+    m_txAudioConfirmed = true;
+    updateTxActiveIndicator();
     // Local TX rows describe audio actually handed to the output backend.
     const QString text = std::exchange(m_pendingTextTxText, QString());
     const QString mode = std::exchange(m_pendingTextTxMode, QString());
@@ -1992,6 +1997,8 @@ void MainWindow::handleTxStarted()
 
 void MainWindow::handleTxStopped()
 {
+    m_txAudioConfirmed = false;
+    updateTxActiveIndicator();
     setTxLevelTune(false);
     m_tuneTxRunning = false;
     QTimer::singleShot(0, this, [this] { updateTuneButton(); });
@@ -2134,6 +2141,8 @@ void MainWindow::handleTxFinished()
 
 void MainWindow::handleTxError(const QString &message)
 {
+    m_txAudioConfirmed = false;
+    updateTxActiveIndicator();
     setTxLevelTune(false);
     m_tuneTxRunning = false;
     QTimer::singleShot(0, this, [this] { updateTuneButton(); });
@@ -2333,6 +2342,12 @@ void MainWindow::txToneTest()
         return;
     }
 
+    // FT4/FT8 (P-31): this is the only TX button; it schedules the selected message in the TX slot as the former
+    // FT TX button did. While a message is already armed it does nothing (that button was disabled then).
+    if (ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
+        if (!m_ft8PendingTxArmed) startFt8TxShell();
+        return;
+    }
     startImageTx();
 }
 
@@ -2490,4 +2505,27 @@ void MainWindow::updateTuneButton()
     m_btnTune->setChecked(active);
     m_btnTune->setEnabled(active || (!m_txRunning && !m_txPreparationPending && !m_offlineAnalysisActive));
     M3Ui::setSemanticRole(m_btnTune, active ? QStringLiteral("negative") : QString());
+}
+
+// P-31: the transport TX button starts the FT transmission in FT4/FT8. Enabled exactly when the former FT TX button was:
+// no transmission running or being prepared, no message armed yet, no WAV analysis.
+bool MainWindow::ftTransportTxEnabled() const
+{
+    return !m_txRunning && !m_txPreparationPending && !m_ftTxWorkerRunning && !m_ft8PendingTxArmed &&
+           !m_offlineAnalysisActive;
+}
+
+// The transport TX button is red while the station really transmits (see setupCustomWidgets).
+void MainWindow::updateTxActiveIndicator()
+{
+    if (ui == nullptr || ui->btnTxTone == nullptr) return;
+    // Only confirmed states: the rig's CAT PTT readback, or TX audio whose playback the output confirmed.
+    // m_txRunning / m_ftTxWorkerRunning are set while the output is still being prepared (VOX would show red
+    // before any audio), so they do not count.
+    // A confirmation only counts while a transmission is still running, so a stop path that skips handleTxStopped()
+    // (e.g. the FT STOP watchdog) cannot leave the button red.
+    const bool txActive = m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning());
+    if (m_txAudioConfirmed && !txActive) m_txAudioConfirmed = false;
+    const bool transmitting = m_lastRigPttOn || m_txAudioConfirmed;
+    M3ButtonFeedback::setLatched(ui->btnTxTone, transmitting, uiText("tx_active_tooltip", "Transmitting"));
 }

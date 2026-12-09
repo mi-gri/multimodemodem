@@ -209,35 +209,6 @@
 
 using namespace m3mw;
 
-namespace {
-class FtOperatingLayoutObserver final : public QObject
-{
-public:
-    explicit FtOperatingLayoutObserver(QTimer *refresh) : QObject(refresh), m_refresh(refresh) {}
-
-protected:
-    bool eventFilter(QObject *, QEvent *event) override
-    {
-        switch (event->type()) {
-        case QEvent::Resize:
-        case QEvent::Show:
-        case QEvent::Hide:
-        case QEvent::LayoutRequest:
-        case QEvent::FontChange:
-        case QEvent::StyleChange:
-            if (!m_refresh->isActive()) m_refresh->start();
-            break;
-        default:
-            break;
-        }
-        return false;
-    }
-
-private:
-    QTimer *m_refresh;
-};
-}
-
 
 void MainWindow::setupFt8Page()
 {
@@ -499,7 +470,7 @@ void MainWindow::setupFt8Page()
     splitter->setStretchFactor(1, 2);
     mainLayout->addWidget(splitter, 1);
 
-    QGroupBox *qsoGroup = new QGroupBox(m_ft8DisplayPage);
+    QGroupBox *qsoGroup = new QGroupBox(QStringLiteral("QSO"), m_ft8DisplayPage);
     QGridLayout *qsoGrid = new QGridLayout(qsoGroup);
     qsoGrid->setContentsMargins(8, 8, 8, 8);
     qsoGrid->setHorizontalSpacing(8);
@@ -557,14 +528,16 @@ void MainWindow::setupFt8Page()
     auto *dxGridLabel = new QLabel(uiText("dx_grid", "DX Grid"), qsoGroup);
     qsoGrid->addWidget(dxCallLabel, 0, 0);
     qsoGrid->addWidget(m_editFt8DxCall, 0, 1);
-    qsoGrid->addWidget(dxGridLabel, 1, 0);
-    qsoGrid->addWidget(m_editFt8DxGrid, 1, 1);
+    qsoGrid->addWidget(dxGridLabel, 0, 2);
+    qsoGrid->addWidget(m_editFt8DxGrid, 0, 3);
     m_btnFt8GenerateStd = new QPushButton(uiText("ft_reset_messages", "Reset Tx1–Tx6"), qsoGroup);
     m_btnFt8GenerateStd->setToolTip(uiText("ft_reset_messages_help", "Rebuild the six standard messages using your callsign, locator, CQ target and current QSO. Replaces manual message edits; does not start transmission."));
-    qsoGrid->addWidget(m_btnFt8GenerateStd, 2, 0, 1, 2);
-    qsoGrid->setColumnStretch(1, 1);
+    qsoGrid->addWidget(m_btnFt8GenerateStd, 1, 0, 1, 2);
+    qsoGrid->setColumnStretch(1, 2);
+    qsoGrid->setColumnStretch(3, 1);
 
-    QGroupBox *controlGroup = new QGroupBox(m_ft8DisplayPage);
+    // Automation only: RX, TX, TX slot and STOP sit once, in the transport bar above the side tabs (P-31).
+    QGroupBox *controlGroup = new QGroupBox(uiText("ft_automation_group", "Automation"), m_ft8DisplayPage);
     QGridLayout *controlGrid = new QGridLayout(controlGroup);
     controlGrid->setContentsMargins(8, 8, 8, 8);
     controlGrid->setHorizontalSpacing(8);
@@ -619,9 +592,10 @@ void MainWindow::setupFt8Page()
     m_chkFt8HoldTxFreq = new QCheckBox(uiText("hold_tx_frequency", "Hold TX frequency"), controlGroup);
     m_chkFt8HoldTxFreq->setToolTip(uiText("hold_tx_frequency_tooltip", "Legacy shortcut: force the red TX marker to stay fixed. The TX strategy selector in the FT settings page is the primary control."));
     m_cmbFt8TxStrategy = new QComboBox(controlGroup);
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_auto_free", "TX auto-free slot"), QStringLiteral("auto_free"));
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_fixed", "TX fixed/manual marker"), QStringLiteral("fixed"));
-    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_strategy_follow_rx", "TX on correspondent frequency"), QStringLiteral("follow_rx"));
+    // Where the TX signal sits in the passband (red marker); the label "TX position" stands before the list (P-31).
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_auto_free", "automatically free"), QStringLiteral("auto_free"));
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_fixed", "fixed (marker)"), QStringLiteral("fixed"));
+    m_cmbFt8TxStrategy->addItem(uiText("ft_tx_position_follow_rx", "as the other station"), QStringLiteral("follow_rx"));
     m_cmbFt8TxStrategy->setToolTip(uiText("ft_tx_strategy_tooltip", "Controls the red FT TX marker. Auto-free chooses a clear audio slot with side guards; fixed uses the manual red marker; follow uses the selected/correspondent RX frequency."));
     m_spinFt8CqTimeoutMin = new QSpinBox(controlGroup);
     m_spinFt8CqTimeoutMin->setRange(1, 99);
@@ -646,12 +620,26 @@ void MainWindow::setupFt8Page()
     connect(m_radioFt8TxFirst, &QRadioButton::toggled, this, [this](bool) { updateFt8TxPeriodButton(); });
     connect(m_radioFt8TxSecond, &QRadioButton::toggled, this, [this](bool) { updateFt8TxPeriodButton(); });
     updateFt8TxPeriodButton();
-    // Keep the five operating buttons together. Auto and its status have their own row.
-    controlGrid->addWidget(m_btnFt8TxPeriod, 0, 0);
-    controlGrid->addWidget(m_btnFt8Rx, 0, 1);
-    controlGrid->addWidget(m_btnFt8Tx, 0, 2);
-    controlGrid->addWidget(m_btnFt8ClearDx, 0, 3);
-    controlGrid->addWidget(m_btnFt8Stop, 0, 4);
+    // P-31: one place for transmit and receive. The TX slot and STOP join the transport bar (RX, TX, TX level)
+    // above the side tabs and show only in FT4/FT8 (updateFtTransportButtons); that bar's RX and TX run the FT
+    // receive and transmit in these modes, so the former FT RX/TX buttons stay hidden. Clear DX goes to the QSO group.
+    m_btnFt8Rx->hide();
+    m_btnFt8Tx->hide();
+    if (m_sideTransportBar != nullptr) {
+        if (auto *transport = qobject_cast<QHBoxLayout *>(m_sideTransportBar->layout())) {
+            for (QPushButton *button : {m_btnFt8TxPeriod, m_btnFt8Stop}) {
+                button->setParent(m_sideTransportBar);
+                button->setMinimumHeight(30);
+                button->setMaximumHeight(34);
+                button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+            }
+            transport->insertWidget(0, m_btnFt8TxPeriod, 0);
+            const int tx = ui != nullptr && ui->btnTxTone != nullptr ? transport->indexOf(ui->btnTxTone) : -1;
+            transport->insertWidget(tx >= 0 ? tx + 1 : transport->count(), m_btnFt8Stop, 0);
+        }
+    }
+    m_btnFt8ClearDx->setParent(qsoGroup);
+    qsoGrid->addWidget(m_btnFt8ClearDx, 1, 2, 1, 2);
     // Tune: the button beside the frequency display (all modes).
     m_chkFt8AutoSeq->setChecked(true);
     m_chkFt8AutoSeq->hide();
@@ -667,8 +655,28 @@ void MainWindow::setupFt8Page()
     // (moved to the Automodes dialog) no-response limit and auto log
     for (QWidget *w : {static_cast<QWidget *>(m_lblFt8NoResponseLimit), static_cast<QWidget *>(m_spinFt8NoResponseLimit),
                        static_cast<QWidget *>(m_chkFt8AutoLog)}) w->hide();
-    controlGrid->addWidget(m_chkFt8HoldTxFreq, 2, 0, 1, 2);
-    controlGrid->addWidget(m_cmbFt8TxStrategy, 2, 2, 1, 3);
+    // Two rows (P-31): stage and its state; then TX strategy, add call and the queue. "Hold TX frequency" is the
+    // strategy "fixed marker" and is chosen in the strategy list; its box stays as hidden model for the settings.
+    m_chkFt8HoldTxFreq->hide();
+    // P-31: RX and TX audio frequency with the TX position in their own group beside the automation.
+    QGroupBox *audioGroup = new QGroupBox(uiText("ft_audio_frequency_group", "Audio frequency"), m_ft8DisplayPage);
+    audioGroup->setObjectName(QStringLiteral("ftAudioFrequency"));
+    QGridLayout *audioGrid = new QGridLayout(audioGroup);
+    audioGrid->setContentsMargins(8, 8, 8, 8);
+    audioGrid->setHorizontalSpacing(6);
+    audioGrid->setVerticalSpacing(6);
+    {
+        auto *positionRow = new QWidget(audioGroup);
+        auto *positionLayout = new QHBoxLayout(positionRow);
+        positionLayout->setContentsMargins(0, 0, 0, 0);
+        auto *positionLabel = new QLabel(uiText("ft_tx_position", "TX position"), positionRow);
+        positionLabel->setToolTip(m_cmbFt8TxStrategy->toolTip());
+        positionLabel->setBuddy(m_cmbFt8TxStrategy);
+        m_cmbFt8TxStrategy->setParent(positionRow);
+        positionLayout->addWidget(positionLabel);
+        positionLayout->addWidget(m_cmbFt8TxStrategy, 1);
+        audioGrid->addWidget(positionRow, 1, 0, 1, 4);
+    }
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
     // row laid out like the CQ queue row (checkbox left, list button right).
@@ -711,13 +719,13 @@ void MainWindow::setupFt8Page()
         m_cmbAutoStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
         m_cmbAutoStage->setMinimumWidth(widest + m_cmbAutoStage->iconSize().width() + 64);
     }
-    controlGrid->addWidget(m_cmbAutoStage, 1, 0, 1, 2);
+    controlGrid->addWidget(m_cmbAutoStage, 0, 0, 1, 2);
     // The list of stages is wider than the combo in the panel: make the pop-up as wide as its longest entry.
     m_cmbAutoStage->view()->setMinimumWidth(m_cmbAutoStage->view()->sizeHintForColumn(0) + 36);
     m_lblAutoStageStatus = new QLabel(controlGroup);
     m_lblAutoStageStatus->setWordWrap(true);
     M3Ui::setSemanticRole(m_lblAutoStageStatus, QStringLiteral("muted"));
-    controlGrid->addWidget(m_lblAutoStageStatus, 1, 2, 1, 3);
+    controlGrid->addWidget(m_lblAutoStageStatus, 0, 2, 1, 3);
     m_spinAutoAlternate = new QSpinBox(controlGroup);
     m_spinAutoAlternate->setRange(1, 20);
     m_spinAutoAlternate->setValue(qBound(1, m_settings.ftAutoAlternateCount, 20));
@@ -760,7 +768,7 @@ void MainWindow::setupFt8Page()
         m_settings.save();
     });
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
-    controlGrid->addWidget(m_btnFt8CallerList, 3, 2, 1, 3);
+    controlGrid->addWidget(m_btnFt8CallerList, 1, 2, 1, 3);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
@@ -774,7 +782,7 @@ void MainWindow::setupFt8Page()
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();
-    controlGrid->addWidget(m_btnFtCqAdd, 3, 0, 1, 2);
+    controlGrid->addWidget(m_btnFtCqAdd, 1, 0, 1, 2);
     connect(m_btnFtCqAdd, &QPushButton::clicked, this, &MainWindow::addSelectedFtCqsToWorkList);
     m_ftCqWorkListTimer.setInterval(1000);
     connect(&m_ftCqWorkListTimer, &QTimer::timeout, this, [this]{
@@ -790,13 +798,14 @@ void MainWindow::setupFt8Page()
     for (int c = 0; c < 5; ++c) controlGrid->setColumnStretch(c, 1);
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
-    mainLayout->addWidget(controlGroup);
-    auto *activityPage = m_ft8DisplayPage;
-    auto *compactPanel = new QWidget(activityPage);
-    auto *compactLayout = new QHBoxLayout(compactPanel);
-    compactLayout->setContentsMargins(0, 0, 0, 0);
-    mainLayout->addWidget(compactPanel);
-    compactPanel->hide();
+    {
+        auto *controlRow = new QWidget(m_ft8DisplayPage);
+        auto *controlRowLayout = new QHBoxLayout(controlRow);
+        controlRowLayout->setContentsMargins(0, 0, 0, 0);
+        controlRowLayout->addWidget(controlGroup, 3);
+        controlRowLayout->addWidget(audioGroup, 2);
+        mainLayout->addWidget(controlRow);
+    }
 
     m_ft8DisplayPage = wrapTextDisplayPageWithMap(m_ft8DisplayPage, uiText("tab_ft_activity", "FT activity"), QStringLiteral("FT8"), &m_ftQsoMapWidget);
     m_mainDisplayStack->addWidget(m_ft8DisplayPage);
@@ -813,7 +822,6 @@ void MainWindow::setupFt8Page()
     m_lblFt8TxBanner->setObjectName(QStringLiteral("ftCompactState"));
     m_lblFt8TxBanner->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_lblFt8TxBanner->setWordWrap(true);
-    m_lblFt8TxBanner->setMinimumHeight(58);
     m_lblFt8TxBanner->setMaximumWidth(360);
     m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_lblFt8TxBanner->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -873,8 +881,10 @@ void MainWindow::setupFt8Page()
                                    : QString());
     updateFt8DecodePerformanceUi();
 
+    // P-31: the decoder name was information only and the RX/TX audio frequencies moved to the middle, so this
+    // group is no longer shown; it keeps the widgets the settings code reads.
     QGroupBox *settingsGroup = new QGroupBox(m_pageFt8Settings);
-    settingsGroup->setProperty("modeSetup", true);   // -> Parameters tab (organizeSidePanel)
+    settingsGroup->hide();
     QGridLayout *settingsGrid = new QGridLayout(settingsGroup);
     settingsGrid->setContentsMargins(8, 8, 8, 8);
     settingsGrid->setHorizontalSpacing(6);
@@ -907,11 +917,25 @@ void MainWindow::setupFt8Page()
 
     settingsGrid->addWidget(new QLabel(uiText("ft_decode_engine", "FT decoder"), settingsGroup), 0, 0);
     settingsGrid->addWidget(m_lblFt8DecodeEngine, 0, 1);
-    settingsGrid->addWidget(new QLabel(uiText("rx_audio_marker", "RX audio marker"), settingsGroup), 1, 0);
-    settingsGrid->addWidget(m_spinFt8RxFreq, 1, 1);
-    settingsGrid->addWidget(new QLabel(uiText("tx_audio_marker", "TX audio marker"), settingsGroup), 2, 0);
-    settingsGrid->addWidget(m_spinFt8TxFreq, 2, 1);
     settingsGrid->setColumnStretch(1, 1);
+    {
+        auto *rxLabel = new QLabel(uiText("rx", "RX"), audioGroup);
+        auto *txLabel = new QLabel(uiText("tx", "TX"), audioGroup);
+        rxLabel->setToolTip(uiText("rx_audio_marker", "RX audio marker"));
+        txLabel->setToolTip(uiText("tx_audio_marker", "TX audio marker"));
+        m_spinFt8RxFreq->setParent(audioGroup);
+        m_spinFt8TxFreq->setParent(audioGroup);
+        if (m_spinFt8RxFreq->toolTip().isEmpty()) m_spinFt8RxFreq->setToolTip(rxLabel->toolTip());
+        if (m_spinFt8TxFreq->toolTip().isEmpty()) m_spinFt8TxFreq->setToolTip(txLabel->toolTip());
+        rxLabel->setBuddy(m_spinFt8RxFreq);
+        txLabel->setBuddy(m_spinFt8TxFreq);
+        audioGrid->addWidget(rxLabel, 0, 0);
+        audioGrid->addWidget(m_spinFt8RxFreq, 0, 1);
+        audioGrid->addWidget(txLabel, 0, 2);
+        audioGrid->addWidget(m_spinFt8TxFreq, 0, 3);
+        audioGrid->setColumnStretch(1, 1);
+        audioGrid->setColumnStretch(3, 1);
+    }
 
     QGroupBox *txGroup = new QGroupBox(m_pageFt8Settings);
     QVBoxLayout *txLayout = new QVBoxLayout(txGroup);
@@ -992,113 +1016,17 @@ void MainWindow::setupFt8Page()
     applyDecodeTableVisualSettings(m_tableFt8TxMessages);
     txLayout->addWidget(m_tableFt8TxMessages);
 
-    settingsLayout->addWidget(settingsGroup);
-    settingsLayout->addWidget(txGroup);
+    // P-31: fixed order, the same at every window size (nothing moves between areas): slot bars and UTC clock
+    // under the transport bar, then the QSO partner, the six messages and the state line. The tab scrolls when
+    // the window is too low; RX, TX and STOP stay visible in the transport bar above it.
+    settingsLayout->addWidget(clockGroup);
     settingsLayout->addWidget(qsoGroup);
-    settingsLayout->addStretch(1);
+    settingsLayout->addWidget(txGroup);
     statusLayout->addWidget(m_lblFt8TxBanner);
     statusLayout->addWidget(m_lblFt8SessionQueue);
     settingsLayout->addWidget(statusPanel);
-    settingsLayout->addWidget(clockGroup);
+    settingsLayout->addStretch(1);
     ui->stkModeSettings->addWidget(m_pageFt8Settings);
-
-    // Move the existing widgets between layouts so edits and TX selection survive a resize.
-    auto *layoutRefresh = new QTimer(m_pageFt8Settings);
-    layoutRefresh->setSingleShot(true);
-    auto *layoutObserver = new FtOperatingLayoutObserver(layoutRefresh);
-    ui->tabModeSettings->installEventFilter(layoutObserver);
-    activityPage->installEventFilter(layoutObserver);
-    m_tableFt8TxMessages->installEventFilter(layoutObserver);
-    connect(ui->stkModeSettings, &QStackedWidget::currentChanged, layoutRefresh, [layoutRefresh] {
-        layoutRefresh->start();
-    });
-    connect(layoutRefresh, &QTimer::timeout, this,
-            [this, activityPage, compactPanel, compactLayout, settingsLayout, txGroup, txLayout,
-             qsoGroup, qsoGrid, dxCallLabel, dxGridLabel, cqTargetRow, statusPanel, statusLayout,
-             layoutObserver, scroll = QPointer<QScrollArea>{}]() mutable {
-        if (scroll == nullptr) {
-            scroll = ui->tabModeSettings->findChild<QScrollArea *>(QStringLiteral("modeSettingsScroll"));
-            if (scroll == nullptr) return;
-            scroll->viewport()->installEventFilter(layoutObserver);
-        }
-        if (ui->stkModeSettings->currentWidget() != m_pageFt8Settings) return;
-
-        constexpr int normalTxMargin = 8;
-        constexpr int normalBannerHeight = 58;
-        constexpr int normalBannerWidth = 360;
-        const int rightWidth = qMin(normalBannerWidth, scroll->viewport()->width());
-        const auto callHeight = qMax(dxCallLabel->minimumSizeHint().height(), m_editFt8DxCall->minimumSizeHint().height());
-        const auto gridHeight = qMax(dxGridLabel->minimumSizeHint().height(), m_editFt8DxGrid->minimumSizeHint().height());
-        const auto qsoMargins = qsoGroup->contentsMargins() + qsoGrid->contentsMargins();
-        const auto txMargins = txGroup->contentsMargins();
-        const int normalHeight =
-            m_tableFt8TxMessages->minimumHeight() + cqTargetRow->minimumSizeHint().height() +
-            txMargins.top() + txMargins.bottom() + 2 * normalTxMargin + txLayout->spacing() +
-            callHeight + gridHeight + m_btnFt8GenerateStd->minimumSizeHint().height() +
-            qsoMargins.top() + qsoMargins.bottom() + 2 * qsoGrid->verticalSpacing() +
-            qMax(normalBannerHeight, m_lblFt8TxBanner->heightForWidth(rightWidth)) +
-            m_lblFt8SessionQueue->minimumSizeHint().height() + 3 * settingsLayout->spacing();
-        const bool wasCompact = !compactPanel->isHidden();
-        // Keep the side tab usable on the map. A small gap avoids swapping layouts on the boundary.
-        const bool compact = activityPage->isVisible() &&
-            scroll->contentsRect().height() < normalHeight + (wasCompact ? 8 : 0);
-        const int activityWidth = activityPage->contentsRect().width();
-
-        QPointer<QWidget> movedFocus;
-        if (compact != wasCompact) {
-            auto *focused = QApplication::focusWidget();
-            if (focused != nullptr &&
-                (qsoGroup->isAncestorOf(focused) || cqTargetRow->isAncestorOf(focused) ||
-                 statusPanel->isAncestorOf(focused))) movedFocus = focused;
-            qsoGrid->removeWidget(dxGridLabel);
-            qsoGrid->removeWidget(m_editFt8DxGrid);
-            qsoGrid->removeWidget(m_btnFt8GenerateStd);
-            m_lblFt8SessionQueue->setWordWrap(compact);
-
-            if (compact) {
-                compactLayout->addWidget(qsoGroup, 2);
-                qsoGrid->addWidget(dxGridLabel, 0, 2);
-                qsoGrid->addWidget(m_editFt8DxGrid, 0, 3);
-                qsoGrid->addWidget(cqTargetRow, 1, 0, 1, 2);
-                qsoGrid->addWidget(m_btnFt8GenerateStd, 1, 2, 1, 2);
-                qsoGrid->setColumnStretch(3, 1);
-                compactLayout->addWidget(statusPanel, 1);
-                txLayout->setContentsMargins(0, 0, 0, 0);
-                statusLayout->setSpacing(0);
-                m_lblFt8TxBanner->setMinimumHeight(0);
-                m_lblFt8TxBanner->setMaximumWidth(QWIDGETSIZE_MAX);
-                m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Minimum);
-            } else {
-                txLayout->insertWidget(0, cqTargetRow);
-                txLayout->setContentsMargins(normalTxMargin, normalTxMargin, normalTxMargin, normalTxMargin);
-                settingsLayout->insertWidget(settingsLayout->indexOf(txGroup) + 1, qsoGroup);
-                qsoGrid->addWidget(dxGridLabel, 1, 0);
-                qsoGrid->addWidget(m_editFt8DxGrid, 1, 1);
-                qsoGrid->addWidget(m_btnFt8GenerateStd, 2, 0, 1, 2);
-                qsoGrid->setColumnStretch(3, 0);
-                settingsLayout->addWidget(statusPanel);
-                statusLayout->setSpacing(settingsLayout->spacing());
-                m_lblFt8TxBanner->setMinimumHeight(normalBannerHeight);
-                m_lblFt8TxBanner->setMaximumWidth(normalBannerWidth);
-                m_lblFt8TxBanner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-                compactPanel->hide();
-            }
-            qsoGroup->show();
-            cqTargetRow->show();
-            statusPanel->show();
-        }
-        if (compact) {
-            // Leave room to switch direction before the horizontal minimum constrains resizing.
-            const int sideBySideWidth = qsoGroup->minimumSizeHint().width() +
-                qMax(220, statusPanel->minimumSizeHint().width()) + compactLayout->spacing() + 24;
-            const auto direction = activityWidth >= sideBySideWidth
-                ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom;
-            if (compactLayout->direction() != direction) compactLayout->setDirection(direction);
-            if (!wasCompact) compactPanel->show();
-        }
-        if (movedFocus && movedFocus->isVisible()) movedFocus->setFocus(Qt::OtherFocusReason);
-    });
-    layoutRefresh->start();
 
     loadFt8SettingsToUi();
     refreshFt8StandardMessages();
@@ -1579,6 +1507,9 @@ void MainWindow::updateFtUtcClockVisibility(const QString &modeName)
         ? modeName
         : ((ui != nullptr && ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QString());
     const bool showFtClock = Ft8Mode::isFamilyMode(activeModeName);
+    // TX slot and STOP of FT4/FT8 in the transport bar (P-31): only in those modes.
+    if (m_btnFt8TxPeriod != nullptr) m_btnFt8TxPeriod->setVisible(showFtClock);
+    if (m_btnFt8Stop != nullptr) m_btnFt8Stop->setVisible(showFtClock);
     const bool slotMode = showFtClock || Js8Mode::isMode(activeModeName) || Q65Mode::isFamilyMode(activeModeName) ||
                           Msk144Mode::isMode(activeModeName) || WsprMode::isMode(activeModeName);
 
@@ -2134,8 +2065,10 @@ void MainWindow::updateFt8TxPeriodButton()
                      Ft8Mode::profileForMode(ui->cmbMode->currentText()).slotMs < 15000;
     const QString when = ft4 ? (second ? uiText("ft_slot_odd", "odd") : uiText("ft_slot_even", "even"))
                              : (second ? QStringLiteral(":15/:45") : QStringLiteral(":00/:30"));
-    m_btnFt8TxPeriod->setText(uiText("ft_tx_slot_button", "TX slot %1 · %2").arg(second ? 2 : 1).arg(when));
-    m_btnFt8TxPeriod->setToolTip(uiText("ft_tx_slot_tooltip",
+    // Short label in the transport bar (P-31); slot number and start times in the tooltip.
+    m_btnFt8TxPeriod->setText(second ? uiText("ft_tx_second_short", "TX II") : uiText("ft_tx_first_short", "TX I"));
+    m_btnFt8TxPeriod->setToolTip(uiText("ft_tx_slot_button", "TX slot %1 · %2").arg(second ? 2 : 1).arg(when) + QStringLiteral("\n") +
+        uiText("ft_tx_slot_tooltip",
         "Selects the slot you transmit in. FT8: slot 1 starts at :00 and :30, slot 2 at :15 and :45. FT4: slot 1 is the even, slot 2 the odd 7.5-s period. Click to switch. When you answer a station, MM switches to the slot opposite to it."));
 }
 
@@ -2167,6 +2100,9 @@ void MainWindow::updateFt8ControlStates()
         if (m_cmbFtCqTarget != nullptr) m_cmbFtCqTarget->setEnabled(!m_offlineAnalysisActive && !ft8Pending && !m_txRunning);
         if (m_btnFt8Rx != nullptr) m_btnFt8Rx->setEnabled(!m_txRunning && !m_offlineAnalysisActive && !ft8Pending);
         if (m_btnFt8Tx != nullptr) m_btnFt8Tx->setEnabled(!m_txRunning && !m_offlineAnalysisActive && !ft8Pending);
+        // P-31: the visible TX button is the transport bar's; refresh it with the FT state (armed message, TX).
+        if (ui != nullptr && ui->btnTxTone != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText()))
+            ui->btnTxTone->setEnabled(m_cwKeyReleaseFailed || ftTransportTxEnabled());
         if (m_btnFt8Stop != nullptr) m_btnFt8Stop->setEnabled((m_rxRunning || m_txRunning || ft8Pending || ft8TuneActive || m_ftSession.cqRepeatActive || m_ftSession.qsoActive) && !m_offlineAnalysisActive);
         updateTuneButton();   // the Tune button beside the frequency display
         if (m_chkFt8AutoSeq != nullptr) m_chkFt8AutoSeq->setEnabled(!m_offlineAnalysisActive);
