@@ -1698,6 +1698,12 @@ void MainWindow::startFtPreparedSlotTransmit()
         return;
     }
 
+    // Only an armed slot (or Tune) may start: a cancelled plan must not key the rig from a late scheduler event.
+    if (!m_pendingFt8TxPlan.tune && !m_ft8PendingTxArmed) {
+        appendLog("FT TX cancelled: no armed FT slot.", M3::LogLevel::Detail);
+        return;
+    }
+
     if (m_offlineAnalysisActive) {
         appendLog("FT TX blocked: WAV analysis is active.", M3::LogLevel::Error);
         return;
@@ -1901,7 +1907,10 @@ void MainWindow::stopImageTx()
         m_ft8PendingTxArmed=false;m_ft8PendingTxToken.clear();
         m_pendingFt8PttPrearmed=false;m_pendingFt8PttKeyed=false;
         m_pendingFt8PreparedModulator.reset();
+        // Drop the plan as STOP does: an audio-start event already queued must find nothing to send.
+        m_pendingFt8TxPlan=FtTxPlan();m_ft8AudioStartRequested=false;
         unkeyPttAfterTx();
+        updateFt8TxBannerUi();
     }
     if(m_txPreparationPending){
         m_txPreparationPending=false;unkeyPttAfterTx();

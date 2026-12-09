@@ -837,9 +837,12 @@ void MainWindow::toggleRxReady()
     }
 
     // P-31: RX during a transmission (or its preparation) ends it and returns to receive; the stop path restarts RX.
+    // An armed FT slot or a PTT already confirmed before the audio start counts as TX too: otherwise RX would only
+    // stop/start the receiver and the plan would key the rig at the boundary anyway (security check 09.12.).
     if (m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning ||
+        m_ft8PendingTxArmed || m_pendingFt8PttPrearmed || m_pendingFt8PttKeyed ||
         (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
-        appendLog(uiText("transport_rx_stops_tx_log", "RX pressed during TX: transmission stopped."));
+        appendLog(uiText("transport_rx_stops_tx_log", "RX pressed during TX: stopping the transmission."));
         stopImageTx();
         return;
     }
