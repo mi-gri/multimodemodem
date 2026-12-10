@@ -569,6 +569,50 @@ void MainWindow::autoStageSlotTick()
     updateAutoStageStatus();
 }
 
+void MainWindow::scheduleFtEarlyCatPrep()
+{
+    const QString mode = (ui != nullptr && ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QString();
+    const qint64 slotMs = Ft8Mode::isFamilyMode(mode) ? qMax(1000, Ft8Mode::profileForMode(mode).slotMs) : 15000;
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
+    m_ftEarlyCatTimer.start(static_cast<int>((nowMs / slotMs + 1) * slotMs - nowMs + 15));
+}
+
+// P-34: Auto decides a CQ start only after the boundary decode (+1.2 s); the CAT split preparation and the PTT then
+// ran one after the other and the audio could start after its deadline. When Auto is in its CQ phase with nothing
+// running and this slot is a TX slot, the split is prepared right at the boundary. Only the read-only form (Fake It
+// without dial shift: VFO and dial readback) is done early; nothing is keyed. Unused, it is restored after the window.
+void MainWindow::ftEarlyCatPrepTick()
+{
+    scheduleFtEarlyCatPrep();
+    const QString mode = (ui != nullptr && ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QString();
+    if (!Ft8Mode::isFamilyMode(mode) || m_shutdownInProgress || m_offlineAnalysisActive) return;
+    if (!autoStageActive() || m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq ||
+        m_chkFt8CqRepeat == nullptr || !m_chkFt8CqRepeat->isChecked()) return;
+    if (m_ftSession.qsoActive || m_ftSession.cqRepeatActive || m_txRunning || m_ftTxWorkerRunning ||
+        m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_txPreparationPending || m_ft8OperatorStopLatched) return;
+    if (!m_settings.hamlibCatEnabled || m_rigController == nullptr || ftSplitOperationKey() != QStringLiteral("fake_it") ||
+        m_ftSplitPreparedForTx || m_ftSplitRestoreFailed || m_catCommand->busy() || !autoTxPermitted()) return;
+    int shift = 0;
+    ftEffectiveTxAudioFrequency(m_spinFt8TxFreq != nullptr ? m_spinFt8TxFreq->value() : m_settings.ft8TxFrequencyHz, &shift);
+    if (shift != 0) return;   // that would retune the dial: only when TX is decided
+    const Ft8Mode::Profile profile = Ft8Mode::profileForMode(mode);
+    const qint64 slotMs = qMax(1000, profile.slotMs);
+    const qint64 boundary = QDateTime::currentMSecsSinceEpoch() / slotMs * slotMs;
+    if (selectedFt8TxSlotBoundaryUtcMs(false) != boundary) return;   // not a TX slot
+    traceFtAutomation("tx.cat_early", "split_prepare", {{"slot_utc_ms", boundary}});
+    const int windowMs = latestFtFullFrameArmMs(profile) + 1500;
+    prepareFtSplitForTx([this, boundary, windowMs](bool ok) {
+        if (!ok) return;
+        const qint64 restoreInMs = qMax<qint64>(qint64{0}, boundary + windowMs - QDateTime::currentMSecsSinceEpoch());
+        QTimer::singleShot(static_cast<int>(restoreInMs), this, [this] {
+            // Nothing took it over: back to the plain RX CAT state.
+            if (m_ftSplitPreparedForTx && !m_ft8PendingTxArmed && !m_txRunning && !m_ftTxWorkerRunning &&
+                !m_txPreparationPending && !m_hasDeferredFt8TxPlan && !m_pendingFt8PttKeyed && !m_pendingFt8PttPrearmed)
+                restoreFtSplitAfterTx();
+        });
+    });
+}
+
 // Stage 3/4 is about to call CQ while a station the operator put in the queue (or marked "Next") in the last two minutes
 // waits: answering goes on, so the pick is worked as soon as it calls. An old, forgotten entry does not block CQ.
 void MainWindow::keepAnsweringForOperatorPick()

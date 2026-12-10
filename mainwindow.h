@@ -2747,6 +2747,10 @@ private:
     QPushButton *m_btnFt8CallerList = nullptr;
     QCheckBox *m_chkFtCqQueue = nullptr;
     QTimer m_ftCqWorkListTimer;
+    // P-34: at each slot boundary, the read-only CAT split preparation for a CQ start that Auto may decide later.
+    QTimer m_ftEarlyCatTimer;
+    void scheduleFtEarlyCatPrep();
+    void ftEarlyCatPrepTick();
     QDialog *m_ftCqDialog = nullptr;
     QTableWidget *m_ftCqTable = nullptr;
     QPushButton *m_btnFtCqAdd = nullptr, *m_btnFtCqList = nullptr, *m_btnFtCqRun = nullptr;

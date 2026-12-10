@@ -791,6 +791,10 @@ void MainWindow::setupFt8Page()
         if(m_ftCqDialog && m_ftCqDialog->isVisible()) refreshFtCqWorkListUi();
     });
     m_ftCqWorkListTimer.start();
+    m_ftEarlyCatTimer.setSingleShot(true);
+    m_ftEarlyCatTimer.setTimerType(Qt::PreciseTimer);
+    connect(&m_ftEarlyCatTimer, &QTimer::timeout, this, &MainWindow::ftEarlyCatPrepTick);
+    scheduleFtEarlyCatPrep();
     refreshFtCqWorkListUi();
     updateFt8SessionQueueUi();
     updateFt8AutoModeVisibility();
