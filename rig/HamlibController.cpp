@@ -7,6 +7,8 @@
 #include "../utils/SerialPortEndpoint.h"
 
 #include <QByteArray>
+#include <QElapsedTimer>
+#include <QJsonArray>
 #include <QTcpSocket>
 #include <QThread>
 #include <QtGlobal>
@@ -27,7 +29,19 @@
 
 #ifdef M3_WITH_HAMLIB
 namespace {
+// P-34: timed CAT I/O of single keying steps (PTT, split preparation) in the runlog, without the full Hamlib trace.
+struct CatIoCapture { QElapsedTimer timer; QJsonArray lines; };
+thread_local CatIoCapture *g_catIoCapture = nullptr;
 int diagnosticHamlibMessage(rig_debug_level_e level,rig_ptr_t,const char *format,va_list args) {
+    if (g_catIoCapture != nullptr) {
+        // Only the bytes on the wire and the frontend's retries: command text is in the hex dump lines.
+        const QString text=QString::vasprintf(format,args).trimmed();
+        const bool io=text.startsWith(QLatin1String("write_block")) || text.contains(QLatin1String("RX ")) ||
+                      text.contains(QLatin1String("retry")) || (text.size()>5 && text.at(0).isDigit() && text.at(4)==QLatin1Char(' '));
+        if (io && g_catIoCapture->lines.size()<80)
+            g_catIoCapture->lines.append(QStringLiteral("%1 %2").arg(g_catIoCapture->timer.nsecsElapsed()/1e6,0,'f',1).arg(text.left(160)));
+        return text.size();
+    }
     if (!SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug)) return 0;
     const QString text=QString::vasprintf(format,args);
     SessionDiagnostics::instance().record("hamlib.trace",{{"level",int(level)},{"message",text}});
@@ -38,9 +52,28 @@ void updateHamlibDiagnostics() {
     static std::atomic<int> current{-1};const int enabled=SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug) ? 1 : 0;
     if(current.exchange(enabled)!=enabled)rig_set_debug(enabled?RIG_DEBUG_CACHE:RIG_DEBUG_NONE);
 }
+// Captures the CAT bytes of one operation on this (CAT) thread and records them as one "cat.io" event.
+class CatIoTrace {
+public:
+    explicit CatIoTrace(const char *operation) : m_operation(operation) {
+        if (!SessionDiagnostics::instance().enabled() || g_catIoCapture != nullptr) return;
+        updateHamlibDiagnostics();
+        m_capture.timer.start(); g_catIoCapture = &m_capture; m_active = true;
+        rig_set_debug(RIG_DEBUG_TRACE);
+    }
+    ~CatIoTrace() {
+        if (!m_active) return;
+        rig_set_debug(SessionDiagnostics::instance().recordsAt(M3::LogLevel::Debug) ? RIG_DEBUG_CACHE : RIG_DEBUG_NONE);
+        g_catIoCapture = nullptr;
+        SessionDiagnostics::instance().record(QStringLiteral("cat.io"),
+            {{"operation",QString::fromLatin1(m_operation)},{"elapsed_ms",m_capture.timer.nsecsElapsed()/1e6},{"lines",m_capture.lines}});
+    }
+private:
+    const char *m_operation; CatIoCapture m_capture; bool m_active = false;
+};
 }
 #else
-namespace { void updateHamlibDiagnostics() {} }
+namespace { void updateHamlibDiagnostics() {} struct CatIoTrace { explicit CatIoTrace(const char *) {} }; }
 #endif
 
 namespace {
@@ -1218,6 +1251,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
 bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
 {
     SessionDiagnostics::instance().record("cat.beginFtSplitTx",{{"operation",operation},{"shift_hz",rfShiftHz}});
+    const CatIoTrace ioTrace("beginFtSplitTx");
     const QString op = operation.trimmed().toLower();
     if (op != QStringLiteral("rig") && op != QStringLiteral("fake_it")) {
         emitError(QStringLiteral("FT split TX requested with an invalid operation mode: %1").arg(operation));
@@ -1557,6 +1591,7 @@ bool HamlibController::setPtt(bool enabled)
 {
     updateHamlibDiagnostics();
     SessionDiagnostics::instance().record("cat.setPtt",{{"enabled",enabled}});
+    const CatIoTrace ioTrace(enabled ? "setPttOn" : "setPttOff");
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
         return setHrdPtt(enabled);
     }
