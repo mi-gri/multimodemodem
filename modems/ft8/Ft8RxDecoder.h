@@ -300,6 +300,10 @@ signals:
 
 private:
     std::unique_ptr<FtReferenceRecovery> m_referenceRecovery;
+    // P-35: narrow reference decode with a priori MyCall/DxCall around the QSO partner, first in gate and boundary.
+    std::unique_ptr<FtReferenceRecovery> m_partnerRecovery;
+    std::atomic<qint64> m_partnerFoundSlotUtcMs{0};
+    QVector<Decode> partnerRecovery(const QVector<double>&,const QDateTime&,PerfStats*,const std::function<void(const QVector<Decode>&)>&);
     std::atomic<bool> m_lateDecodeEnabled {true};
     std::atomic<bool> m_lateDecodeStop {false};
     std::unique_ptr<QThreadPool> m_latePool;   // one thread; late jobs never block the slot decoder

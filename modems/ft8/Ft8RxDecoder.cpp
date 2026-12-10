@@ -3200,6 +3200,9 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
         return decodeSlotFt4(samples, slotStartUtc, candidateCount, stats, publish);
     }
 
+    // P-35: the QSO partner first (narrow band, a priori MyCall/DxCall), published at once.
+    const QVector<Decode> partnerFirst = partnerRecovery(samples, slotStartUtc, stats, publish);
+
     using Clock = std::chrono::steady_clock;
     const auto totalStart = Clock::now();
 
@@ -4267,6 +4270,11 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     QVector<Decode> out;
     for (const CandidateDecode &pair : finalPairs) {
         out.append(pair.decode);
+    }
+    for (const Decode &partner : partnerFirst) {
+        if (std::none_of(out.cbegin(), out.cend(), [&partner](const Decode &d) {
+                return d.message.trimmed().compare(partner.message.trimmed(), Qt::CaseInsensitive) == 0; }))
+            out.append(partner);
     }
 
     if (!gateCandidateSet) recoverDriftingSignal(samples, slotStartUtc, out, stats, publish);
@@ -8358,6 +8366,50 @@ void Ft8RxDecoder::startLateReferenceRecovery(const QVector<double> &samples, co
         for (const Decode &d : fresh) emit decodeReady(d);
         emit decodeBatchFinished(slot.toMSecsSinceEpoch(), displayPhase);
     });
+}
+
+QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::partnerRecovery(const QVector<double>&samples,const QDateTime&slot,PerfStats*stats,const std::function<void(const QVector<Decode>&)>&publish)
+{
+    QVector<Decode> found;
+    const bool offline=m_offlineAnalysisActive.load()||(stats&&stats->offline);
+    const QString dxCall=m_dxCall.trimmed().toUpper();
+    if (offline || dxCall.isEmpty() || m_myCall.trimmed().isEmpty() || !m_qsoDeadlineActive.load(std::memory_order_acquire) ||
+        decodeCancellationRequested()) return found;
+    if (!m_partnerRecovery) m_partnerRecovery.reset(new FtReferenceRecovery);
+    const auto profile=Ft8Mode::profileForMode(m_modeName);
+    const qint64 slotMs0=slot.toMSecsSinceEpoch();
+    if (m_partnerFoundSlotUtcMs.load()==slotMs0) return found;   // the gate already delivered it for this slot
+    constexpr int kPartnerHalfSpanHz=80;   // the partner drifts a few Hz; AP types 3-6 cover +/-60 Hz of the marker
+    FtReferenceRecovery::Request request;
+    request.mode=m_modeName;request.myCall=m_myCall;request.dxCall=dxCall;
+    request.radioHz=m_radioFrequencyHz.load();
+    request.lowHz=qMax(m_searchLowHz,m_rxMarkerHz-kPartnerHalfSpanHz);request.highHz=qMin(m_searchHighHz,m_rxMarkerHz+kPartnerHalfSpanHz);
+    if (request.highHz<=request.lowHz) return found;
+    request.markerHz=m_rxMarkerHz;request.workers=1;request.qsoProgress=3;   // MyCall DxCall ???, RRR, 73, RR73
+    request.epoch=m_decodeGeneration.load();request.slotUtcMs=slot.toMSecsSinceEpoch();request.phase=(stats?stats->phase:QStringLiteral("boundary"))+QStringLiteral(" partner");
+    const bool gate=request.phase.startsWith(QStringLiteral("wsjtx-gate"));
+    // Bounded: the wideband decode still has to meet the reply deadline.
+    const qint64 nowMs=QDateTime::currentMSecsSinceEpoch();
+    request.deadlineUtcMs=qMin(request.slotUtcMs+profile.slotMs+(gate?-50:1100),nowMs+(profile.slotMs<=7500?350:700));
+    // Stop as soon as the partner's message is in: the wideband decode runs after this.
+    request.cancelled=[this,&found]{return decodeCancellationRequested()||!found.isEmpty();};
+    auto take=[&](const FtReferenceRecovery::Row&r) {
+        if (decodeCancellationRequested()||!r.message.contains(dxCall))return;
+        if (std::any_of(found.cbegin(),found.cend(),[&](const Decode&d){return d.message.compare(r.message,Qt::CaseInsensitive)==0;}))return;
+        if(!plausibleDeepFtMessage(r.message))return;
+        Decode d;d.message=r.message;d.frequencyHz=r.frequency;d.snrDb=r.snr;d.dt=r.dt;d.syncScore=r.quality;d.apDecode=r.method.contains(QStringLiteral("AP"),Qt::CaseInsensitive);
+        d.utc=slot.time().toString(QStringLiteral("HHmmss"));d.slotStartUtcMs=request.slotUtcMs;d.slotPeriodMs=profile.slotMs;
+        found.append(d);m_partnerFoundSlotUtcMs.store(slotMs0);if(publish)publish(QVector<Decode>{d});
+    };
+    try {
+        const auto result=m_partnerRecovery->decode(samples,request,take);
+        for(const auto&r:result.rows)take(r);
+        SessionDiagnostics::instance().record("ft.partner.finished",{{"slot_utc_ms",QString::number(request.slotUtcMs)},{"phase",request.phase},
+            {"low_hz",request.lowHz},{"high_hz",request.highHz},{"decoded",found.size()},{"elapsed_ms",result.elapsedMs},{"cutoff",result.timedOut}});
+    } catch(const std::exception&e) {
+        SessionDiagnostics::instance().record("ft.reference.error",{{"mode",m_modeName},{"error",QString::fromUtf8(e.what())}});
+    }
+    return found;
 }
 
 void Ft8RxDecoder::appendReferenceRecovery(const QVector<double>&samples,const QDateTime&slot,QVector<Decode>&out,PerfStats*stats,const std::function<void(const QVector<Decode>&)>&publish)

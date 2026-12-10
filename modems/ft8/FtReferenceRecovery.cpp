@@ -49,10 +49,10 @@ FtReferenceRecovery::Result FtReferenceRecovery::decode(const QVector<double>&sa
  const bool fresh=state->lastSlot!=r.slotUtcMs;
  for(int i=0;i<lanes;++i){if(stopped())break;
   if(is4){if(int(state->ft4.size())<=i)state->ft4.emplace_back(new MshvReference::DecoderFt4(i));auto &d=*state->ft4[i];
-   d.SetStWords(r.myCall,r.myCall,0,0,QStringLiteral("CQ"));d.SetStHisCall(r.dxCall);d.SetStDecode(utc,0,r.offline);d.SetStDecoderDeep(3);d.SetStApDecode(true);d.SetStQSOProgress(0);d.SetStTxFreq(r.markerHz);
+   d.SetStWords(r.myCall,r.myCall,0,0,QStringLiteral("CQ"));d.SetStHisCall(r.dxCall);d.SetStDecode(utc,0,r.offline);d.SetStDecoderDeep(3);d.SetStApDecode(true);d.SetStQSOProgress(r.qsoProgress);d.SetStTxFreq(r.markerHz);
   }else{if(int(state->ft8.size())<=i)state->ft8.emplace_back(new MshvReference::DecoderFt8(i));auto &d=*state->ft8[i];
    if(fresh&&state->lastSlot)d.SetEndPStaticAll();d.SetNewP(fresh);
-   d.SetStWords(r.myCall,r.myCall,0,0,QStringLiteral("CQ"));d.SetStHisCallGrid(r.dxCall,r.dxCall,QString());d.SetStDecode(utc,0,r.offline);d.SetStDecoderDeep(3);d.SetStApDecode(true);d.SetStQSOProgress(0,0);d.SetStTxFreq(r.markerHz);d.SetVarDecodeFtPar(true,r.offline?3:2,r.offline?3:2);d.Decode3intFt(false);d.SetFreqGlobal(QString::number(qRound64(r.radioHz)));
+   d.SetStWords(r.myCall,r.myCall,0,0,QStringLiteral("CQ"));d.SetStHisCallGrid(r.dxCall,r.dxCall,QString());d.SetStDecode(utc,0,r.offline);d.SetStDecoderDeep(3);d.SetStApDecode(true);d.SetStQSOProgress(r.qsoProgress,0);d.SetStTxFreq(r.markerHz);d.SetVarDecodeFtPar(true,r.offline?3:2,r.offline?3:2);d.Decode3intFt(false);d.SetFreqGlobal(QString::number(qRound64(r.radioHz)));
   }
  }
  const int ready=std::min(lanes,int(is4?state->ft4.size():state->ft8.size()));result.workers=ready;
