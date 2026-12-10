@@ -466,6 +466,17 @@ void HamlibController::configureFromSettings(const AppSettings &settings)
     configure(cfg);
 }
 
+void HamlibController::setTxAudioRoute(const QString &route)
+{
+    const QString normalized = route.trimmed().toLower();
+    if (normalized != QStringLiteral("default") && normalized != QStringLiteral("usb") && normalized != QStringLiteral("data_pkt")) return;
+    if (m_config.txAudioRoute == normalized) return;
+    // A snapshot taken for the old route before an unkeyed preparation is dropped; a running TX restores as begun.
+    if (!m_lastPtt && !m_txModeChangedByM3) restorePreTxMode();
+    m_config.txAudioRoute = normalized;
+    SessionDiagnostics::instance().record("cat.txMode", {{"route", normalized}});
+}
+
 bool HamlibController::isConnected() const
 {
     return m_backendConnected.load();

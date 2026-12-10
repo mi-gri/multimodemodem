@@ -83,6 +83,8 @@ public:
     bool pttOffConfirmed() const { return m_pttOffConfirmed; } // CAT thread only
 
 public slots:
+    // Radio mode on TX (default / usb / data_pkt) changed from the main window: no reconnect.
+    void setTxAudioRoute(const QString &route);
     bool suspendSerialPortForCw(const QString& port);
     bool resumeSerialPortAfterCw();
     bool connectRig();

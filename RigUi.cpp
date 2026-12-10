@@ -311,6 +311,16 @@ void MainWindow::updateRigControlStatusUi()
             "RX mode and receiver filter width. ~ marks a Hamlib value that may be nominal. MultiModeModem transmits RTTY and CW as audio; native FSK/CW keying is a separate radio function."));
     }
 
+    if (m_cmbRigTxMode != nullptr && m_rigTxModeRow != nullptr) {
+        m_rigTxModeRow->setVisible(hamlibBuilt && catEnabled && pttEnabled);
+        const QSignalBlocker block(m_cmbRigTxMode);
+        m_cmbRigTxMode->setItemText(0, uiText("rig_tx_mode_keep", "Unchanged"));   // language switch
+        if (auto *label = m_rigTxModeRow->findChild<QLabel *>()) label->setText(uiText("rig_tx_mode", "TX mode") + QStringLiteral(":"));
+        const int index = m_cmbRigTxMode->findData(m_settings.hamlibTxAudioRoute);
+        m_cmbRigTxMode->setCurrentIndex(index >= 0 ? index : 0);
+        m_cmbRigTxMode->setEnabled(!(m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning || m_lastRigPttOn || m_pendingFt8PttKeyed));
+    }
+
     if (m_lblRigPttStatus != nullptr) {
         QString pttText;
         if (!pttEnabled) {
