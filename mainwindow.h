@@ -2846,6 +2846,7 @@ private:
     QLabel *m_lblRigPttStatus = nullptr;
     QWidget *m_rigTxModeRow = nullptr;      // Status tab: radio mode on TX, switchable without the settings dialog
     QComboBox *m_cmbRigTxMode = nullptr;
+    QLabel *m_lblRigRxMode = nullptr;       // RX mode / filter of the rig beside the TX mode
     QGroupBox *m_grpRigReadout = nullptr;
     QWidget *m_rigReadoutWidget = nullptr;   // moved between the FT "Frequency" row and m_grpRigReadout
     QWidget *m_ftFrequencySlot = nullptr;

@@ -941,7 +941,11 @@ void MainWindow::setupCustomWidgets()
         m_rigTxModeRow = new QWidget(this);
         auto *txModeLayout = new QHBoxLayout(m_rigTxModeRow);
         txModeLayout->setContentsMargins(0, 0, 0, 0);
+        m_lblRigRxMode = new QLabel(m_rigTxModeRow);
+        m_lblRigRxMode->setObjectName(QStringLiteral("rigRxMode"));
+        txModeLayout->addWidget(m_lblRigRxMode);
         auto *txModeLabel = new QLabel(uiText("rig_tx_mode", "TX mode") + QStringLiteral(":"), m_rigTxModeRow);
+        txModeLabel->setObjectName(QStringLiteral("rigTxModeLabel"));
         m_cmbRigTxMode = new QComboBox(m_rigTxModeRow);
         m_cmbRigTxMode->setObjectName(QStringLiteral("rigTxMode"));
         m_cmbRigTxMode->addItem(uiText("rig_tx_mode_keep", "Unchanged"), QStringLiteral("default"));
@@ -952,7 +956,7 @@ void MainWindow::setupCustomWidgets()
         txModeLayout->addWidget(txModeLabel);
         txModeLayout->addWidget(m_cmbRigTxMode);
         txModeLayout->addStretch(1);
-        ui->statusTabLayout->insertWidget(1, m_rigTxModeRow);
+        // Shown in the rig readout of the Frequency area (updateRigReadout); the Status tab is hidden (U-018).
         connect(m_cmbRigTxMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
             const QString route = m_cmbRigTxMode->currentData().toString();
             if (route.isEmpty() || route == m_settings.hamlibTxAudioRoute) return;
