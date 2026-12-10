@@ -1355,6 +1355,8 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
         m_ftSplitTxVfo = static_cast<qint64>(RIG_VFO_CURR);
         m_ftSplitTxActive = true;
         syncTxDialHold();
+        // P-34: the pre-TX mode snapshot (MD/SH, ~175 ms) belongs to the preparation, not to the PTT edge.
+        if (m_config.txAudioRoute != QStringLiteral("default") && !m_lastPtt) capturePreTxMode();
         setStatus(QStringLiteral("CAT connected / FT Fake It TX prepared"));
         return true;
     }
@@ -1450,6 +1452,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     m_ftSplitPreviousTxFrequencyHz = static_cast<double>(previousTxFrequency);
     m_ftSplitTxActive = true;
     syncTxDialHold();
+    if (m_config.txAudioRoute != QStringLiteral("default") && !m_lastPtt) capturePreTxMode();
     setStatus(QStringLiteral("CAT connected / FT Rig split TX prepared"));
     return true;
 #endif
@@ -1458,6 +1461,8 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
 bool HamlibController::endFtSplitTx()
 {
     SessionDiagnostics::instance().record("cat.endFtSplitTx",{});
+    // A preparation that was never keyed (early CQ preparation unused): drop its mode snapshot, nothing was changed.
+    if (!m_lastPtt && !m_txModeChangedByM3) restorePreTxMode();
     if (!m_ftSplitTxActive) return true;
 
     const QString op = m_ftSplitTxOperation;

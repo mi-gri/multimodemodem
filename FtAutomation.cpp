@@ -578,16 +578,16 @@ void MainWindow::scheduleFtEarlyCatPrep()
 }
 
 // P-34: Auto decides a CQ start only after the boundary decode (+1.2 s); the CAT split preparation and the PTT then
-// ran one after the other and the audio could start after its deadline. When Auto is in its CQ phase with nothing
-// running and this slot is a TX slot, the split is prepared right at the boundary. Only the read-only form (Fake It
+// ran one after the other and the audio could start after its deadline. When Auto is active with nothing running
+// and this slot is a TX slot, the split (and the pre-TX mode snapshot) is prepared right at the boundary. Only the read-only form (Fake It
 // without dial shift: VFO and dial readback) is done early; nothing is keyed. Unused, it is restored after the window.
 void MainWindow::ftEarlyCatPrepTick()
 {
     scheduleFtEarlyCatPrep();
     const QString mode = (ui != nullptr && ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QString();
     if (!Ft8Mode::isFamilyMode(mode) || m_shutdownInProgress || m_offlineAnalysisActive) return;
-    if (!autoStageActive() || m_autoPlanner.phase() != M3::FtAutoPlanner::Phase::Cq ||
-        m_chkFt8CqRepeat == nullptr || !m_chkFt8CqRepeat->isChecked()) return;
+    // Stage 3/4 switches to CQ only in the tick after the boundary decode: prepare in every Auto phase.
+    if (!autoStageActive()) return;
     if (m_ftSession.qsoActive || m_ftSession.cqRepeatActive || m_txRunning || m_ftTxWorkerRunning ||
         m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_txPreparationPending || m_ft8OperatorStopLatched) return;
     if (!m_settings.hamlibCatEnabled || m_rigController == nullptr || ftSplitOperationKey() != QStringLiteral("fake_it") ||
