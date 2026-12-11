@@ -518,10 +518,14 @@ MainWindow::MainWindow(QWidget *parent)
     // restart or manual refresh.
     loadUiLanguageSetting();
     loadUiTranslationFile(m_uiLanguageCode);
+    M3StartupTrace::mark("ctor loadUiTranslationFile");
     applyUiAppearanceSettings();
+    M3StartupTrace::mark("ctor applyUiAppearanceSettings");
 
     setupUiState();
+    M3StartupTrace::mark("ctor setupUiState");
     setupCustomWidgets();
+    M3StartupTrace::mark("ctor setupCustomWidgets");
     for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx, m_txtCwRx, m_txtCwRxB}) {
         if (terminal == nullptr || terminal->document() == nullptr) continue;
         m_textTerminalGeneration.insert(terminal, 0);
@@ -539,15 +543,22 @@ MainWindow::MainWindow(QWidget *parent)
     // both Linux and Windows. Keep the main window layout native/adaptive;
     // dialog-only scaling remains available for fixed-size utility windows.
     setupHelpTooltips();
+    M3StartupTrace::mark("ctor setupHelpTooltips");
     setupProcessingConnections();
     setupUiConnections();
+    M3StartupTrace::mark("ctor setupUiConnections");
     setupCatRotatorModule();
     setupCatRotatorSideTab();
+    M3StartupTrace::mark("ctor setupCatRotatorSideTab");
     setupModeMenu();
+    M3StartupTrace::mark("ctor setupModeMenu");
     refreshQsoMaps();
+    M3StartupTrace::mark("ctor refreshQsoMaps");
     setupLanguageMenu();
+    M3StartupTrace::mark("ctor setupLanguageMenu");
     QTimer::singleShot(0, this, &MainWindow::rebuildMenuBar);
     applyUiLanguage();
+    M3StartupTrace::mark("ctor applyUiLanguage");
     M3Ui::polishCockpitWidgetTree(this);
 
     m_pttTestTimer.setSingleShot(true);
@@ -598,13 +609,16 @@ MainWindow::MainWindow(QWidget *parent)
         m_ntpClient->setEnabled(true);
     }
     updateQsoUtcFields();
+    M3StartupTrace::mark("ctor updateQsoUtcFields");
     updateFt8SlotStatus();
 
     refreshDevicesWhenProbed();
     applyPersistentSettingsToRuntime();
+    M3StartupTrace::mark("ctor applyPersistentSettingsToRuntime");
     updateWaterfallMarkers();
     updateTxPreview();
     queueLogbookIndexRebuild();
+    M3StartupTrace::mark("ctor queueLogbookIndexRebuild");
 
     // Keep mode controls scrollable; FT periods stay at the bottom of Mode.
     auto *modeScroll = new QScrollArea(ui->tabModeSettings);
@@ -626,7 +640,9 @@ MainWindow::MainWindow(QWidget *parent)
     ui->sideTabWidget->insertTab(rotatorIndex >= 0 ? rotatorIndex : ui->sideTabWidget->count(),
                                 m_tabQrz, uiText("tab_qrz", "QRZ"));
     setupWavelog();
+    M3StartupTrace::mark("ctor setupWavelog");
     setupRigReadoutPanel();
+    M3StartupTrace::mark("ctor setupRigReadoutPanel");
     QTimer::singleShot(0, this, [this]() {
         if (!m_settings.bandsConfigured)
             appendLog(uiText("bands_not_configured_log", "Bands not set up (Settings → Bands): every amateur band counts as TX allowed."));
@@ -641,6 +657,7 @@ MainWindow::MainWindow(QWidget *parent)
         updateFtUtcClockVisibility(ui->cmbMode->currentText());
     }
     updateRigReadout();
+    M3StartupTrace::mark("ctor updateRigReadout");
     m_qrzLookupPanel = new QrzLookupPanel(m_tabQrz);
     qrzLayout->addWidget(m_qrzLookupPanel, 1);
     auto refreshStation = [this] { refreshQrzStationPanel(); };
@@ -649,6 +666,7 @@ MainWindow::MainWindow(QWidget *parent)
     if (m_editFt8DxCall) connect(m_editFt8DxCall, &QLineEdit::textChanged, this, [refreshStation](const QString&) { refreshStation(); });
     connect(ui->cmbMode, &QComboBox::currentTextChanged, this, [refreshStation](const QString&) { refreshStation(); });
     refreshStation();
+    M3StartupTrace::mark("ctor refreshStation");
 
     new UpdateController(this, ui->menuHelp, [this] {
         return !m_runtimeShutdownComplete && !m_closeAwaitingLogbook &&
