@@ -2876,6 +2876,8 @@ private:
     bool m_pendingFt8PttPrearmed = false;
     bool m_pendingFt8PttKeyed = false;
     bool m_ftSplitPreparedForTx = false;
+    int m_ftSplitPreparedShiftHz = 0;    // CAT dial shift of that preparation (Fake It / Rig)
+    int m_ft8ArmedLogicalTxHz = -1;      // TX marker the armed FT waveform was built for
     bool m_ftSplitRestoreFailed = false;
     std::unique_ptr<TxModulator> m_pendingFt8PreparedModulator;
     class WeakSignalTxPreparer *m_txWaveformPreparer = nullptr;

@@ -504,17 +504,24 @@ void MainWindow::prepareFtSplitForTx(std::function<void(bool)> completion, int l
 {
     if(m_ftSplitRestoreFailed){completion(false);return;}
     const QString operation=ftSplitOperationKey();
-    if(m_ftSplitPreparedForTx || operation==QStringLiteral("none")){completion(true);return;}
-    if(!m_settings.hamlibCatEnabled || !m_rigController){completion(false);return;}
+    if(operation==QStringLiteral("none")){completion(true);return;}
     int shift=0;
     if(logicalTxHz<0)logicalTxHz=m_spinFt8TxFreq?m_spinFt8TxFreq->value():m_settings.ft8TxFrequencyHz;
     ftEffectiveTxAudioFrequency(logicalTxHz,&shift);
+    // A preparation is reused only for the same dial shift: an early one (shift 0) must not carry a plan whose
+    // TX marker needs another shift (P audit 12.12.: audio 500 Hz off the intended RF).
+    if(m_ftSplitPreparedForTx && m_ftSplitPreparedShiftHz==shift){completion(true);return;}
+    if(!m_settings.hamlibCatEnabled || !m_rigController){completion(false);return;}
+    const bool reprepare=m_ftSplitPreparedForTx;
     auto *controller=m_rigController;
     const auto requestGeneration=m_txRequestGeneration;
-    m_catCommand->request(controller,[controller,operation,shift](){return controller->beginFtSplitTx(operation,shift);},
+    m_catCommand->request(controller,[controller,operation,shift,reprepare](){
+            if(reprepare && !controller->endFtSplitTx()) return false;
+            return controller->beginFtSplitTx(operation,shift);},
         [controller](){const bool off=controller->setPtt(false); return off && controller->endFtSplitTx();},
-        [this,completion,requestGeneration](bool ok){
+        [this,completion,requestGeneration,shift](bool ok){
             m_ftSplitPreparedForTx=ok;
+            m_ftSplitPreparedShiftHz=ok?shift:0;
             if(!ok){
                 // A newer transmission plan (e.g. the reply that just arrived) cancels the preparation made for the old
                 // one: nothing failed, the new plan prepares the split itself.
@@ -1683,7 +1690,7 @@ void MainWindow::prearmFtPreparedSlotTransmit()
             return;
         }
         keyPttForTx(complete, true, latestKeyUtcMs);
-    });
+    }, m_pendingFt8TxPlan.tune ? -1 : m_ft8ArmedLogicalTxHz);   // the shift of the marker the waveform was built for
 
 }
 

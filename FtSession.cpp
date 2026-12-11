@@ -1794,6 +1794,7 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
     const QString preparedToken = m_ft8PendingTxToken;
     const auto requestGeneration = m_txRequestGeneration;
     const int logicalTxHz = m_spinFt8TxFreq ? m_spinFt8TxFreq->value() : 1500;
+    m_ft8ArmedLogicalTxHz = logicalTxHz;
     m_txWaveformPreparer->prepare(profile.modeName, txMessage,
         ftEffectiveTxAudioFrequency(logicalTxHz),
         [this, preparedToken, requestGeneration](std::unique_ptr<TxModulator> waveform, const QString &error) {
