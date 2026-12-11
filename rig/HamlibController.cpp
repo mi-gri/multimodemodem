@@ -1328,15 +1328,33 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     // Rig Split must never retune it.  A concrete VFO identity is only a hint
     // for choosing Hamlib's logical split partner; many valid backends (e.g.
     // IC-9700) intentionally do not implement rig_get_vfo().
+    const bool fakeIt = op == QStringLiteral("fake_it");
     vfo_t reportedRxVfo = RIG_VFO_CURR;
-    const int vfoRet = rig_get_vfo(rig, &reportedRxVfo);
-    if (vfoRet != RIG_OK || reportedRxVfo == RIG_VFO_NONE) {
-        reportedRxVfo = RIG_VFO_CURR;
+    if (!fakeIt) {   // P-34: Fake It retunes RIG_VFO_CURR and never uses the VFO identity (saves VS;, ~75 ms)
+        const int vfoRet = rig_get_vfo(rig, &reportedRxVfo);
+        if (vfoRet != RIG_OK || reportedRxVfo == RIG_VFO_NONE) {
+            reportedRxVfo = RIG_VFO_CURR;
+        }
     }
 
     freq_t rxFrequency = 0.0;
-    int ret = rig_get_freq(rig, RIG_VFO_CURR, &rxFrequency);
-    setTxDialReading(ret == RIG_OK && rxFrequency > 0.0 ? static_cast<double>(rxFrequency) : 0.0);
+    int ret = RIG_OK;
+    // P-34: Fake It takes a dial readback of the last 1.2 s (CAT poll, the same measurement confirmTxDialForKeying
+    // accepts) instead of asking again (FA;, ~135 ms before the CQ start). Older, held or unconfirmed: read now.
+    double recentDial = 0.0;
+    if (fakeIt && !m_lastPtt) {
+        const QMutexLocker lock(&m_txDialMutex);
+        const auto now = std::chrono::steady_clock::now();
+        if (!m_txDialHold && !m_txDialNeedsReadback && m_txDialHz > 0.0 && m_txDialHz == m_lastFrequencyHz &&
+            m_txDialValidUntil - txDialValidity() + std::chrono::milliseconds(1200) > now)
+            recentDial = m_txDialHz;
+    }
+    if (recentDial > 0.0) {
+        rxFrequency = static_cast<freq_t>(recentDial);
+    } else {
+        ret = rig_get_freq(rig, RIG_VFO_CURR, &rxFrequency);
+        setTxDialReading(ret == RIG_OK && rxFrequency > 0.0 ? static_cast<double>(rxFrequency) : 0.0);
+    }
     if (ret != RIG_OK || rxFrequency <= 0.0) {
         emitError(QStringLiteral("FT split TX could not read the current RX frequency: %1")
                       .arg(QString::fromLocal8Bit(rigerror(ret))));
