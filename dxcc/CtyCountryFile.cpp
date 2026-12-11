@@ -242,15 +242,21 @@ bool CtyCountryFile::loadFromFile(const QString &path)
         e.utcOffset = f.value(8).toDouble();
         e.referenceGrid = gridFromLonLat(e.longitude, e.latitude, 6);
 
-        const QStringList tokens = f.value(9).split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+        // P-28: compiled once; building two expressions for each of the ~25000 tokens cost ~1.7 s at startup.
+        static const QRegularExpression whitespace(QStringLiteral("\\s+"));
+        static const QRegularExpression cqZone(QStringLiteral("\\(([0-9]+)\\)"));
+        static const QRegularExpression ituZone(QStringLiteral("\\[([0-9]+)\\]"));
+        const QStringList tokens = f.value(9).split(whitespace, Qt::SkipEmptyParts);
         for (const QString &raw : tokens) {
             QString t = cleanPrefixToken(raw);
             if (t.isEmpty()) {
                 continue;
             }
-            const auto cq = QRegularExpression(QStringLiteral("\\(([0-9]+)\\)")).match(raw);
-            const auto itu = QRegularExpression(QStringLiteral("\\[([0-9]+)\\]")).match(raw);
-            if (cq.hasMatch() || itu.hasMatch()) m_zoneOverrides.insert(t, qMakePair(cq.captured(1).toInt(), itu.captured(1).toInt()));
+            if (raw.contains(QLatin1Char('(')) || raw.contains(QLatin1Char('['))) {
+                const auto cq = cqZone.match(raw);
+                const auto itu = ituZone.match(raw);
+                if (cq.hasMatch() || itu.hasMatch()) m_zoneOverrides.insert(t, qMakePair(cq.captured(1).toInt(), itu.captured(1).toInt()));
+            }
             if (t.startsWith('=')) {
                 t.remove(0, 1);
                 // country-files.com marks the file version as "=VERyyyymmdd".
