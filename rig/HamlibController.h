@@ -201,6 +201,8 @@ private:
     // controller. While active, normal CAT frequency polling/writes are
     // suppressed so the temporary TX dial never leaks into the RX/band UI.
     bool m_ftSplitTxActive = false;
+    // P audit 12.12.: last moment the Fake It TX dial was confirmed by the rig itself (validated set or fresh read).
+    std::chrono::steady_clock::time_point m_ftSplitDialVerifiedAt{};
     QString m_ftSplitTxOperation;
     double m_ftSplitRxFrequencyHz = 0.0;
     double m_ftSplitTxFrequencyHz = 0.0;

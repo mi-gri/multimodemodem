@@ -34,10 +34,14 @@ struct CatIoCapture { QElapsedTimer timer; QJsonArray lines; };
 thread_local CatIoCapture *g_catIoCapture = nullptr;
 int diagnosticHamlibMessage(rig_debug_level_e level,rig_ptr_t,const char *format,va_list args) {
     if (g_catIoCapture != nullptr) {
-        // Only the bytes on the wire and the frontend's retries: command text is in the hex dump lines.
+        // Only the bytes on the wire and the frontend's retries: command text is in the hex dump lines. The format string
+        // is checked first, so the many other TRACE/VERBOSE lines of the call are never formatted (P audit 12.12.).
+        const char *f = format != nullptr ? format : "";
+        if (std::strcmp(f, "%s\n") != 0 && std::strstr(f, "write_block") == nullptr && std::strstr(f, "RX ") == nullptr &&
+            std::strstr(f, "retry") == nullptr && std::strstr(f, "cache hit") == nullptr) return 0;
         const QString text=QString::vasprintf(format,args).trimmed();
         const bool io=text.startsWith(QLatin1String("write_block")) || text.contains(QLatin1String("RX ")) ||
-                      text.contains(QLatin1String("retry")) || (text.size()>5 && text.at(0).isDigit() && text.at(4)==QLatin1Char(' '));
+                      text.contains(QLatin1String("retry")) || text.contains(QLatin1String("cache hit")) || (text.size()>5 && text.at(0).isDigit() && text.at(4)==QLatin1Char(' '));
         if (io && g_catIoCapture->lines.size()<80)
             g_catIoCapture->lines.append(QStringLiteral("%1 %2").arg(g_catIoCapture->timer.nsecsElapsed()/1e6,0,'f',1).arg(text.left(160)));
         return text.size();
@@ -521,6 +525,27 @@ void HamlibController::syncTxDialHold()
 bool HamlibController::confirmTxDialForKeying(double authorizedDial)
 {
     if (authorizedDial <= 0.0) return false;
+#ifdef M3_WITH_HAMLIB
+    // Fake It prepared (possibly early, from a poll value): the dial held since then is not a measurement. Unless the rig
+    // confirmed the TX dial in the last 300 ms, read it now; a change made at the rig refuses the keying (P audit 12.12.).
+    if (m_ftSplitTxActive && m_ftSplitTxOperation == QStringLiteral("fake_it") && !m_lastPtt && m_rig != nullptr &&
+        std::chrono::steady_clock::now() - m_ftSplitDialVerifiedAt > std::chrono::milliseconds(300)) {
+        const CatIoTrace ioTrace("confirmTxDial");
+        RIG *rig = static_cast<RIG *>(m_rig);
+        freq_t now = 0.0;
+        // Hamlib's poll routine resets the frequency cache to its poll interval (1 s): bypass it for this one read.
+        const int cacheMs = rig_get_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ);
+        rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, 0);
+        const int ret = rig_get_freq(rig, RIG_VFO_CURR, &now);
+        rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, cacheMs);
+        if (ret != RIG_OK || now <= 0.0 || std::abs(static_cast<double>(now) - m_ftSplitTxFrequencyHz) >= 1.0) {
+            SessionDiagnostics::instance().record("cat.dial.mismatch", {{"expected_hz", m_ftSplitTxFrequencyHz}, {"read_hz", static_cast<double>(now)}, {"ret", ret}});
+            emitError(QStringLiteral("TX/PTT refused: the rig dial is not the prepared TX frequency (changed at the rig or no answer)."));
+            return false;
+        }
+        m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();
+    }
+#endif
     bool needsReadback = false;
     {
         const QMutexLocker lock(&m_txDialMutex);
@@ -1349,11 +1374,13 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
             m_txDialValidUntil - txDialValidity() + std::chrono::milliseconds(1200) > now)
             recentDial = m_txDialHz;
     }
+    bool dialReadNow = false;
     if (recentDial > 0.0) {
         rxFrequency = static_cast<freq_t>(recentDial);
     } else {
         ret = rig_get_freq(rig, RIG_VFO_CURR, &rxFrequency);
         setTxDialReading(ret == RIG_OK && rxFrequency > 0.0 ? static_cast<double>(rxFrequency) : 0.0);
+        dialReadNow = ret == RIG_OK && rxFrequency > 0.0;
     }
     if (ret != RIG_OK || rxFrequency <= 0.0) {
         emitError(QStringLiteral("FT split TX could not read the current RX frequency: %1")
@@ -1369,6 +1396,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     if (op == QStringLiteral("fake_it")) {
         // WSJT-X/JTDX Fake It: deliberately retune the current RX VFO only for
         // the TX interval, then restore the exact RX frequency after PTT OFF.
+        m_ftSplitDialVerifiedAt = {};
         if (rfShiftHz != 0) {
             ret = setFrequencyRetrying(rig, RIG_VFO_CURR, targetFrequency); // IC8TEM: retries
             if (ret != RIG_OK) {
@@ -1376,6 +1404,9 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
                               .arg(QString::fromLocal8Bit(rigerror(ret))));
                 return false;
             }
+            m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();   // the set is validated by a readback
+        } else if (dialReadNow) {
+            m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();
         }
         m_ftSplitTxOperation = op;
         m_ftSplitRxFrequencyHz = static_cast<double>(rxFrequency);
@@ -1539,7 +1570,11 @@ bool HamlibController::endFtSplitTx()
         RIG *rig = static_cast<RIG *>(m_rig);
 
         if (op == QStringLiteral("fake_it")) {
-            const int ret = setFrequencyRetrying(rig, RIG_VFO_CURR, static_cast<freq_t>(m_ftSplitRxFrequencyHz)); // IC8TEM: retries
+            // Only undo an own retune: without a dial shift the RX dial was never changed, and writing the old value back
+            // would undo a manual change at the rig (P audit 12.12.).
+            const bool retuned = m_ftSplitTxFrequencyHz > 0.0 && m_ftSplitTxFrequencyHz != m_ftSplitRxFrequencyHz;
+            const int ret = retuned ? setFrequencyRetrying(rig, RIG_VFO_CURR, static_cast<freq_t>(m_ftSplitRxFrequencyHz)) // IC8TEM: retries
+                                    : RIG_OK;
             if (ret != RIG_OK) {
                 emitError(QStringLiteral("FT Fake It could not restore the RX frequency after TX: %1")
                               .arg(QString::fromLocal8Bit(rigerror(ret))));
