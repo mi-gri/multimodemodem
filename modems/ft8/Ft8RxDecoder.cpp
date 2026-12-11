@@ -3201,10 +3201,9 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::decodeSlot(const QVector<double> &sa
     }
 
     // P-35: the QSO partner first (narrow band, a priori MyCall/DxCall), published at once.
-    const QVector<Decode> partnerFirst = partnerRecovery(samples, slotStartUtc, stats, publish);
-
     using Clock = std::chrono::steady_clock;
-    const auto totalStart = Clock::now();
+    const auto totalStart = Clock::now();   // includes the partner pass: one budget for both (P audit 12.12.)
+    const QVector<Decode> partnerFirst = partnerRecovery(samples, slotStartUtc, stats, publish);
 
     struct CandidateDecode
     {
@@ -8393,8 +8392,23 @@ QVector<Ft8RxDecoder::Decode> Ft8RxDecoder::partnerRecovery(const QVector<double
     request.deadlineUtcMs=qMin(request.slotUtcMs+profile.slotMs+(gate?-50:1100),nowMs+(profile.slotMs<=7500?350:700));
     // Stop as soon as the partner's message is in: the wideband decode runs after this.
     request.cancelled=[this,&found]{return decodeCancellationRequested()||!found.isEmpty();};
+    // Only the partner's message to me ends the pass and marks the slot: "MYCALL DXCALL ...", not a CQ of the partner
+    // or its reply to a third station (P audit 12.12.).
+    const QString myCall=m_myCall.trimmed().toUpper();
+    auto toMeFromPartner=[&myCall,&dxCall](const QString&message) {
+        const QStringList w=message.trimmed().toUpper().split(QLatin1Char(' '),Qt::SkipEmptyParts);
+        if (w.size()<2) return false;
+        auto bare=[](QString c){c.remove(QLatin1Char('<'));c.remove(QLatin1Char('>'));return c;};
+        auto same=[](const QString&a,const QString&b){
+            if (a==b) return true;
+            const QStringList pa=a.split(QLatin1Char('/'),Qt::SkipEmptyParts), pb=b.split(QLatin1Char('/'),Qt::SkipEmptyParts);
+            for (const QString&x:pa) if (x.size()>=3 && pb.contains(x)) return true;
+            return false;
+        };
+        return same(bare(w.at(0)),myCall) && same(bare(w.at(1)),dxCall);
+    };
     auto take=[&](const FtReferenceRecovery::Row&r) {
-        if (decodeCancellationRequested()||!r.message.contains(dxCall))return;
+        if (decodeCancellationRequested()||!toMeFromPartner(r.message))return;
         if (std::any_of(found.cbegin(),found.cend(),[&](const Decode&d){return d.message.compare(r.message,Qt::CaseInsensitive)==0;}))return;
         if(!plausibleDeepFtMessage(r.message))return;
         Decode d;d.message=r.message;d.frequencyHz=r.frequency;d.snrDb=r.snr;d.dt=r.dt;d.syncScore=r.quality;d.apDecode=r.method.contains(QStringLiteral("AP"),Qt::CaseInsensitive);
