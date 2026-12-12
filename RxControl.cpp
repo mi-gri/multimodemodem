@@ -618,6 +618,11 @@ void MainWindow::handleModeChanged(const QString &modeName)
         if (m_rxRunning && m_ftCallerQueueMode != ftPerfModeName)
             discardFtSlotsAfterChange(QStringLiteral("mode_change"), 0);
         if (!m_ftCallerQueueMode.isEmpty() && m_ftCallerQueueMode != ftPerfModeName) {
+            // U-017: FT8 <-> FT4 ends the QSO and every armed or deferred plan of the old mode as leaving FT does.
+            // An FT8 retry armed before the switch was otherwise keyed in FT4 with the FT8 waveform (no audio) and
+            // then repeated in FT4 although Auto had paused.
+            if (m_ftSession.qsoActive || m_ftSession.cqRepeatActive || m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan)
+                stopFt8Sequencer(QStringLiteral("FT mode changed"));
             clearFt8CallerQueue(QStringLiteral("FT mode changed"));
             m_workQueue.removeSource(M3::QueueSource::AutoCq); m_workQueue.removeSource(M3::QueueSource::Manual); m_ft8AutoCqBusySlots.clear(); persistFtQueueKeeps(); refreshFtCqWorkListUi();
         }
