@@ -2847,6 +2847,11 @@ private:
     QWidget *m_rigTxModeRow = nullptr;      // Status tab: radio mode on TX, switchable without the settings dialog
     QComboBox *m_cmbRigTxMode = nullptr;
     QLabel *m_lblRigRxMode = nullptr;       // RX mode / filter of the rig beside the TX mode
+    // U-019: a lost CAT link is shown permanently in the status bar and pauses Auto until the operator resumes.
+    QLabel *m_lblCatLinkLost = nullptr;
+    bool m_autoPausedByCatLoss = false;
+    void handleCatLinkLost(const QString &reason);
+    void handleCatLinkRestored();
     QGroupBox *m_grpRigReadout = nullptr;
     QWidget *m_rigReadoutWidget = nullptr;   // moved between the FT "Frequency" row and m_grpRigReadout
     QWidget *m_ftFrequencySlot = nullptr;

@@ -78,6 +78,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QStatusBar>
 #include <QMetaType>
 #include <QTabWidget>
 #include <QTabBar>
@@ -930,4 +931,38 @@ void MainWindow::applyRigPassbandForWaterfall()
     QMetaObject::invokeMethod(m_rigController, [controller = m_rigController, widthHz]() {
         controller->setDataPassbandHz(widthHz);
     }, Qt::QueuedConnection);
+}
+
+void MainWindow::handleCatLinkLost(const QString &reason)
+{
+    if (m_lblCatLinkLost == nullptr) {
+        m_lblCatLinkLost = new QLabel(this);
+        m_lblCatLinkLost->setObjectName(QStringLiteral("catLinkLost"));
+        m_lblCatLinkLost->setStyleSheet(QStringLiteral("QLabel { font-weight: 600; padding: 1px 6px; }"));
+        M3Ui::setSemanticRole(m_lblCatLinkLost, QStringLiteral("negative"));
+        statusBar()->addPermanentWidget(m_lblCatLinkLost);
+    }
+    const QString text = uiText("cat_link_lost_status", "CAT connection lost: the radio does not answer (%1). Check USB cable, interface and radio.")
+                             .arg(reason.trimmed().isEmpty() ? QStringLiteral("-") : reason.trimmed());
+    m_lblCatLinkLost->setText(text);
+    m_lblCatLinkLost->setToolTip(text);
+    m_lblCatLinkLost->show();
+    appendLog(text, M3::LogLevel::Error);
+    m_rigCatConnected = false;
+    if (m_ft8AutoModeEnabled && !m_autoStagePaused) {
+        pauseAutoStage(uiText("cat_link_lost_reason", "CAT connection lost"), true);
+        m_autoPausedByCatLoss = m_autoStagePaused;
+    }
+    QApplication::alert(this);   // taskbar attention while the window is in the background
+    updateRigControlStatusUi();
+}
+
+void MainWindow::handleCatLinkRestored()
+{
+    if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();
+    appendLog(m_autoPausedByCatLoss
+                  ? uiText("cat_link_restored_auto_log", "CAT connection restored. Auto stays paused: select the stage again to continue.")
+                  : uiText("cat_link_restored_log", "CAT connection restored."));
+    m_autoPausedByCatLoss = false;
+    updateRigControlStatusUi();
 }

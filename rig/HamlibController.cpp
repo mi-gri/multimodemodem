@@ -343,6 +343,9 @@ void HamlibController::configure(const Config &config)
     if (m_cwPortSuspended) {
         emitError(QStringLiteral("CAT settings cannot change while its serial port is reserved for CW KEY.")); return;
     }
+    // New CAT settings start a fresh link watch; with CAT switched off a lost link is no longer reported.
+    m_catFailureTimes.clear();
+    if (m_catLostReported) { m_catLostReported = false; emit catLinkRestored(); }
     const bool oldHrd = isHamRadioDeluxeModel(m_config.rigModel);
     const bool newHrd = isHamRadioDeluxeModel(config.rigModel);
     const bool needReconnect = (m_config.catEnabled != config.catEnabled) ||
@@ -844,7 +847,7 @@ void HamlibController::pollNow()
     }
 
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
-        pollHrd();
+        noteCatPollResult(pollHrd(), QStringLiteral("HRD"));
         return;
     }
 
@@ -852,9 +855,11 @@ void HamlibController::pollNow()
     return;
 #else
     if (m_rig == nullptr && !connectRig()) {
+        noteCatPollResult(false, QStringLiteral("CAT connection could not be opened"));
         return;
     }
     if (m_rig == nullptr) {
+        noteCatPollResult(false, QStringLiteral("CAT connection could not be opened"));
         return;
     }
 
@@ -886,6 +891,7 @@ void HamlibController::pollNow()
             emit frequencyChanged(hz);
         }
         setStatus(QStringLiteral("CAT connected"));
+        noteCatPollResult(true);
     } else {
         setTxDialReading(0.0);
         if (freqRet != RIG_OK) {
@@ -893,6 +899,7 @@ void HamlibController::pollNow()
                           .arg(QString::fromLocal8Bit(rigerror(freqRet))));
         }
         setStatus(QStringLiteral("CAT frequency error"));
+        noteCatPollResult(false, freqRet != RIG_OK ? QString::fromLocal8Bit(rigerror(freqRet)) : QStringLiteral("no frequency"));
     }
 
     if (m_externalTransmit) pollTxMeters();
@@ -2444,6 +2451,33 @@ int HamlibController::hrdFindButton(const QStringList &patterns) const
         }
     }
     return -1;
+}
+
+// U-019: two failed polls within 60 s report the CAT link as lost, once; 5 s without a failure report it back.
+// Not "in a row": Hamlib answers polls from its 1 s frequency cache, so successes alternate with failures while the
+// rig is silent, and each failure already waited through Hamlib's timeouts and retries (10-17 s with the FTX-1).
+// A single failure stays a log line as before.
+void HamlibController::noteCatPollResult(bool ok, const QString &reason)
+{
+    constexpr qint64 kWindowMs = 60000, kRecoverMs = 5000;
+    constexpr int kLostAfterFailures = 2;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (!ok) {
+        m_catFailureTimes.append(now);
+        while (!m_catFailureTimes.isEmpty() && now - m_catFailureTimes.first() > kWindowMs) m_catFailureTimes.removeFirst();
+        if (m_catFailureTimes.size() >= kLostAfterFailures && !m_catLostReported) {
+            m_catLostReported = true;
+            SessionDiagnostics::instance().record("cat.link", {{"state", "lost"}, {"reason", reason}, {"failures", m_catFailureTimes.size()}});
+            emit catLinkLost(reason);
+        }
+        return;
+    }
+    if (m_catLostReported && (m_catFailureTimes.isEmpty() || now - m_catFailureTimes.last() >= kRecoverMs)) {
+        m_catLostReported = false;
+        m_catFailureTimes.clear();
+        SessionDiagnostics::instance().record("cat.link", {{"state", "restored"}});
+        emit catLinkRestored();
+    }
 }
 
 void HamlibController::setStatus(const QString &status)

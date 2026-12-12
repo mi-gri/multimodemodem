@@ -124,10 +124,16 @@ signals:
     // poll interval; transmitting=false repeats the last reading after TX.
     // watts < 0 or swr < 1 means the rig does not report that value.
     void txMetersChanged(bool transmitting, double watts, double swr, double alc);
+    // U-019: the CAT link stopped answering (several polls in a row failed) / answers again.
+    void catLinkLost(const QString &reason);
+    void catLinkRestored();
 
 private:
     void setStatus(const QString &status);
     void emitError(const QString &message);
+    void noteCatPollResult(bool ok, const QString &reason = QString());
+    QVector<qint64> m_catFailureTimes;   // failed polls of the last 60 s (UTC ms)
+    bool m_catLostReported = false;
     bool prepareDigitalTxAudioRoute();
     bool forceUsbMode(bool required);
     bool forceDataUsbMode(bool required);
