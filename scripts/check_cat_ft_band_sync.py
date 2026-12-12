@@ -32,10 +32,10 @@ all_relevant = "\n".join(
 
 checks = {
     "startup applies saved CAT settings": (
-        # Serial ports are listed synchronously before the settings apply;
-        # only the audio lists wait for the background probe.
+        # Qt 6: serial ports and audio lists are filled synchronously (refreshDevices) before the settings apply.
         "refreshDevicesWhenProbed();\n    applyPersistentSettingsToRuntime();" in main
-        and "    populateSerialPorts();\n    selectComboByBackendName(ui->cmbPttPort, m_settings.pttPortName);\n    QPointer<MainWindow> self(this);" in main
+        and "void MainWindow::refreshDevicesWhenProbed()\n{\n    refreshDevices();\n}" in main
+        and "    populateSerialPorts();\n\n    selectComboByBackendName(ui->cmbAudioInput" in main
         and "if (catChanged) {\n        invokeRigConfigureFromSettings();" in main
     ),
     "saved CAT settings auto-connect when enabled": (

@@ -43,8 +43,6 @@ inline int runLinuxPortableRuntimeRegression()
                       "Item { property var point: QtPositioning.coordinate(0, 0); Plugin { name: \"osm\" } }", QUrl());
     QScopedPointer<QObject> object(component.create());
     if (!object) { out << "FAIL QML map imports: " << component.errorString() << '\n'; ok = false; }
-#elif QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    out << "FAIL portable release lacks Qt Location support\n"; ok = false;
 #endif
     out << (ok ? "PASS" : "FAIL") << " portable Qt plugins, QML and TLS runtime\n";
     return ok ? 0 : 1;

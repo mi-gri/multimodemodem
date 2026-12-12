@@ -88,11 +88,7 @@ const QRegularExpression &tokensRe()
 
 QStringList splitWords(const QString &text)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     return text.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-#else
-    return text.split(QLatin1Char(' '), QString::SkipEmptyParts);
-#endif
 }
 
 bool hasDigit(const QString &s)

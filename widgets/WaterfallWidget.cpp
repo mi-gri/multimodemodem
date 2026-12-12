@@ -621,11 +621,7 @@ double WaterfallWidget::frequencyAtMouseEvent(const QMouseEvent *event) const
     if (event == nullptr) {
         return 0.0;
     }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QPoint pos = event->position().toPoint();
-#else
-    const QPoint pos = event->pos();
-#endif
     return (m_scrollDirection == ScrollDirection::Right)
                ? yToFrequency(pos.y())
                : xToFrequency(pos.x());
@@ -651,11 +647,7 @@ void WaterfallWidget::mousePressEvent(QMouseEvent *event)
     if (m_scrollDirection == ScrollDirection::Down &&
         event->button() == Qt::MiddleButton) {
         m_frequencyPanning = true;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         m_panStartPos = event->position().toPoint();
-#else
-        m_panStartPos = event->pos();
-#endif
         m_panStartMinHz = visibleMinHz();
         m_panStartMaxHz = visibleMaxHz();
         setCursor(Qt::ClosedHandCursor);
@@ -721,11 +713,7 @@ void WaterfallWidget::mouseMoveEvent(QMouseEvent *event)
         QOpenGLWidget::mouseMoveEvent(event);
         return;
     }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QPoint pos = event->position().toPoint();
-#else
-    const QPoint pos = event->pos();
-#endif
     const int dx = pos.x() - m_panStartPos.x();
     const double span = m_panStartMaxHz - m_panStartMinHz;
     const double deltaHz = -static_cast<double>(dx) * span /
@@ -774,11 +762,7 @@ void WaterfallWidget::wheelEvent(QWheelEvent *event)
         const int wheel = delta.x() != 0 ? delta.x() : delta.y();
         panFrequency(-static_cast<double>(wheel) / 120.0 * 0.10 * span);
     } else if (delta.y() != 0) {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
         const int x = qRound(event->position().x());
-#else
-        const int x = event->pos().x();
-#endif
         const double anchorHz = xToFrequency(x);
         const double steps = static_cast<double>(delta.y()) / 120.0;
         zoomAt(anchorHz, std::pow(1.22, -steps));
@@ -849,11 +833,7 @@ void WaterfallWidget::drawFrequencyScale(QPainter &painter)
             painter.setPen(gridColor);
             painter.drawLine(0, y, qMax(0, sideLeft - 1), y);
             const QString label = QString::number(qRound(freq)) + " Hz";
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
             const int textWidth = fm.horizontalAdvance(label);
-#else
-            const int textWidth = fm.width(label);
-#endif
             const int labelHeight = fm.height() + (labelPaddingY * 2);
             QRect labelRect(qMax(2, width() - textWidth - (labelPaddingX * 2) - 3),
                             qBound(2, y - labelHeight / 2, qMax(2, height() - labelHeight - 2)),
@@ -901,11 +881,7 @@ void WaterfallWidget::drawFrequencyScale(QPainter &painter)
 
         const QString label = QString::number(qRound(freq)) + " Hz";
 
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
         const int textWidth = fm.horizontalAdvance(label);
-#else
-        const int textWidth = fm.width(label);
-#endif
 
         int labelLeft = x + 3;
 
@@ -947,11 +923,7 @@ void WaterfallWidget::drawFrequencyScale(QPainter &painter)
             .arg(zoom, 0, 'f', zoom < 10.0 ? 1 : 0)
             .arg(qRound(visibleMinHz()))
             .arg(qRound(visibleMaxHz()));
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
         const int zoomWidth = fm.horizontalAdvance(zoomLabel);
-#else
-        const int zoomWidth = fm.width(zoomLabel);
-#endif
         const QRect zoomRect(qMax(2, width() - zoomWidth - 12),
                              bandTop + 2,
                              zoomWidth + 8,
@@ -1014,11 +986,7 @@ void WaterfallWidget::drawMarkers(QPainter &painter)
             painter.setPen(markerPen);
             painter.drawLine(0, y, qMax(0, width() - rightScaleBandWidth() - 1), y);
             if (!marker.label.trimmed().isEmpty()) {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
                 const int textWidth = fm.horizontalAdvance(marker.label);
-#else
-                const int textWidth = fm.width(marker.label);
-#endif
                 const int labelLeft = 4 + ((visibleLabelIndex % 2) * (textWidth + 14));
                 QRect labelRect(labelLeft,
                                 qBound(2, y - labelHeight - 2, qMax(2, height() - labelHeight - 2)),
@@ -1082,11 +1050,7 @@ void WaterfallWidget::drawMarkers(QPainter &painter)
         }
 
         if (!marker.label.trimmed().isEmpty()) {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
             const int textWidth = fm.horizontalAdvance(marker.label);
-#else
-            const int textWidth = fm.width(marker.label);
-#endif
 
             int labelLeft = x + 4;
 
@@ -1158,11 +1122,7 @@ void WaterfallWidget::drawTextOverlays(QPainter &painter)
         s.x2 = frequencyToX(overlay.frequencyHz + bw);
         s.overlay = &overlay;
         shown.push_back(s);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
         const int textWidth = fm.horizontalAdvance(overlay.label);
-#else
-        const int textWidth = fm.width(overlay.label);
-#endif
         boxes.push_back(cq_spots::Box {(s.x1 + s.x2) / 2, textWidth + 4});
     }
     if (shown.empty()) {
@@ -1240,11 +1200,7 @@ void WaterfallWidget::drawVerticalTextTrails(QPainter &painter)
         }
 
         const int x = frequencyToX(glyph.frequencyHz);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)
         const int textWidth = fm.horizontalAdvance(glyph.text);
-#else
-        const int textWidth = fm.width(glyph.text);
-#endif
         const int labelWidth = textWidth + (paddingX * 2);
 
         // RTTY's single live stream belongs exactly between its Mark and Space

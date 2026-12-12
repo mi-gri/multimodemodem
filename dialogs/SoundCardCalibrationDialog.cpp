@@ -45,19 +45,11 @@
 #include <QtGlobal>
 #include <QtMath>
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QAudioSource>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#include <QAudioFormat>
-#include <QAudioInput>
-#include <QAudioOutput>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -141,7 +133,6 @@ QString readProcessText(const QString &program, const QStringList &arguments, in
            QString::fromLocal8Bit(process.readAllStandardError());
 }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
 QAudioDevice selectInputDevice(const QString &deviceName)
 {
@@ -197,61 +188,6 @@ bool makeInt16MonoFormat(const QAudioDevice &device,
     return true;
 }
 
-#else
-
-QAudioDeviceInfo selectInputDevice(const QString &deviceName)
-{
-    QAudioDeviceInfo selected = QAudioDeviceInfo::defaultInputDevice();
-    const QList<QAudioDeviceInfo> devices = AudioDeviceCache::devices(QAudio::AudioInput);
-    for (const QAudioDeviceInfo &device : devices) {
-        if (device.deviceName() == deviceName) {
-            selected = device;
-            break;
-        }
-    }
-    return selected;
-}
-
-QAudioDeviceInfo selectOutputDevice(const QString &deviceName)
-{
-    QAudioDeviceInfo selected = QAudioDeviceInfo::defaultOutputDevice();
-    const QList<QAudioDeviceInfo> devices = AudioDeviceCache::devices(QAudio::AudioOutput);
-    for (const QAudioDeviceInfo &device : devices) {
-        if (device.deviceName() == deviceName) {
-            selected = device;
-            break;
-        }
-    }
-    return selected;
-}
-
-bool makeInt16MonoFormat(const QAudioDeviceInfo &device,
-                         int requestedSampleRate,
-                         QAudioFormat &format,
-                         QString &error)
-{
-    format = QAudioFormat();
-    format.setSampleRate(requestedSampleRate);
-    format.setChannelCount(1);
-    format.setSampleSize(16);
-    format.setCodec(QStringLiteral("audio/pcm"));
-    format.setByteOrder(QAudioFormat::LittleEndian);
-    format.setSampleType(QAudioFormat::SignedInt);
-
-    if (!device.isFormatSupported(format)) {
-        format = device.nearestFormat(format);
-    }
-
-    if (format.sampleRate() <= 0 || format.channelCount() <= 0 ||
-        format.sampleSize() != 16 || format.sampleType() != QAudioFormat::SignedInt) {
-        error = QStringLiteral("Selected device does not support signed 16-bit PCM calibration.");
-        return false;
-    }
-
-    return true;
-}
-
-#endif
 
 } // namespace
 
@@ -733,11 +669,7 @@ SoundCardCalibrationDialog::MeasurementResult SoundCardCalibrationDialog::measur
 {
     MeasurementResult result;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioDevice audioDevice = selectInputDevice(m_settings.audioInputName);
-#else
-    QAudioDeviceInfo audioDevice = selectInputDevice(m_settings.audioInputName);
-#endif
 
     QAudioFormat format;
     QString error;
@@ -749,15 +681,9 @@ SoundCardCalibrationDialog::MeasurementResult SoundCardCalibrationDialog::measur
     const int bytesPerFrame = qMax(1, format.channelCount() * static_cast<int>(sizeof(qint16)));
     const int bufferFrames = qMax(1024, format.sampleRate() / 10);
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioSource audioInput(audioDevice, format, this);
     audioInput.setBufferSize(bufferFrames * bytesPerFrame);
     QIODevice *device = audioInput.start();
-#else
-    QAudioInput audioInput(audioDevice, format, this);
-    audioInput.setBufferSize(bufferFrames * bytesPerFrame);
-    QIODevice *device = audioInput.start();
-#endif
 
     if (device == nullptr) {
         result.message = L(QStringLiteral("Unable to start selected RX input device."));
@@ -886,11 +812,7 @@ SoundCardCalibrationDialog::MeasurementResult SoundCardCalibrationDialog::measur
 {
     MeasurementResult result;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioDevice audioDevice = selectOutputDevice(m_settings.audioOutputName);
-#else
-    QAudioDeviceInfo audioDevice = selectOutputDevice(m_settings.audioOutputName);
-#endif
 
     QAudioFormat format;
     QString error;
@@ -904,15 +826,9 @@ SoundCardCalibrationDialog::MeasurementResult SoundCardCalibrationDialog::measur
     const int bufferFrames = qMax(1024, format.sampleRate() / 10);
     const int periodFrames = qMax(256, format.sampleRate() / 50);
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioSink audioOutput(audioDevice, format, this);
     audioOutput.setBufferSize(bufferFrames * bytesPerFrame);
     QIODevice *device = audioOutput.start();
-#else
-    QAudioOutput audioOutput(audioDevice, format, this);
-    audioOutput.setBufferSize(bufferFrames * bytesPerFrame);
-    QIODevice *device = audioOutput.start();
-#endif
 
     if (device == nullptr) {
         result.message = L(QStringLiteral("Unable to start selected TX output device."));

@@ -194,13 +194,8 @@
 #include <QKeySequence>
 #include <QtMath>
 #include <cstring>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 #include "widgets/LedVuMeterWidget.h"
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
 
@@ -3879,11 +3874,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         if (event->type() == QEvent::MouseButtonPress) {
             auto *mouse = static_cast<QMouseEvent *>(event);
             if (mouse->button() == Qt::LeftButton) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 selectRigDigit(rigDigitPowerAt(mouse->position().x()));
-#else
-                selectRigDigit(rigDigitPowerAt(mouse->pos().x()));
-#endif
                 m_lcdRigReadoutFrequency->setFocus(Qt::MouseFocusReason);
                 return true;
             }
@@ -3913,11 +3904,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             terminal == m_txtMfskRx || terminal == m_txtCwRx || terminal == m_txtCwRxB) {
             auto *mouse = static_cast<QMouseEvent *>(event);
             if (mouse != nullptr && mouse->button() == Qt::LeftButton) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
                 const QPoint pos = mouse->position().toPoint();
-#else
-                const QPoint pos = mouse->pos();
-#endif
                 const QTextCursor clickedCursor = terminal->cursorForPosition(pos);
                 const int clickPos = clickedCursor.position();
                 const QString text = terminal->toPlainText().toUpper();

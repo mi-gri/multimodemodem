@@ -411,11 +411,7 @@ QStringList configuredOsmTileBaseUrls(bool useHttpFallback)
          * and a real application User-Agent.
          */
         const QString envText = QString::fromUtf8(env);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
         bases = envText.split(QRegularExpression(QStringLiteral("[;,\\s]+")), Qt::SkipEmptyParts);
-#else
-        bases = envText.split(QRegularExpression(QStringLiteral("[;,\\s]+")), QString::SkipEmptyParts);
-#endif
     } else {
         bases << QStringLiteral("https://tile.openstreetmap.org");
     }
@@ -887,21 +883,13 @@ void QsoMapWidget::paintEvent(QPaintEvent *)
 
 void QsoMapWidget::wheelEvent(QWheelEvent *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     const QPoint angle = event->angleDelta();
-#else
-    const QPoint angle(0, event->delta());
-#endif
     if (angle.y() == 0) {
         return;
     }
 
     const QRect mapRect = mapRectForTarget(rect());
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     const QPointF cursorPos = event->position();
-#else
-    const QPointF cursorPos = QPointF(event->pos());
-#endif
     const QPointF before = screenToLonLat(cursorPos, mapRect);
     const double factor = angle.y() > 0 ? 1.35 : 1.0 / 1.35;
     m_zoom = qBound(1.0, m_zoom * factor, kMaxMapZoom);
@@ -1177,16 +1165,10 @@ void QsoMapWidget::requestOsmTile(const TileSpec &tile) const
     m3PrepareRequest(request);
     request.setRawHeader("User-Agent", "MultiModeModem/2.00 (QSO-map, based on MadModem; GPL-3.0; contact=DO3BOX)");
     request.setRawHeader("Accept", "image/png,image/*;q=0.8,*/*;q=0.5");
-#if QT_VERSION >= QT_VERSION_CHECK(5, 9, 0)
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::NoLessSafeRedirectPolicy);
-#elif QT_VERSION >= QT_VERSION_CHECK(5, 6, 0)
-    request.setAttribute(QNetworkRequest::FollowRedirectsAttribute, true);
-#endif
 
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(15000);   // a stalled tile server must not keep the slot pending
-#endif
 
     QNetworkReply *reply = m_tileNetwork->get(request);
     const auto tilePayload = QSharedPointer<QByteArray>::create();
@@ -2283,14 +2265,12 @@ QString QsoMapWidget::osmDiagnosticsText() const
 {
     QStringList lines;
     lines << M3I18n::text(QStringLiteral("Qt SSL support: %1")).arg(QSslSocket::supportsSsl() ? L(QStringLiteral("YES")) : L(QStringLiteral("NO")));
-#if QT_VERSION >= QT_VERSION_CHECK(5, 4, 0)
     lines << M3I18n::text(QStringLiteral("OpenSSL build: %1")).arg(QSslSocket::sslLibraryBuildVersionString().isEmpty()
                                           ? L(QStringLiteral("unknown"))
                                           : QSslSocket::sslLibraryBuildVersionString());
     lines << M3I18n::text(QStringLiteral("OpenSSL runtime: %1")).arg(QSslSocket::sslLibraryVersionString().isEmpty()
                                             ? L(QStringLiteral("not loaded"))
                                             : QSslSocket::sslLibraryVersionString());
-#endif
     lines << M3I18n::text(QStringLiteral("HTTP fallback: %1")).arg(m_osmUseHttpFallback ? L(QStringLiteral("ON")) : L(QStringLiteral("OFF")));
     lines << M3I18n::text(QStringLiteral("Tile providers: %1")).arg(configuredOsmTileBaseUrls(m_osmUseHttpFallback).join(QStringLiteral(" | ")));
     if (!m_osmLastTileUrl.isEmpty()) {

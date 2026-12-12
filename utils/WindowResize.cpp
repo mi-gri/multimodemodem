@@ -14,11 +14,7 @@ namespace {
 // Qt 6: globalPos() is deprecated in favour of globalPosition(); Qt 5 has only globalPos().
 template <typename Event> QPoint m3GlobalPos(const Event *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return event->globalPosition().toPoint();
-#else
-    return event->globalPos();
-#endif
 }
 }
 
@@ -40,12 +36,10 @@ protected:
     void mousePressEvent(QMouseEvent *event) override {
         QWidget *owner = parentWidget();
         if (event->button() != Qt::LeftButton || owner->isMaximized() || owner->isFullScreen()) return;
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
         if (event->spontaneous() && owner->windowHandle() && owner->windowHandle()->startSystemResize(m_edges)) {
             event->accept();
             return;
         }
-#endif
         m_origin = m3GlobalPos(event);
         m_geometry = owner->geometry();
         m_dragging = true;

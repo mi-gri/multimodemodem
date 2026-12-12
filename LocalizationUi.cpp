@@ -194,13 +194,8 @@
 #include <QKeySequence>
 #include <QtMath>
 #include <cstring>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 #include "widgets/LedVuMeterWidget.h"
 #include "widgets/Ft8SlotClockWidget.h"
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
@@ -269,9 +264,6 @@ void MainWindow::loadUiTranslationFile(const QString &languageCode)
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     while (!stream.atEnd()) {
         QString line = stream.readLine().trimmed();
         if (line.isEmpty() || line.startsWith('#') || line.startsWith('[')) {

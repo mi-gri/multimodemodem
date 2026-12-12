@@ -15,13 +15,8 @@
 
 #include <utility>
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 
 // -----------------------------------------------------------------------------
 // Construction
@@ -206,7 +201,6 @@ void AudioSettingsDialog::refreshDevices()
     addUniqueDeviceItem(ui->cmbAudioInput, seenInputs, "Default", "default");
     addUniqueDeviceItem(ui->cmbAudioOutput, seenOutputs, "Default", "default");
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
     const QList<QAudioDevice> inputDevices = QMediaDevices::audioInputs();
 
@@ -228,30 +222,6 @@ void AudioSettingsDialog::refreshDevices()
                             QString::fromUtf8(device.id()));
     }
 
-#else
-
-    const QList<QAudioDeviceInfo> inputDevices = AudioDeviceCache::devices(QAudio::AudioInput, m_refreshAudioDevices);
-
-    for (const QAudioDeviceInfo &device : inputDevices) {
-        const QString backendName = device.deviceName();
-        addUniqueDeviceItem(ui->cmbAudioInput,
-                            seenInputs,
-                            friendlyAudioName(backendName),
-                            backendName);
-    }
-
-    const QList<QAudioDeviceInfo> outputDevices = AudioDeviceCache::devices(QAudio::AudioOutput, m_refreshAudioDevices);
-    m_refreshAudioDevices = false;
-
-    for (const QAudioDeviceInfo &device : outputDevices) {
-        const QString backendName = device.deviceName();
-        addUniqueDeviceItem(ui->cmbAudioOutput,
-                            seenOutputs,
-                            friendlyAudioName(backendName),
-                            backendName);
-    }
-
-#endif
 
     const QList<QSerialPortInfo> serialPorts = QSerialPortInfo::availablePorts();
 

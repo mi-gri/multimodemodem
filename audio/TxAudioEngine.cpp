@@ -8,16 +8,10 @@
 #include <QtGlobal>
 #include <QtMath>
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QMediaDevices>
-#else
-#include <QAudioDeviceInfo>
-#include <QAudioFormat>
-#include <QAudioOutput>
-#endif
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
 namespace AudioNs = QtAudio;
@@ -81,7 +75,6 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
     m_lastTextPosition = -1;
 
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
     QAudioDevice selectedDevice = QMediaDevices::defaultAudioOutput();
     bool exactDeviceMatch = false;
@@ -120,41 +113,6 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
     const bool lowLatencyTx = (m_modulator && m_modulator->lowLatencyTx());
     m_audioOutput->setBufferSize(lowLatencyTx ? (4096 * 2) : (4096 * 2 * 8));
 
-#else
-
-    QAudioDeviceInfo selectedDevice = QAudioDeviceInfo::defaultOutputDevice();
-    bool exactDeviceMatch = false;
-
-    exactDeviceMatch = AudioDeviceCache::find(QAudio::AudioOutput, deviceName, &selectedDevice);
-
-    const bool defaultRequested = deviceName.isEmpty() || deviceName == QStringLiteral("default");
-    if (!defaultRequested && !exactDeviceMatch) {
-        emit errorOccurred(QStringLiteral("Configured TX audio output '%1' is not available; automatic device fallback is disabled.")
-                               .arg(deviceName));
-        m_modulator.reset();
-        return false;
-    }
-
-    QAudioFormat format;
-    format.setSampleRate(m_sampleRate);
-    format.setChannelCount(1);
-    format.setSampleSize(16);
-    format.setCodec("audio/pcm");
-    format.setByteOrder(QAudioFormat::LittleEndian);
-    format.setSampleType(QAudioFormat::SignedInt);
-
-    if (!selectedDevice.isFormatSupported(format)) {
-        emit errorOccurred(QString("Audio output does not support the requested TX format: %1 Hz mono signed 16-bit PCM.")
-                               .arg(m_sampleRate));
-        m_modulator.reset();
-        return false;
-    }
-
-    m_audioOutput = new QAudioOutput(selectedDevice, format, this);
-    const bool lowLatencyTx = (m_modulator && m_modulator->lowLatencyTx());
-    m_audioOutput->setBufferSize(lowLatencyTx ? (4096 * 2) : (4096 * 2 * 8));
-
-#endif
 
     TxOutputDevice *device = new TxOutputDevice(m_modulator.get(), m_sampleRate, m_outputGain, this);
 
@@ -182,11 +140,7 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
 
     const quint64 generation = ++m_outputGeneration;
     connect(m_audioOutput, & 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
             QAudioSink::stateChanged,
-#else
-            QAudioOutput::stateChanged,
-#endif
             this, [this, generation]() {
                 if (generation == m_outputGeneration) checkOutputState();
             }, Qt::QueuedConnection);
@@ -313,16 +267,11 @@ void TxAudioEngine::checkOutputState()
             if (!m_running || !m_audioOutput || generation != m_outputGeneration) return;
         }
     }
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     // Qt 6 no longer reports UnderrunError: the sink goes idle without error
     // while the source still has samples to deliver.
     const bool underrun = m_playbackStarted && state == AudioNs::IdleState && error == AudioNs::NoError &&
                           source && !source->atEnd();
     const bool endOk = error == AudioNs::NoError;
-#else
-    const bool underrun = error == AudioNs::UnderrunError;
-    const bool endOk = error == AudioNs::NoError || error == AudioNs::UnderrunError;
-#endif
     if (m_playbackStarted && state == AudioNs::IdleState && source && source->atEnd() && endOk) {
         m_finishedEmitted = true;
         emit progressChanged(1.0);
@@ -372,11 +321,7 @@ void TxAudioEngine::releaseAudioOutput()
             .arg(source?source->samplesProduced():0).arg(m_audioOutput->processedUSecs())
             .arg(source?source->peakPcm():0).arg(gainDb(m_outputGain), 0, 'f', 1));
         disconnect(m_audioOutput, nullptr, this, nullptr);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
         m_audioOutput->stop();
-#else
-        m_audioOutput->stop();
-#endif
         delete m_audioOutput;
         m_audioOutput = nullptr;
     }

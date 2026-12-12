@@ -261,9 +261,7 @@ QNetworkReply *WavelogClient::postJson(const QUrl &url, const QByteArray &body)
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("%1/%2").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING)));
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(kTimeoutMs);
-#endif
     return m_network.post(request, body);
 }
 
@@ -315,9 +313,7 @@ void WavelogClient::fetchStations(const Config &config)
     request.setRawHeader("Accept", "application/json");
     request.setHeader(QNetworkRequest::UserAgentHeader,
                       QStringLiteral("%1/%2").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING)));
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(kTimeoutMs);
-#endif
     QNetworkReply *reply = m_network.get(request);
     const auto bounded = collectBounded(reply, kStationReplyLimit);
     connect(reply, &QNetworkReply::finished, this, [this, reply, bounded]() {

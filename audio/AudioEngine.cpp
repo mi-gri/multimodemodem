@@ -14,16 +14,10 @@
 #include <cstring>
 #include <limits>
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSource>
 #include <QMediaDevices>
-#else
-#include <QAudioDeviceInfo>
-#include <QAudioFormat>
-#include <QAudioInput>
-#endif
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
 namespace AudioNs = QtAudio;
@@ -57,10 +51,6 @@ QString audioErrorName(AudioNs::Error error)
         return QStringLiteral("OpenError");
     case AudioNs::IOError:
         return QStringLiteral("IOError");
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    case AudioNs::UnderrunError:
-        return QStringLiteral("UnderrunError");
-#endif
     case AudioNs::FatalError:
         return QStringLiteral("FatalError");
     }
@@ -72,7 +62,6 @@ double linearToDbfs(double value)
     return 20.0 * std::log10(std::max(value, 1.0e-9));
 }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 QString qt6SampleFormatName(QAudioFormat::SampleFormat sampleFormat)
 {
     switch (sampleFormat) {
@@ -89,29 +78,6 @@ QString qt6SampleFormatName(QAudioFormat::SampleFormat sampleFormat)
     }
     return QStringLiteral("Unknown");
 }
-#else
-QString qt5SampleTypeName(QAudioFormat::SampleType sampleType)
-{
-    switch (sampleType) {
-    case QAudioFormat::SignedInt:
-        return QStringLiteral("SignedInt");
-    case QAudioFormat::UnSignedInt:
-        return QStringLiteral("UnsignedInt");
-    case QAudioFormat::Float:
-        return QStringLiteral("Float");
-    case QAudioFormat::Unknown:
-        return QStringLiteral("Unknown");
-    }
-    return QStringLiteral("Unknown");
-}
-
-QString qt5ByteOrderName(QAudioFormat::Endian byteOrder)
-{
-    return byteOrder == QAudioFormat::LittleEndian
-        ? QStringLiteral("LittleEndian")
-        : QStringLiteral("BigEndian");
-}
-#endif
 
 } // namespace
 
@@ -214,7 +180,6 @@ bool AudioEngine::startInput(const QString &deviceName, int requestedSampleRate)
                          .arg(deviceName.isEmpty() ? QStringLiteral("<empty/default>") : deviceName)
                          .arg(m_sampleRate.load(std::memory_order_relaxed)));
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
     QAudioDevice selectedDevice = QMediaDevices::defaultAudioInput();
     bool exactDeviceMatch = false;
@@ -288,79 +253,6 @@ bool AudioEngine::startInput(const QString &deviceName, int requestedSampleRate)
 
     m_inputDevice = m_audioInput->start();
 
-#else
-
-    QAudioDeviceInfo selectedDevice = QAudioDeviceInfo::defaultInputDevice();
-    bool exactDeviceMatch = false;
-
-    const QList<QAudioDeviceInfo> devices = AudioDeviceCache::devices(QAudio::AudioInput);
-    exactDeviceMatch = AudioDeviceCache::find(QAudio::AudioInput, deviceName, &selectedDevice);
-
-    const bool defaultRequested = deviceName.isEmpty() || deviceName == QStringLiteral("default");
-    if (!defaultRequested && !exactDeviceMatch) {
-        reportDiagnostic(QStringLiteral("Audio diagnostic: requested input backend was not found; automatic device fallback is disabled."));
-        emit errorOccurred(QStringLiteral("Configured audio input '%1' is not available.").arg(deviceName));
-        return false;
-    }
-    reportDiagnostic(QStringLiteral("Audio diagnostic: selected backend=\"%1\" (%2); available inputs=%3.")
-                         .arg(selectedDevice.deviceName())
-                         .arg(exactDeviceMatch ? QStringLiteral("exact match")
-                                               : (defaultRequested ? QStringLiteral("default requested")
-                                                                   : QStringLiteral("requested backend not found; default fallback")))
-                         .arg(devices.size()));
-
-    QAudioFormat format;
-    format.setSampleRate(m_sampleRate.load(std::memory_order_relaxed));
-    format.setChannelCount(1);
-    format.setSampleSize(16);
-    format.setCodec("audio/pcm");
-    format.setByteOrder(QAudioFormat::LittleEndian);
-    format.setSampleType(QAudioFormat::SignedInt);
-
-    if (!selectedDevice.isFormatSupported(format)) {
-        const QAudioFormat nearest = selectedDevice.nearestFormat(format);
-        reportDiagnostic(QStringLiteral("Audio diagnostic: requested mono S16LE format unsupported; Qt5 nearest-format fallback requested."));
-        format = nearest;
-    }
-
-    if (format.sampleSize() != 16 ||
-        format.sampleType() != QAudioFormat::SignedInt ||
-        format.channelCount() < 1) {
-        reportDiagnostic(QStringLiteral("Audio diagnostic: rejected negotiated format=%1 Hz, %2 channel(s), %3-bit %4 %5, codec=%6.")
-                             .arg(format.sampleRate())
-                             .arg(format.channelCount())
-                             .arg(format.sampleSize())
-                             .arg(qt5SampleTypeName(format.sampleType()))
-                             .arg(qt5ByteOrderName(format.byteOrder()))
-                             .arg(format.codec()));
-        emit errorOccurred("Audio input does not support signed 16-bit PCM.");
-        return false;
-    }
-
-    m_sampleRate.store(format.sampleRate(), std::memory_order_relaxed);
-    m_channelCount = format.channelCount();
-    resetDiagnosticCounters();
-
-    reportDiagnostic(QStringLiteral("Audio diagnostic: negotiated format=%1 Hz, %2 channel(s), %3-bit %4 %5, codec=%6; converter remains channel 1 only.")
-                         .arg(format.sampleRate())
-                         .arg(format.channelCount())
-                         .arg(format.sampleSize())
-                         .arg(qt5SampleTypeName(format.sampleType()))
-                         .arg(qt5ByteOrderName(format.byteOrder()))
-                         .arg(format.codec()));
-
-    m_audioInput = new QAudioInput(selectedDevice, format, this);
-    connect(m_audioInput, &QAudioInput::stateChanged,
-            this, [this](AudioNs::State state) {
-                const AudioNs::Error error = m_audioInput != nullptr ? m_audioInput->error() : AudioNs::NoError;
-                reportDiagnostic(QStringLiteral("Audio diagnostic: backend state=%1, error=%2.")
-                                     .arg(audioStateName(state), audioErrorName(error)));
-            });
-    m_audioInput->setBufferSize(m_blockSamples * m_channelCount * 2 * 4);
-
-    m_inputDevice = m_audioInput->start();
-
-#endif
 
     if (m_inputDevice == nullptr) {
         const AudioNs::Error backendError = m_audioInput != nullptr ? m_audioInput->error() : AudioNs::OpenError;
@@ -737,11 +629,7 @@ void AudioEngine::releaseAudioInput()
         return;
     }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     m_audioInput->stop();
-#else
-    m_audioInput->stop();
-#endif
 
     delete m_audioInput;
     m_audioInput = nullptr;

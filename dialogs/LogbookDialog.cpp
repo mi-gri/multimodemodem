@@ -20,9 +20,7 @@
 
 #include <QAbstractItemView>
 #include <QTextStream>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QStringConverter>
-#endif
 #include <QStatusBar>
 #include <QMenuBar>
 #include <QMenu>
@@ -988,11 +986,7 @@ bool LogbookDialog::exportRecordsCsv(const QVector<LogbookEntry> &records,
         return false;
     }
     QTextStream out(&file);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     out.setEncoding(QStringConverter::Utf8);
-#else
-    out.setCodec("UTF-8");
-#endif
     out << csvForRecords(records);
     if (file.error() != QFile::NoError) {
         QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + file.errorString());
@@ -1333,11 +1327,7 @@ bool LogbookDialog::printRecordsToPrinter(const QVector<LogbookEntry> &records,
     }
 
     QPrinter printer(QPrinter::HighResolution);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     printer.setPageOrientation(QPageLayout::Landscape);
-#else
-    printer.setOrientation(QPrinter::Landscape);
-#endif
     printer.setDocName(L("MultiModeModem logbook") + " - " + scopeLabel);
 
     QPrintDialog dialog(&printer, this);
@@ -1613,11 +1603,7 @@ bool LogbookDialog::saveStatisticsToPdf(const QVector<LogbookEntry> &records,
     }
 
     QPrinter printer(QPrinter::HighResolution);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     printer.setPageOrientation(QPageLayout::Portrait);
-#else
-    printer.setOrientation(QPrinter::Portrait);
-#endif
     printer.setOutputFormat(QPrinter::PdfFormat);
     printer.setOutputFileName(fileName);
     printer.setDocName(L("MultiModeModem logbook statistics") + QStringLiteral(" - ") + scopeLabel);
@@ -1682,11 +1668,7 @@ bool LogbookDialog::saveRecordsToPdf(const QVector<LogbookEntry> &records,
     }
 
     QPrinter printer(QPrinter::HighResolution);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     printer.setPageOrientation(QPageLayout::Landscape);
-#else
-    printer.setOrientation(QPrinter::Landscape);
-#endif
     printer.setOutputFormat(QPrinter::PdfFormat);
     printer.setOutputFileName(fileName);
     printer.setDocName(L("MultiModeModem logbook") + " - " + scopeLabel);

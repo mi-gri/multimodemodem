@@ -1691,11 +1691,7 @@ QWidget *AppSettingsDialog::makeDisplayPage()
     m_comboDecodeTableFontFamily = new QComboBox(decodeTableGroup);
     m_comboDecodeTableFontFamily->setEditable(false);
     m_comboDecodeTableFontFamily->addItem(L(QStringLiteral("Use global UI font")), QString());
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QStringList decodeFamilies = QFontDatabase::families();
-#else
-    const QStringList decodeFamilies = QFontDatabase().families();
-#endif
     for (const QString &family : decodeFamilies) {
         m_comboDecodeTableFontFamily->addItem(family, family);
     }
@@ -1914,11 +1910,7 @@ QWidget *AppSettingsDialog::makeAppearancePage()
 
     m_comboUiFontFamily = new QComboBox(themeGroup);
     m_comboUiFontFamily->setEditable(false);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     const QStringList families = QFontDatabase::families();
-#else
-    const QStringList families = QFontDatabase().families();
-#endif
     for (const QString &family : families) {
         m_comboUiFontFamily->addItem(family, family);
     }

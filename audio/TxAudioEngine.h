@@ -14,11 +14,7 @@
 
 class QIODevice;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 class QAudioSink;
-#else
-class QAudioOutput;
-#endif
 
 /**
  * @brief Plays generated modem TX audio to a selected output device.
@@ -141,11 +137,7 @@ private:
     void releaseAudioOutput();
 
 private:
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioSink *m_audioOutput = nullptr;
-#else
-    QAudioOutput *m_audioOutput = nullptr;
-#endif
 
     QIODevice *m_outputDevice = nullptr;
     std::unique_ptr<TxModulator> m_modulator;

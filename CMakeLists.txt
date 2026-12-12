@@ -147,13 +147,9 @@ set(CMAKE_AUTORCC ON)
 option(M3_REQUIRE_QT_LOCATION
     "Require Qt Quick/Location/Positioning for distribution builds instead of an offline-only map."
     OFF)
-find_package(Qt6 QUIET COMPONENTS Widgets SerialPort Multimedia OpenGLWidgets PrintSupport Network)
-if(Qt6_FOUND)
-    set(QT Qt6)
-else()
-    find_package(Qt5 REQUIRED COMPONENTS Widgets SerialPort Multimedia PrintSupport Network)
-    set(QT Qt5)
-endif()
+# Qt 6 only (Betreiberentscheidung 12.12.2026); release builds use Qt 6.12.1.
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets SerialPort Multimedia OpenGLWidgets PrintSupport Network)
+set(QT Qt6)
 # Optional package searches can reset Qt*_FOUND. Keep the selected Qt family
 # stable, including Help and OpenGL links below.
 if(M3_REQUIRE_QT_LOCATION)
@@ -185,12 +181,11 @@ else()
 endif()
 
 find_program(QHELPGENERATOR_EXECUTABLE
-    NAMES qhelpgenerator qhelpgenerator-qt6 qhelpgenerator-qt5
+    NAMES qhelpgenerator qhelpgenerator-qt6
     HINTS
         "${Qt6_DIR}/../../../libexec"
         "${Qt6_DIR}/../../../share/qt6/bin"
         "${Qt6_DIR}/../../../bin"
-        "${Qt5_DIR}/../../../bin"
         "$ENV{MXE_ROOT}/usr/bin"
         "$ENV{PATH}"
 )
@@ -938,9 +933,7 @@ if(M3_WITH_QT_HELP)
     target_compile_definitions(MultiModeModem PRIVATE M3_WITH_QT_HELP=1)
     target_link_libraries(MultiModeModem PRIVATE ${QT}::Help)
 endif()
-if(QT STREQUAL "Qt6")
-    target_link_libraries(MultiModeModem PRIVATE Qt6::OpenGLWidgets)
-endif()
+target_link_libraries(MultiModeModem PRIVATE Qt6::OpenGLWidgets)
 
 include(GNUInstallDirs)
 

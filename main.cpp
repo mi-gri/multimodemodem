@@ -53,9 +53,6 @@
 #ifndef QT_NO_SESSIONMANAGER
 #include <QSessionManager>
 #endif
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-#include <QTextCodec>
-#endif
 
 
 namespace {
@@ -123,15 +120,10 @@ public:
 int main(int argc, char *argv[])
 {
     M3StartupTrace::mark("main");
-#if defined(Q_OS_LINUX) && QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+#if defined(Q_OS_LINUX)
     // Keep the receiver and mono TX routing consistent with the Linux Qt 5 station builds.
     if (qEnvironmentVariableIsEmpty("QT_AUDIO_BACKEND"))
         qputenv("QT_AUDIO_BACKEND", QByteArrayLiteral("pulseaudio"));
-#endif
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
-    QTextCodec::setCodecForLocale(QTextCodec::codecForName("UTF-8"));
 #endif
     QSurfaceFormat glFormat;
     glFormat.setSwapInterval(0);
@@ -395,9 +387,6 @@ int main(int argc, char *argv[])
 
     // Slow one-time loads run on pool threads while the main window is built;
     // the first real use waits for them instead of loading again.
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    if (!commandLine.isSet(i18nReportOption)) AudioDeviceCache::prefetch();   // ~1.5 s device probe
-#endif
     QThreadPool::globalInstance()->start([] { Js8Message::dictionaryAvailable(); });   // JS8 word tables
     AppSettings bootSettings;
     bootSettings.load();

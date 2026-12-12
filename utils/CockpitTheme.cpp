@@ -39,11 +39,7 @@ namespace {
 // Qt 6: globalPos() is deprecated in favour of globalPosition(); Qt 5 has only globalPos().
 template <typename Event> QPoint m3GlobalPos(const Event *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return event->globalPosition().toPoint();
-#else
-    return event->globalPos();
-#endif
 }
 }
 

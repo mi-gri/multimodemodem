@@ -234,12 +234,8 @@ bundle_qt_ssl_runtime() {
         esac
     done
 
-    # Qt 5 normally uses the OpenSSL backend built into QtNetwork.  Qt 6 / some
-    # distro builds may also ship TLS backend plugins; copy them opportunistically
-    # when present.  This is harmless for Qt 5 packages and useful for portability.
+    # Qt 6 ships TLS backend plugins; copy them when present.
     for plugin_dir in \
-        "$mingw_prefix/share/qt5/plugins/tls" \
-        "$mingw_prefix/lib/qt5/plugins/tls" \
         "$mingw_prefix/share/qt6/plugins/tls" \
         "$mingw_prefix/lib/qt6/plugins/tls"; do
         if [[ -d "$plugin_dir" ]]; then

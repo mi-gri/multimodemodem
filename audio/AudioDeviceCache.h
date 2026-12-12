@@ -12,26 +12,3 @@
 
 #include <QtGlobal>
 
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#include <QList>
-#include <QString>
-
-namespace AudioDeviceCache {
-
-QList<QAudioDeviceInfo> devices(QAudio::Mode mode, bool refresh = false);
-
-// The device with this backend name; refreshes the list once when the name
-// is not cached. Returns false (and leaves *device alone) when it is missing.
-bool find(QAudio::Mode mode, const QString &deviceName, QAudioDeviceInfo *device);
-
-void invalidate();
-
-// Starts reading both device lists on a pool thread. Called at startup so the
-// probe (about 1.5 s with PulseAudio) runs while the main window is built;
-// devices() then waits for it under the cache mutex instead of probing again.
-void prefetch();
-
-} // namespace AudioDeviceCache
-#endif

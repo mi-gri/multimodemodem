@@ -58,7 +58,7 @@ jobs:
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
@@ -119,7 +119,7 @@ jobs:
       - name: Build application
         run: |
           cmake -S . -B build-installer -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$QT_ROOT" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
@@ -267,7 +267,7 @@ jobs:
         run: |
           bash scripts/ci_release_version_guard.sh
           bash scripts/build_macos.sh -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF \
-            -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6" -DCMAKE_DISABLE_FIND_PACKAGE_Qt5=ON
+            -DQt6_DIR="$QT_PREFIX/lib/cmake/Qt6"
       - name: Bundle runtime and create portable archives
         timeout-minutes: 15
         run: bash scripts/package_macos.sh

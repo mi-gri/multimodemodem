@@ -194,13 +194,8 @@
 #include <QKeySequence>
 #include <QtMath>
 #include <cstring>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 #include "widgets/LedVuMeterWidget.h"
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
 
@@ -1327,9 +1322,6 @@ void MainWindow::loadRttyTxTextFile()
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     const QString text = stream.readAll();
 
     if (m_txtRttyTx != nullptr) {
@@ -1499,9 +1491,6 @@ void MainWindow::loadBpsk31TxTextFile()
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     const QString text = stream.readAll();
 
     if (m_txtBpsk31Tx != nullptr) {
@@ -1611,9 +1600,6 @@ void MainWindow::loadMfskTxTextFile()
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     const QString text = stream.readAll();
 
     if (m_txtMfskTx != nullptr) {
@@ -1784,9 +1770,6 @@ void MainWindow::loadCwTxTextFile()
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     const QString text = stream.readAll();
     if (m_txtCwTx != nullptr) {
         m_txtCwTx->setPlainText(text);
@@ -2091,9 +2074,6 @@ void MainWindow::loadHellTxTextFile()
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     const QString text = stream.readAll();
 
     if (m_txtHellTx != nullptr) {

@@ -195,13 +195,8 @@
 #include <QKeySequence>
 #include <QtMath>
 #include <cstring>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
 using namespace m3mw;

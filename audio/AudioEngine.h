@@ -15,11 +15,7 @@
 
 class QIODevice;
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 class QAudioSource;
-#else
-class QAudioInput;
-#endif
 
 /**
  * @brief Captures audio from the selected input device and emits float blocks.
@@ -140,11 +136,7 @@ private:
     void releaseAudioInput();
 
 private:
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     QAudioSource *m_audioInput = nullptr;
-#else
-    QAudioInput *m_audioInput = nullptr;
-#endif
 
     QIODevice *m_inputDevice = nullptr;
 

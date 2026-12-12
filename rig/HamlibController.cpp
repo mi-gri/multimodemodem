@@ -109,11 +109,7 @@ QStringList hrdSplitList(QString text)
     if (text.isEmpty()) {
         return QStringList();
     }
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     QStringList parts = text.split(QLatin1Char(','), Qt::SkipEmptyParts);
-#else
-    QStringList parts = text.split(QLatin1Char(','), QString::SkipEmptyParts);
-#endif
     for (QString &part : parts) {
         part = part.trimmed();
     }

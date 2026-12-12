@@ -194,13 +194,8 @@
 #include <QKeySequence>
 #include <QtMath>
 #include <cstring>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 #include "widgets/LedVuMeterWidget.h"
 #include "widgets/Ft8SlotClockWidget.h"
 #include "MainWindowDetail.h"   // after all includes: its helpers use them
@@ -1149,20 +1144,7 @@ void MainWindow::refreshDevices()
 
 void MainWindow::refreshDevicesWhenProbed()
 {
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    // The combos are compatibility mirrors; RX/TX use the saved device names
-    // (selectedAudioInputName), so they may stay empty for the first second.
-    populateSerialPorts();
-    selectComboByBackendName(ui->cmbPttPort, m_settings.pttPortName);
-    QPointer<MainWindow> self(this);
-    QThreadPool::globalInstance()->start([self] {
-        AudioDeviceCache::devices(QAudio::AudioInput);    // waits for the prefetch
-        AudioDeviceCache::devices(QAudio::AudioOutput);
-        QMetaObject::invokeMethod(qApp, [self] { if (self) self->refreshDevices(); }, Qt::QueuedConnection);
-    });
-#else
     refreshDevices();
-#endif
 }
 
 void MainWindow::populateAudioInputs()
@@ -1170,7 +1152,6 @@ void MainWindow::populateAudioInputs()
     ui->cmbAudioInput->clear();
     ui->cmbAudioInput->addItem("Default", "default");
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
     const QList<QAudioDevice> devices = QMediaDevices::audioInputs();
 
@@ -1178,16 +1159,6 @@ void MainWindow::populateAudioInputs()
         ui->cmbAudioInput->addItem(device.description(), QString::fromUtf8(device.id()));
     }
 
-#else
-
-    const QList<QAudioDeviceInfo> devices = AudioDeviceCache::devices(QAudio::AudioInput);
-
-    for (const QAudioDeviceInfo &device : devices) {
-        const QString backendName = device.deviceName();
-        ui->cmbAudioInput->addItem(friendlyAudioName(backendName), backendName);
-    }
-
-#endif
 
     if (ui->cmbAudioInput->count() == 0) {
         ui->cmbAudioInput->addItem("No audio input found", QString());
@@ -1199,7 +1170,6 @@ void MainWindow::populateAudioOutputs()
     ui->cmbAudioOutput->clear();
     ui->cmbAudioOutput->addItem("Default", "default");
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 
     const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
 
@@ -1207,16 +1177,6 @@ void MainWindow::populateAudioOutputs()
         ui->cmbAudioOutput->addItem(device.description(), QString::fromUtf8(device.id()));
     }
 
-#else
-
-    const QList<QAudioDeviceInfo> devices = AudioDeviceCache::devices(QAudio::AudioOutput);
-
-    for (const QAudioDeviceInfo &device : devices) {
-        const QString backendName = device.deviceName();
-        ui->cmbAudioOutput->addItem(friendlyAudioName(backendName), backendName);
-    }
-
-#endif
 
     if (ui->cmbAudioOutput->count() == 0) {
         ui->cmbAudioOutput->addItem("No audio output found", QString());

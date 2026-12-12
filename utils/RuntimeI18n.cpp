@@ -19,9 +19,6 @@ QHash<QString, QString> loadCatalogue(const QString &code)
     QFile file(QStringLiteral(":/translations/ui_%1.ini").arg(code));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return out;
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     while (!stream.atEnd()) {
         const QString line = stream.readLine().trimmed();
         if (line.isEmpty() || line.startsWith(QLatin1Char('#')) || line.startsWith(QLatin1Char('['))) continue;
@@ -100,9 +97,6 @@ void setLanguageCode(const QString &languageCode)
     }
 
     QTextStream stream(&file);
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    stream.setCodec("UTF-8");
-#endif
     while (!stream.atEnd()) {
         QString line = stream.readLine().trimmed();
         if (line.isEmpty() || line.startsWith(QLatin1Char('#')) || line.startsWith(QLatin1Char('['))) {

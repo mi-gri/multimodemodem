@@ -27,9 +27,7 @@ void CtyUpdater::start(bool userInitiated)
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("MultiModeModem"));
     // HTTPS only; redirects may not downgrade to HTTP. TLS is verified by Qt.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     request.setTransferTimeout(kTimeoutMs);
-#endif
     m_reply = m_network->get(request);
     connect(m_reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64) {
         if (received > kMaxDownloadBytes && m_reply != nullptr) {

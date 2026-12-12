@@ -187,9 +187,7 @@ int MainWindow::addFrequencyPickerRows(QGridLayout *grid, int row, QWidget *pare
         picker.stored->setToolTip(uiText("stored_frequencies_tooltip", "Frequencies of this mode and band from Settings → Frequencies. Selecting one tunes the CAT-connected rig."));
         picker.stored->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         picker.stored->setMinimumContentsLength(14);
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
         picker.stored->setPlaceholderText(uiText("stored_frequencies_none_selected", "(rig not on a stored frequency)"));
-#endif
         auto *storedLabel = new QLabel(uiText("stored_frequencies", "Stored"), parent);
         grid->addWidget(storedLabel, row, 0);
         grid->addWidget(picker.stored, row++, 1);

@@ -36,11 +36,7 @@ float clampf(float value, float low, float high)
 
 int mouseX(const QMouseEvent *event)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return qRound(event->position().x());
-#else
-    return event->pos().x();
-#endif
 }
 
 class CwDiagnosticCanvas final : public QOpenGLWidget

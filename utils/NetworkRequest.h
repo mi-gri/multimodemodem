@@ -12,9 +12,7 @@
 // recent Qt advisories) out of reach.
 inline void m3PrepareRequest(QNetworkRequest &request)
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
-#endif
 }
 
 #endif // M3_NETWORKREQUEST_H

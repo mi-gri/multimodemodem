@@ -197,13 +197,8 @@
 
 #include <cstring>
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QAudioDevice>
 #include <QMediaDevices>
-#else
-#include <QAudio>
-#include <QAudioDeviceInfo>
-#endif
 
 #include "widgets/LedVuMeterWidget.h"
 #include "widgets/Ft8SlotClockWidget.h"
