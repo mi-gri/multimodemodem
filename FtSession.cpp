@@ -1644,27 +1644,6 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
         if (allowManualLatePartial) {
             appendLog(QStringLiteral("FT operator TX: stopping the previous waveform before switching to the selected message."));
             stopImageTx();
-            return;
-        }
-        // P-35: the partner's reply was decoded just after my slot began, and the frame now on air is the stale repeat.
-        // While a complete frame still fits into this slot, replace it (as WSJT-X does when the message changes right
-        // after the start) instead of losing a whole cycle. Too late: the reply waits for the next slot as before.
-        const Ft8Mode::Profile replaceProfile = Ft8Mode::profileForMode(ui->cmbMode->currentText());
-        const qint64 runningBoundary = m_ft8LastAttemptedSlotBoundaryUtcMs;
-        const qint64 sinceBoundaryMs = QDateTime::currentMSecsSinceEpoch() - runningBoundary;
-        constexpr qint64 kReplaceDispatchMs = 250;   // stop, PTT edge and re-arm before the admission limit
-        const QString partner = m_ftSession.dxCall.trimmed().toUpper();
-        if (m_ftSession.qsoActive && !partner.isEmpty() && txMessage.contains(partner) &&
-            runningBoundary > 0 && sinceBoundaryMs >= 0 &&
-            sinceBoundaryMs + kReplaceDispatchMs <= latestFtFullFrameArmMs(replaceProfile) &&
-            m_ftTxWorkerRunning && !m_pendingFt8TxPlan.tune &&
-            m_pendingFt8TxPlan.message.trimmed().toUpper() != txMessage) {
-            traceFtAutomation("tx.replace","late_reply",{{"next_message",txMessage},{"stale_message",m_pendingFt8TxPlan.message},
-                                                        {"since_boundary_ms",sinceBoundaryMs}});
-            appendLog(QStringLiteral("FT sequencer: reply decoded %1 ms into my slot; replacing the stale frame with: %2")
-                          .arg(sinceBoundaryMs).arg(txMessage));
-            m_ft8LastAttemptedSlotBoundaryUtcMs = runningBoundary - 1;   // this slot may be used once more for the reply
-            stopImageTx();
         }
         return;
     }
