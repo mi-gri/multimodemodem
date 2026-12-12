@@ -83,8 +83,6 @@ public:
     bool pttOffConfirmed() const { return m_pttOffConfirmed; } // CAT thread only
 
 public slots:
-    // Radio mode on TX (default / usb / data_pkt) changed from the main window: no reconnect.
-    void setTxAudioRoute(const QString &route);
     bool suspendSerialPortForCw(const QString& port);
     bool resumeSerialPortAfterCw();
     bool connectRig();
@@ -134,12 +132,11 @@ private:
     void noteCatPollResult(bool ok, const QString &reason = QString());
     QVector<qint64> m_catFailureTimes;   // failed polls of the last 60 s (UTC ms)
     bool m_catLostReported = false;
-    bool prepareDigitalTxAudioRoute();
+    void applyTxModeOnce();
     bool forceUsbMode(bool required);
     bool forceDataUsbMode(bool required);
 #ifdef M3_WITH_HAMLIB
     void capturePreTxMode();
-    void restorePreTxMode();
 #endif
     bool sendRawCatCommand(const QByteArray &command);
     bool setHamlibPttMode(bool enabled, int onMode, const QString &label, bool reportErrors = true);
@@ -207,8 +204,6 @@ private:
     // controller. While active, normal CAT frequency polling/writes are
     // suppressed so the temporary TX dial never leaks into the RX/band UI.
     bool m_ftSplitTxActive = false;
-    // P audit 12.12.: last moment the Fake It TX dial was confirmed by the rig itself (validated set or fresh read).
-    std::chrono::steady_clock::time_point m_ftSplitDialVerifiedAt{};
     QString m_ftSplitTxOperation;
     double m_ftSplitRxFrequencyHz = 0.0;
     double m_ftSplitTxFrequencyHz = 0.0;

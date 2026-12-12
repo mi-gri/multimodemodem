@@ -366,6 +366,7 @@ void HamlibController::configure(const Config &config)
 
     // Release the old transport with its own PTT configuration before replacing it.
     if (needReconnect) disconnectRig();
+    const bool txRouteChanged = m_config.txAudioRoute.trimmed().toLower() != config.txAudioRoute.trimmed().toLower();
 
     m_config = config;
     m_config.rigModel = qMax(1, m_config.rigModel);
@@ -444,6 +445,7 @@ void HamlibController::configure(const Config &config)
     if (m_config.catEnabled) {
         connectRig();
     }
+    if (txRouteChanged && !needReconnect && m_rig != nullptr) applyTxModeOnce();
 }
 
 void HamlibController::configureFromSettings(const AppSettings &settings)
@@ -471,17 +473,6 @@ void HamlibController::configureFromSettings(const AppSettings &settings)
     cfg.txAudioRoute = settings.hamlibTxAudioRoute;
     cfg.transmitAudioSource = settings.hamlibTransmitAudioSource;
     configure(cfg);
-}
-
-void HamlibController::setTxAudioRoute(const QString &route)
-{
-    const QString normalized = route.trimmed().toLower();
-    if (normalized != QStringLiteral("default") && normalized != QStringLiteral("usb") && normalized != QStringLiteral("data_pkt")) return;
-    if (m_config.txAudioRoute == normalized) return;
-    // A snapshot taken for the old route before an unkeyed preparation is dropped; a running TX restores as begun.
-    if (!m_lastPtt && !m_txModeChangedByM3) restorePreTxMode();
-    m_config.txAudioRoute = normalized;
-    SessionDiagnostics::instance().record("cat.txMode", {{"route", normalized}});
 }
 
 bool HamlibController::isConnected() const
@@ -528,27 +519,6 @@ void HamlibController::syncTxDialHold()
 bool HamlibController::confirmTxDialForKeying(double authorizedDial)
 {
     if (authorizedDial <= 0.0) return false;
-#ifdef M3_WITH_HAMLIB
-    // Fake It prepared (possibly early, from a poll value): the dial held since then is not a measurement. Unless the rig
-    // confirmed the TX dial in the last 300 ms, read it now; a change made at the rig refuses the keying (P audit 12.12.).
-    if (m_ftSplitTxActive && m_ftSplitTxOperation == QStringLiteral("fake_it") && !m_lastPtt && m_rig != nullptr &&
-        std::chrono::steady_clock::now() - m_ftSplitDialVerifiedAt > std::chrono::milliseconds(300)) {
-        const CatIoTrace ioTrace("confirmTxDial");
-        RIG *rig = static_cast<RIG *>(m_rig);
-        freq_t now = 0.0;
-        // Hamlib's poll routine resets the frequency cache to its poll interval (1 s): bypass it for this one read.
-        const int cacheMs = rig_get_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ);
-        rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, 0);
-        const int ret = rig_get_freq(rig, RIG_VFO_CURR, &now);
-        rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, cacheMs);
-        if (ret != RIG_OK || now <= 0.0 || std::abs(static_cast<double>(now) - m_ftSplitTxFrequencyHz) >= 1.0) {
-            SessionDiagnostics::instance().record("cat.dial.mismatch", {{"expected_hz", m_ftSplitTxFrequencyHz}, {"read_hz", static_cast<double>(now)}, {"ret", ret}});
-            emitError(QStringLiteral("TX/PTT refused: the rig dial is not the prepared TX frequency (changed at the rig or no answer)."));
-            return false;
-        }
-        m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();
-    }
-#endif
     bool needsReadback = false;
     {
         const QMutexLocker lock(&m_txDialMutex);
@@ -747,9 +717,34 @@ bool HamlibController::connectRig()
     if (m_config.catEnabled) {
         m_pollTimer->start();
         pollNow();
+        applyTxModeOnce();
     }
 
     return true;
+#endif
+}
+
+// Betreiberentscheidung 12.12.2026: the radio mode on TX (USB or Data/Pkt) is checked once when CAT connects or the
+// setting changes, not at every PTT edge; the radio then stays in that mode (no restore after TX).
+void HamlibController::applyTxModeOnce()
+{
+#ifdef M3_WITH_HAMLIB
+    if (m_rig == nullptr || !m_config.catEnabled || m_lastPtt || m_config.readOnlyTest) return;
+    if (m_config.txAudioRoute == QStringLiteral("default")) return;
+    m_havePreTxMode = false;
+    capturePreTxMode();
+    const QString before = m_havePreTxMode ? QString::fromLatin1(rig_strrmode(static_cast<rmode_t>(m_preTxMode))) : QStringLiteral("?");
+    m_txModeChangedByM3 = false;
+    const bool ok = m_config.txAudioRoute == QStringLiteral("usb") ? forceUsbMode(false) : forceDataUsbMode(false);
+    const bool changed = m_txModeChangedByM3;
+    m_havePreTxMode = false;          // nothing is restored later
+    m_txModeChangedByM3 = false;
+    SessionDiagnostics::instance().record("cat.txMode", {{"route", m_config.txAudioRoute}, {"before", before}, {"changed", changed}, {"ok", ok}});
+    if (ok && changed)
+        emit infoMessage(QStringLiteral("CAT: radio mode for TX set once to %1 (was %2).")
+                             .arg(m_config.txAudioRoute == QStringLiteral("usb") ? QStringLiteral("USB") : QStringLiteral("Data/Pkt"), before));
+    else if (ok)
+        emit infoMessage(QStringLiteral("CAT: radio already in the TX mode (%1).").arg(before));
 #endif
 }
 
@@ -1381,13 +1376,11 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
             m_txDialValidUntil - txDialValidity() + std::chrono::milliseconds(1200) > now)
             recentDial = m_txDialHz;
     }
-    bool dialReadNow = false;
     if (recentDial > 0.0) {
         rxFrequency = static_cast<freq_t>(recentDial);
     } else {
         ret = rig_get_freq(rig, RIG_VFO_CURR, &rxFrequency);
         setTxDialReading(ret == RIG_OK && rxFrequency > 0.0 ? static_cast<double>(rxFrequency) : 0.0);
-        dialReadNow = ret == RIG_OK && rxFrequency > 0.0;
     }
     if (ret != RIG_OK || rxFrequency <= 0.0) {
         emitError(QStringLiteral("FT split TX could not read the current RX frequency: %1")
@@ -1403,7 +1396,6 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     if (op == QStringLiteral("fake_it")) {
         // WSJT-X/JTDX Fake It: deliberately retune the current RX VFO only for
         // the TX interval, then restore the exact RX frequency after PTT OFF.
-        m_ftSplitDialVerifiedAt = {};
         if (rfShiftHz != 0) {
             ret = setFrequencyRetrying(rig, RIG_VFO_CURR, targetFrequency); // IC8TEM: retries
             if (ret != RIG_OK) {
@@ -1411,9 +1403,6 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
                               .arg(QString::fromLocal8Bit(rigerror(ret))));
                 return false;
             }
-            m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();   // the set is validated by a readback
-        } else if (dialReadNow) {
-            m_ftSplitDialVerifiedAt = std::chrono::steady_clock::now();
         }
         m_ftSplitTxOperation = op;
         m_ftSplitRxFrequencyHz = static_cast<double>(rxFrequency);
@@ -1422,8 +1411,6 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
         m_ftSplitTxVfo = static_cast<qint64>(RIG_VFO_CURR);
         m_ftSplitTxActive = true;
         syncTxDialHold();
-        // P-34: the pre-TX mode snapshot (MD/SH, ~175 ms) belongs to the preparation, not to the PTT edge.
-        if (m_config.txAudioRoute != QStringLiteral("default") && !m_lastPtt) capturePreTxMode();
         setStatus(QStringLiteral("CAT connected / FT Fake It TX prepared"));
         return true;
     }
@@ -1519,7 +1506,6 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     m_ftSplitPreviousTxFrequencyHz = static_cast<double>(previousTxFrequency);
     m_ftSplitTxActive = true;
     syncTxDialHold();
-    if (m_config.txAudioRoute != QStringLiteral("default") && !m_lastPtt) capturePreTxMode();
     setStatus(QStringLiteral("CAT connected / FT Rig split TX prepared"));
     return true;
 #endif
@@ -1528,8 +1514,6 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
 bool HamlibController::endFtSplitTx()
 {
     SessionDiagnostics::instance().record("cat.endFtSplitTx",{});
-    // A preparation that was never keyed (early CQ preparation unused): drop its mode snapshot, nothing was changed.
-    if (!m_lastPtt && !m_txModeChangedByM3) restorePreTxMode();
     if (!m_ftSplitTxActive) return true;
 
     const QString op = m_ftSplitTxOperation;
@@ -1692,19 +1676,7 @@ bool HamlibController::setPtt(bool enabled)
         return false;
     }
 
-    if (enabled) {
-        m_txModeChangedByM3 = false;
-        // "None / keep current mode" means exactly that: do not query or
-        // rewrite the radio mode at every PTT edge.  The CAT handle remains
-        // open and only the PTT state changes.
-        if (m_config.txAudioRoute != QStringLiteral("default")) {
-            capturePreTxMode();
-        }
-        if (!prepareDigitalTxAudioRoute()) {
-            restorePreTxMode();
-            return false;
-        }
-    }
+    // The radio mode on TX is checked once at connect (applyTxModeOnce), never at the PTT edge.
 
     if (!enabled && m_vendorDataPttActive) {
         // Safety cleanup for sessions started by older builds.  New v2.62+ code
@@ -1804,7 +1776,6 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
     if (enabled) {
         setStatus(QStringLiteral("CAT connected / %1 ON").arg(label));
     } else {
-        restorePreTxMode();
         setStatus(QStringLiteral("CAT connected"));
         readBackAfterPttOff();
     }
@@ -1849,72 +1820,7 @@ void HamlibController::capturePreTxMode()
     }
 }
 
-void HamlibController::restorePreTxMode()
-{
-    if (!m_havePreTxMode) {
-        return;
-    }
-    const rmode_t mode = static_cast<rmode_t>(m_preTxMode);
-    pbwidth_t width = static_cast<pbwidth_t>(m_preTxPassband);
-    const bool splitMode = m_preTxModeWasSplit;
-    m_havePreTxMode = false;
-    m_preTxMode = 0;
-    m_preTxPassband = 0;
-    m_preTxModeVfo = 0;
-    m_preTxModeWasSplit = false;
-
-    if (!m_txModeChangedByM3) {
-        return;
-    }
-    m_txModeChangedByM3 = false;
-
-    if (mode == RIG_MODE_NONE) {
-        return;
-    }
-    if (width <= 0) {
-        width = kDigitalWidePassbandHz;
-    }
-    if (m_rig == nullptr && !connectRig()) {
-        return;
-    }
-    if (m_rig == nullptr) {
-        return;
-    }
-
-    RIG *rig = static_cast<RIG *>(m_rig);
-    int ret = RIG_OK;
-    if (splitMode && m_ftSplitTxActive && m_ftSplitTxVfo != 0) {
-        ret = rig_set_split_mode(rig, RIG_VFO_CURR, mode, width);
-    } else {
-        ret = rig_set_mode(rig, RIG_VFO_CURR, mode, width);
-    }
-    if (ret != RIG_OK) {
-        emitError(QStringLiteral("Hamlib could not restore transmit mode/passband after PTT: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
-    }
-}
 #endif
-
-bool HamlibController::prepareDigitalTxAudioRoute()
-{
-#ifndef M3_WITH_HAMLIB
-    return true;
-#else
-    if (m_config.txAudioRoute == "default") {
-        return true;
-    }
-
-    if (routeRequestsUsbMode(m_config)) {
-        return forceUsbMode(false);
-    }
-
-    if (routeRequestsDataPktMode(m_config)) {
-        return forceDataUsbMode(false);
-    }
-
-    return true;
-#endif
-}
 
 bool HamlibController::forceUsbMode(bool required)
 {

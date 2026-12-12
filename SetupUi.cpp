@@ -937,40 +937,14 @@ void MainWindow::setupCustomWidgets()
         m_lblRigFrequency = new QLabel(this);
         m_lblRigFrequency->setWordWrap(true);
         ui->statusTabLayout->insertWidget(0, m_lblRigFrequency);
-        // Radio mode on TX, the same setting as in the rig settings; shown next to the RX mode and switchable here.
-        m_rigTxModeRow = new QWidget(this);
-        auto *txModeLayout = new QHBoxLayout(m_rigTxModeRow);
-        txModeLayout->setContentsMargins(0, 0, 0, 0);
-        m_lblRigRxMode = new QLabel(m_rigTxModeRow);
+        // RX mode and receiver filter of the rig, shown under the readout in the Frequency area (updateRigReadout).
+        m_rigModeRow = new QWidget(this);
+        auto *rigModeLayout = new QHBoxLayout(m_rigModeRow);
+        rigModeLayout->setContentsMargins(0, 0, 0, 0);
+        m_lblRigRxMode = new QLabel(m_rigModeRow);
         m_lblRigRxMode->setObjectName(QStringLiteral("rigRxMode"));
-        txModeLayout->addWidget(m_lblRigRxMode);
-        auto *txModeLabel = new QLabel(uiText("rig_tx_mode", "TX mode") + QStringLiteral(":"), m_rigTxModeRow);
-        txModeLabel->setObjectName(QStringLiteral("rigTxModeLabel"));
-        m_cmbRigTxMode = new QComboBox(m_rigTxModeRow);
-        m_cmbRigTxMode->setObjectName(QStringLiteral("rigTxMode"));
-        m_cmbRigTxMode->addItem(uiText("rig_tx_mode_keep", "Unchanged"), QStringLiteral("default"));
-        m_cmbRigTxMode->addItem(QStringLiteral("USB"), QStringLiteral("usb"));
-        m_cmbRigTxMode->addItem(QStringLiteral("Data/Pkt"), QStringLiteral("data_pkt"));
-        m_cmbRigTxMode->setToolTip(uiText("rig_tx_mode_tip", "Radio mode during TX (as Radio mode on TX in the rig settings). Unchanged: the radio stays in its current mode. USB or Data/Pkt: CAT sets this mode for the transmission and restores the previous mode afterwards. Locked while transmitting."));
-        txModeLabel->setBuddy(m_cmbRigTxMode);
-        txModeLayout->addWidget(txModeLabel);
-        txModeLayout->addWidget(m_cmbRigTxMode);
-        txModeLayout->addStretch(1);
-        // Shown in the rig readout of the Frequency area (updateRigReadout); the Status tab is hidden (U-018).
-        connect(m_cmbRigTxMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
-            const QString route = m_cmbRigTxMode->currentData().toString();
-            if (route.isEmpty() || route == m_settings.hamlibTxAudioRoute) return;
-            if (m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning || m_lastRigPttOn || m_pendingFt8PttKeyed) {
-                updateRigControlStatusUi();   // back to the active value: never change the mode under a running TX
-                return;
-            }
-            m_settings.hamlibTxAudioRoute = route;
-            m_settings.save();
-            if (m_rigController != nullptr)
-                QMetaObject::invokeMethod(m_rigController, "setTxAudioRoute", Qt::QueuedConnection, Q_ARG(QString, route));
-            appendLog(uiText("rig_tx_mode_log", "Radio mode on TX: %1").arg(m_cmbRigTxMode->currentText()));
-            updateRigControlStatusUi();
-        });
+        rigModeLayout->addWidget(m_lblRigRxMode);
+        rigModeLayout->addStretch(1);
     }
     if (ui->grpStatusMeters != nullptr) {
         // The old Status page duplicated information and consumed too much space.

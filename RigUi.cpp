@@ -312,23 +312,16 @@ void MainWindow::updateRigControlStatusUi()
             "RX mode and receiver filter width. ~ marks a Hamlib value that may be nominal. MultiModeModem transmits RTTY and CW as audio; native FSK/CW keying is a separate radio function."));
     }
 
-    if (m_cmbRigTxMode != nullptr && m_rigTxModeRow != nullptr) {
-        m_rigTxModeRow->setVisible(hamlibBuilt && catEnabled && pttEnabled);
-        const QSignalBlocker block(m_cmbRigTxMode);
-        m_cmbRigTxMode->setItemText(0, uiText("rig_tx_mode_keep", "Unchanged"));   // language switch
-        if (auto *label = m_rigTxModeRow->findChild<QLabel *>(QStringLiteral("rigTxModeLabel")))
-            label->setText(uiText("rig_tx_mode", "TX mode") + QStringLiteral(":"));
+    if (m_rigModeRow != nullptr) {
+        m_rigModeRow->setVisible(hamlibBuilt && catEnabled);
         if (m_lblRigRxMode != nullptr) {
             QString rx = QStringLiteral("RX: ") + (m_lastRigModeName.isEmpty() ? QStringLiteral("--") : m_lastRigModeName);
             if (m_lastRigFilterWidthHz > 0) rx += QStringLiteral(" / %1%2 Hz")
                 .arg(m_lastRigFilterSource == 1 ? QStringLiteral("~") : QString()).arg(m_lastRigFilterWidthHz);
-            m_lblRigRxMode->setText(rx + QStringLiteral("   "));
+            m_lblRigRxMode->setText(rx);
             m_lblRigRxMode->setToolTip(uiText("rig_rx_filter_hint",
                 "RX mode and receiver filter width. ~ marks a Hamlib value that may be nominal. MultiModeModem transmits RTTY and CW as audio; native FSK/CW keying is a separate radio function."));
         }
-        const int index = m_cmbRigTxMode->findData(m_settings.hamlibTxAudioRoute);
-        m_cmbRigTxMode->setCurrentIndex(index >= 0 ? index : 0);
-        m_cmbRigTxMode->setEnabled(!(m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning || m_lastRigPttOn || m_pendingFt8PttKeyed));
     }
 
     if (m_lblRigPttStatus != nullptr) {
@@ -599,13 +592,13 @@ void MainWindow::updateRigReadout()
         auto *hostLayout = qobject_cast<QBoxLayout *>(host->layout());
         if (hostLayout != nullptr) hostLayout->insertWidget(0, m_rigReadoutWidget);
     }
-    // U-018: RX mode and the switchable TX mode under the readout, in the always visible Frequency area.
-    if (m_rigTxModeRow != nullptr && m_rigTxModeRow->parentWidget() != m_rigReadoutWidget) {
+    // U-018: RX mode under the readout, in the always visible Frequency area.
+    if (m_rigModeRow != nullptr && m_rigModeRow->parentWidget() != m_rigReadoutWidget) {
         if (auto *grid = qobject_cast<QGridLayout *>(m_rigReadoutWidget->layout())) {
-            const bool shown = !m_rigTxModeRow->isHidden();
-            m_rigTxModeRow->setParent(m_rigReadoutWidget);
-            grid->addWidget(m_rigTxModeRow, grid->rowCount(), 0, 1, -1);
-            m_rigTxModeRow->setVisible(shown);
+            const bool shown = !m_rigModeRow->isHidden();
+            m_rigModeRow->setParent(m_rigReadoutWidget);
+            grid->addWidget(m_rigModeRow, grid->rowCount(), 0, 1, -1);
+            m_rigModeRow->setVisible(shown);
         }
     }
     // Without CAT the readout shows the entered frequency (and its field).

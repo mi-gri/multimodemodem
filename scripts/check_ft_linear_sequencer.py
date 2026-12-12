@@ -76,8 +76,9 @@ require("m_maxLiveWorkers = qMax(1, logical - m_reservedLogicalProcessors)" in r
         "fixed live topology budget" in resources_cpp,
         "live worker budget uses the proven topology while telemetry continues")
 
-require('if (m_config.txAudioRoute != QStringLiteral("default"))' in rig,
-        "default CAT TX route does not query/restore rig mode")
+require('if (m_config.txAudioRoute == QStringLiteral("default")) return;' in rig and
+        "void HamlibController::applyTxModeOnce()" in rig and "prepareDigitalTxAudioRoute" not in rig,
+        "TX mode is checked once at connect; default route does not query or change the rig mode, no PTT-edge mode work")
 require("m_txModeChangedByM3" in rig,
         "rig mode is restored only when MultiModeModem actually changed it")
 
