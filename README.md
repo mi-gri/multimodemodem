@@ -24,8 +24,9 @@ Frequenzliste für alle Modi, PSK-Reporter-Spots, Wavelog-Upload und signierte U
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The program file is `MultiModeModem`, and its settings and data folders are named
-`MultiModeModem` as well. Settings and the default logbook are copied once from the
-`MadModem` folders on first start; MadModem itself is left untouched.
+`MultiModeModem` as well. m³ copies the default MadModem ADIF logbook if it exists
+and m³ does not already have one. MadModem settings are not imported; MadModem itself
+is left untouched.
 
 ---
 

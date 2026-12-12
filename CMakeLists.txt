@@ -161,9 +161,9 @@ endif()
 set(M3_WITH_QT_LOCATION OFF)
 if(TARGET ${QT}::Quick AND TARGET ${QT}::Qml AND TARGET ${QT}::Location AND TARGET ${QT}::Positioning)
     set(M3_WITH_QT_LOCATION ON)
-    message(STATUS "Qt Location QSO map backend enabled (${QT} Location/OSM with offline fallback)")
+    message(STATUS "Optional ${QT} Quick/Qml/Location/Positioning modules found (QML runtime check only; the QSO map uses the built-in renderer)")
 else()
-    message(STATUS "Qt Location QSO map backend not available; using offline planet_map.jpg fallback")
+    message(STATUS "Optional ${QT} Quick/Qml/Location/Positioning modules not found (not needed: the QSO map uses the built-in renderer with OSM tiles and the bundled world map)")
 endif()
 
 # -------------------------------------------------------------------------
