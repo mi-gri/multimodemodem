@@ -132,6 +132,7 @@ private:
     void noteCatPollResult(bool ok, const QString &reason = QString());
     QVector<qint64> m_catFailureTimes;   // failed polls of the last 60 s (UTC ms)
     bool m_catLostReported = false;
+    QString m_lastCatErrorDetail;   // P-39: full Hamlib error text of the last failed poll, for the runlog only
     void applyTxModeOnce();
     bool forceUsbMode(bool required);
     bool forceDataUsbMode(bool required);

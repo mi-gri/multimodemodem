@@ -926,16 +926,31 @@ void MainWindow::handleCatLinkLost(const QString &reason)
     if (m_lblCatLinkLost == nullptr) {
         m_lblCatLinkLost = new QLabel(this);
         m_lblCatLinkLost->setObjectName(QStringLiteral("catLinkLost"));
-        m_lblCatLinkLost->setStyleSheet(QStringLiteral("QLabel { font-weight: 600; padding: 1px 6px; }"));
+        m_lblCatLinkLost->setStyleSheet(QStringLiteral("QLabel { font-weight: 600; padding: 0px 6px; }"));
+        m_lblCatLinkLost->setMaximumHeight(m_lblCatLinkLost->fontMetrics().height());   // P-39: never taller than one line
+        m_lblCatLinkLost->setWordWrap(false);
+        m_lblCatLinkLost->setTextFormat(Qt::PlainText);
+        m_lblCatLinkLost->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
         M3Ui::setSemanticRole(m_lblCatLinkLost, QStringLiteral("negative"));
         statusBar()->addPermanentWidget(m_lblCatLinkLost);
     }
-    const QString text = uiText("cat_link_lost_status", "CAT connection lost: the radio does not answer (%1). Check USB cable, interface and radio.")
-                             .arg(reason.trimmed().isEmpty() ? QStringLiteral("-") : reason.trimmed());
-    m_lblCatLinkLost->setText(text);
-    m_lblCatLinkLost->setToolTip(text);
+    // P-39: one short line in the status bar, never wider than 480 px; the Hamlib reason only in tooltip and log, cut to
+    // one line (the full Hamlib text is in the runlog event cat.link).
+    QString shortReason;
+    for (const QString &line : reason.split(QLatin1Char('\n'))) {
+        shortReason = line.simplified();
+        if (!shortReason.isEmpty()) break;
+    }
+    shortReason.truncate(160);
+    const QString detail = uiText("cat_link_lost_status", "CAT connection lost: the radio does not answer (%1). Check USB cable, interface and radio.")
+                               .arg(shortReason.isEmpty() ? QStringLiteral("-") : shortReason);
+    const QString label = uiText("cat_link_lost_short", "CAT connection lost - check USB cable, interface and radio.");
+    constexpr int kMaxLabelWidth = 480;
+    m_lblCatLinkLost->setText(m_lblCatLinkLost->fontMetrics().elidedText(label, Qt::ElideRight, kMaxLabelWidth - 12));
+    m_lblCatLinkLost->setMaximumWidth(kMaxLabelWidth);
+    m_lblCatLinkLost->setToolTip(detail);
     m_lblCatLinkLost->show();
-    appendLog(text, M3::LogLevel::Error);
+    appendLog(detail, M3::LogLevel::Error);
     m_rigCatConnected = false;
     if (m_ft8AutoModeEnabled && !m_autoStagePaused) {
         pauseAutoStage(uiText("cat_link_lost_reason", "CAT connection lost"), true);

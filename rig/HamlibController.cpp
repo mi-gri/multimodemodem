@@ -29,6 +29,19 @@
 
 #ifdef M3_WITH_HAMLIB
 namespace {
+// P-39: newer Hamlib appends its whole debug buffer to rigerror() (about 20 lines). Messages for the window and the log
+// keep only the first line (the error text itself, as rigerror2() gives it); the full text goes to the runlog once, when
+// the CAT link is reported lost. A first-line cut works with every Hamlib version, unlike rigerror2().
+QString hamlibErrorDetail(int code) { return QString::fromLocal8Bit(rigerror(code)); }
+QString hamlibErrorText(int code)
+{
+    const QStringList lines = hamlibErrorDetail(code).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QString text = line.simplified();
+        if (!text.isEmpty()) return text.left(160);
+    }
+    return QStringLiteral("Hamlib error %1").arg(code);
+}
 // P-34: timed CAT I/O of single keying steps (PTT, split preparation) in the runlog, without the full Hamlib trace.
 struct CatIoCapture { QElapsedTimer timer; QJsonArray lines; };
 thread_local CatIoCapture *g_catIoCapture = nullptr;
@@ -148,7 +161,7 @@ bool setHamlibConfIfPresent(RIG *rig, const char *name, const QByteArray &value,
     if (ret != RIG_OK) {
         if (error != nullptr) {
             *error = QStringLiteral("%1: %2")
-                         .arg(QString::fromLatin1(name), QString::fromLocal8Bit(rigerror(ret)));
+                         .arg(QString::fromLatin1(name), hamlibErrorText(ret));
         }
         return false;
     }
@@ -691,7 +704,7 @@ bool HamlibController::connectRig()
 
     const int openRet = rig_open(rig);
     if (openRet != RIG_OK) {
-        const QString err = QString::fromLocal8Bit(rigerror(openRet));
+        const QString err = hamlibErrorText(openRet);
         rig_cleanup(rig);
         emitError(QStringLiteral("Hamlib CAT open failed: %1").arg(err));
         setStatus(QStringLiteral("CAT open failed"));
@@ -887,10 +900,11 @@ void HamlibController::pollNow()
         setTxDialReading(0.0);
         if (freqRet != RIG_OK) {
             emitError(QStringLiteral("Hamlib get frequency failed: %1")
-                          .arg(QString::fromLocal8Bit(rigerror(freqRet))));
+                          .arg(hamlibErrorText(freqRet)));
         }
         setStatus(QStringLiteral("CAT frequency error"));
-        noteCatPollResult(false, freqRet != RIG_OK ? QString::fromLocal8Bit(rigerror(freqRet)) : QStringLiteral("no frequency"));
+        m_lastCatErrorDetail = freqRet != RIG_OK ? hamlibErrorDetail(freqRet).left(4000) : QString();
+        noteCatPollResult(false, freqRet != RIG_OK ? hamlibErrorText(freqRet) : QStringLiteral("no frequency"));
     }
 
     if (m_externalTransmit) pollTxMeters();
@@ -1148,7 +1162,7 @@ bool HamlibController::setDataPassbandHz(int widthHz)
              {"table_hz", Ftx1Width::hzForIndex(modeName, index)}, {"result", sent}});
         if (sent < 0) {
             emitError(QStringLiteral("FTX-1 could not set the receive width (%1): %2")
-                          .arg(QString::fromLatin1(cmd), QString::fromLocal8Bit(rigerror(sent))));
+                          .arg(QString::fromLatin1(cmd), hamlibErrorText(sent)));
             return false;
         }
         const int readIndex = readFtx1WidthIndex(rig);
@@ -1183,7 +1197,7 @@ bool HamlibController::setDataPassbandHz(int widthHz)
     const int ret = rig_set_mode(rig, RIG_VFO_CURR, mode, static_cast<pbwidth_t>(widthHz));
     if (ret != RIG_OK) {
         emitError(QStringLiteral("Hamlib could not set the receive passband to %1 Hz: %2")
-                      .arg(widthHz).arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(widthHz).arg(hamlibErrorText(ret)));
         return false;
     }
     rmode_t readMode = RIG_MODE_NONE;
@@ -1266,7 +1280,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
     }
     if (ret != RIG_OK) {
         emitError(QStringLiteral("Hamlib set frequency failed: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
     // A successful write is not a frequency measurement.  Force an immediate
@@ -1380,7 +1394,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     }
     if (ret != RIG_OK || rxFrequency <= 0.0) {
         emitError(QStringLiteral("FT split TX could not read the current RX frequency: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
     const freq_t targetFrequency = rxFrequency + static_cast<freq_t>(rfShiftHz);
@@ -1396,7 +1410,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
             ret = setFrequencyRetrying(rig, RIG_VFO_CURR, targetFrequency); // IC8TEM: retries
             if (ret != RIG_OK) {
                 emitError(QStringLiteral("FT Fake It could not set the temporary TX frequency: %1")
-                              .arg(QString::fromLocal8Bit(rigerror(ret))));
+                              .arg(hamlibErrorText(ret)));
                 return false;
             }
         }
@@ -1420,7 +1434,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     ret = rig_get_split_vfo(rig, RIG_VFO_CURR, &previousSplit, &previousTxVfo);
     if (ret != RIG_OK) {
         emitError(QStringLiteral("FT Split Operation/Rig could not snapshot the existing split state: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
 
@@ -1460,7 +1474,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     ret = rig_set_split_vfo(rig, RIG_VFO_CURR, RIG_SPLIT_ON, txVfo);
     if (ret != RIG_OK) {
         emitError(QStringLiteral("FT Split Operation/Rig could not select the native split TX VFO: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
 
@@ -1472,7 +1486,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     if (ret != RIG_OK || previousTxFrequency <= 0.0) {
         restorePreviousSplit();
         emitError(QStringLiteral("FT Split Operation/Rig could not snapshot the selected split TX frequency: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
 
@@ -1480,7 +1494,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     if (ret != RIG_OK) {
         restorePreviousSplit();
         emitError(QStringLiteral("FT Split Operation/Rig could not set the split TX frequency: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
 
@@ -1488,7 +1502,7 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     if (ret != RIG_OK) {
         restorePreviousSplit();
         emitError(QStringLiteral("FT Split Operation/Rig could not enable native split after setting the TX frequency: %1")
-                      .arg(QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(hamlibErrorText(ret)));
         return false;
     }
 
@@ -1564,7 +1578,7 @@ bool HamlibController::endFtSplitTx()
                                     : RIG_OK;
             if (ret != RIG_OK) {
                 emitError(QStringLiteral("FT Fake It could not restore the RX frequency after TX: %1")
-                              .arg(QString::fromLocal8Bit(rigerror(ret))));
+                              .arg(hamlibErrorText(ret)));
                 ok = false;
             }
         } else if (op == QStringLiteral("rig")) {
@@ -1581,7 +1595,7 @@ bool HamlibController::endFtSplitTx()
             int ret = rig_set_split_vfo(rig, RIG_VFO_CURR, RIG_SPLIT_ON, previousTxVfo);
             if (ret != RIG_OK) {
                 emitError(QStringLiteral("FT Split Operation/Rig could not reselect the previous split TX VFO: %1")
-                              .arg(QString::fromLocal8Bit(rigerror(ret))));
+                              .arg(hamlibErrorText(ret)));
                 ok = false;
             }
             if (ok && m_ftSplitPreviousTxFrequencyHz > 0.0) {
@@ -1590,7 +1604,7 @@ bool HamlibController::endFtSplitTx()
                                          static_cast<freq_t>(m_ftSplitPreviousTxFrequencyHz));
                 if (ret != RIG_OK) {
                     emitError(QStringLiteral("FT Split Operation/Rig could not restore the previous split TX frequency: %1")
-                                  .arg(QString::fromLocal8Bit(rigerror(ret))));
+                                  .arg(hamlibErrorText(ret)));
                     ok = false;
                 }
             }
@@ -1601,7 +1615,7 @@ bool HamlibController::endFtSplitTx()
                                                        previousTxVfo);
                 if (splitRet != RIG_OK) {
                     emitError(QStringLiteral("FT Split Operation/Rig could not restore the previous split state: %1")
-                                  .arg(QString::fromLocal8Bit(rigerror(splitRet))));
+                                  .arg(hamlibErrorText(splitRet)));
                     ok = false;
                 }
             }
@@ -1758,7 +1772,7 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
             emitError(QStringLiteral("Hamlib %1 %2 failed: %3")
                           .arg(label,
                                enabled ? QStringLiteral("ON") : QStringLiteral("OFF"),
-                               QString::fromLocal8Bit(rigerror(ret))));
+                               hamlibErrorText(ret)));
         }
         return false;
     }
@@ -1864,7 +1878,7 @@ bool HamlibController::forceUsbMode(bool required)
     }
 
     const QString msg = QStringLiteral("Hamlib could not set USB transmit mode before PTT: %1")
-                            .arg(QString::fromLocal8Bit(rigerror(ret)));
+                            .arg(hamlibErrorText(ret));
     emitError(msg + QStringLiteral("; TX aborted because automatic mode fallback is disabled."));
     return false;
 #endif
@@ -1944,7 +1958,7 @@ bool HamlibController::forceDataUsbMode(bool required)
             m_txModeChangedByM3 = true;
             return true;
         }
-        lastError = QString::fromLocal8Bit(rigerror(ret));
+        lastError = hamlibErrorText(ret);
     }
 
     const QString msg = QStringLiteral("Hamlib could not set Data/Pkt transmit mode before PTT: %1")
@@ -1977,7 +1991,7 @@ bool HamlibController::sendRawCatCommand(const QByteArray &command)
                                  nullptr);
     if (ret < RIG_OK) {
         emitError(QStringLiteral("Hamlib raw CAT command '%1' failed: %2")
-                      .arg(QString::fromLatin1(command), QString::fromLocal8Bit(rigerror(ret))));
+                      .arg(QString::fromLatin1(command), hamlibErrorText(ret)));
         return false;
     }
     return true;
@@ -2369,7 +2383,8 @@ void HamlibController::noteCatPollResult(bool ok, const QString &reason)
         while (!m_catFailureTimes.isEmpty() && now - m_catFailureTimes.first() > kWindowMs) m_catFailureTimes.removeFirst();
         if (m_catFailureTimes.size() >= kLostAfterFailures && !m_catLostReported) {
             m_catLostReported = true;
-            SessionDiagnostics::instance().record("cat.link", {{"state", "lost"}, {"reason", reason}, {"failures", m_catFailureTimes.size()}});
+            SessionDiagnostics::instance().record("cat.link", {{"state", "lost"}, {"reason", reason}, {"failures", m_catFailureTimes.size()},
+                                                              {"hamlib_detail", m_lastCatErrorDetail}});
             emit catLinkLost(reason);
         }
         return;
