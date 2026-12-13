@@ -133,6 +133,14 @@ private:
     QVector<qint64> m_catFailureTimes;   // failed polls of the last 60 s (UTC ms)
     bool m_catLostReported = false;
     QString m_lastCatErrorDetail;   // P-39: full Hamlib error text of the last failed poll, for the runlog only
+    // P-38/P-40: reopen CAT every few seconds after a failed open or a lost link.
+    static constexpr int kCatReconnectMs = 5000;
+    QTimer *m_reconnectTimer = nullptr;
+    int m_reconnectAttempt = 0;   // > 0 while retrying: repeated open failures go to the runlog only
+    void reportCatLinkLost(const QString &reason);
+    void reportCatLinkRestored();
+    void closeLostRig();
+    void reconnectTick();
     void applyTxModeOnce();
     bool forceUsbMode(bool required);
     bool forceDataUsbMode(bool required);

@@ -29,17 +29,22 @@
 
 #ifdef M3_WITH_HAMLIB
 namespace {
-// P-39: newer Hamlib appends its whole debug buffer to rigerror() (about 20 lines). Messages for the window and the log
-// keep only the first line (the error text itself, as rigerror2() gives it); the full text goes to the runlog once, when
-// the CAT link is reported lost. A first-line cut works with every Hamlib version, unlike rigerror2().
+// P-39/P-40: newer Hamlib (4.7, 5.0) appends the error line to its whole debug buffer in rigerror(), older versions put
+// it first. Window and log get the error line alone: rigerror2() where Hamlib has it (checked by CMake), else the first
+// line. The full text goes to the runlog once, when the CAT link is reported lost.
 QString hamlibErrorDetail(int code) { return QString::fromLocal8Bit(rigerror(code)); }
 QString hamlibErrorText(int code)
 {
+#ifdef M3_HAMLIB_HAS_RIGERROR2
+    const QString text = QString::fromLocal8Bit(rigerror2(code)).simplified();
+    if (!text.isEmpty()) return text.left(160);
+#else
     const QStringList lines = hamlibErrorDetail(code).split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QString text = line.simplified();
         if (!text.isEmpty()) return text.left(160);
     }
+#endif
     return QStringLiteral("Hamlib error %1").arg(code);
 }
 // P-34: timed CAT I/O of single keying steps (PTT, split preparation) in the runlog, without the full Hamlib trace.
@@ -189,6 +194,10 @@ HamlibController::HamlibController(QObject *parent)
     m_pollTimer->setSingleShot(false);
     connect(m_pollTimer, &QTimer::timeout,
             this, &HamlibController::pollNow);
+    m_reconnectTimer = new QTimer(this);
+    m_reconnectTimer->setSingleShot(true);
+    m_reconnectTimer->setInterval(kCatReconnectMs);
+    connect(m_reconnectTimer, &QTimer::timeout, this, &HamlibController::reconnectTick);
     setStatus(QStringLiteral("CAT disabled"));
 }
 
@@ -354,6 +363,8 @@ void HamlibController::configure(const Config &config)
     }
     // New CAT settings start a fresh link watch; with CAT switched off a lost link is no longer reported.
     m_catFailureTimes.clear();
+    m_reconnectTimer->stop();
+    m_reconnectAttempt = 0;
     if (m_catLostReported) { m_catLostReported = false; emit catLinkRestored(); }
     const bool oldHrd = isHamRadioDeluxeModel(m_config.rigModel);
     const bool newHrd = isHamRadioDeluxeModel(config.rigModel);
@@ -705,9 +716,16 @@ bool HamlibController::connectRig()
     const int openRet = rig_open(rig);
     if (openRet != RIG_OK) {
         const QString err = hamlibErrorText(openRet);
+        m_lastCatErrorDetail = hamlibErrorDetail(openRet).left(4000);
         rig_cleanup(rig);
-        emitError(QStringLiteral("Hamlib CAT open failed: %1").arg(err));
+        // P-40: a failed open is reported like a lost link and retried every few seconds; repeated failures of the
+        // retries go to the runlog only.
+        if (m_reconnectAttempt == 0) emitError(QStringLiteral("Hamlib CAT open failed: %1").arg(err));
         setStatus(QStringLiteral("CAT open failed"));
+        if (m_config.catEnabled) {
+            reportCatLinkLost(QStringLiteral("%1: %2").arg(rigPathText, err));
+            m_reconnectTimer->start();
+        }
         return false;
     }
 
@@ -722,6 +740,12 @@ bool HamlibController::connectRig()
     rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, 0);
 #endif
     setStatus(QStringLiteral("CAT connected"));
+    if (m_reconnectAttempt > 0) {
+        SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"ok", true}});
+        emit infoMessage(QStringLiteral("CAT: connection opened again on %1.").arg(rigPathText));
+    }
+    m_reconnectAttempt = 0;
+    m_reconnectTimer->stop();
 
     if (m_config.catEnabled) {
         m_pollTimer->start();
@@ -764,6 +788,8 @@ bool HamlibController::disconnectRig()
     if (m_pollTimer != nullptr) {
         m_pollTimer->stop();
     }
+    if (m_reconnectTimer != nullptr) m_reconnectTimer->stop();
+    m_reconnectAttempt = 0;
 
     // Fail safe before releasing either backend.  Never rely on closing the
     // serial/TCP handle to imply PTT OFF: several radios latch TX state.
@@ -2382,19 +2408,69 @@ void HamlibController::noteCatPollResult(bool ok, const QString &reason)
         m_catFailureTimes.append(now);
         while (!m_catFailureTimes.isEmpty() && now - m_catFailureTimes.first() > kWindowMs) m_catFailureTimes.removeFirst();
         if (m_catFailureTimes.size() >= kLostAfterFailures && !m_catLostReported) {
-            m_catLostReported = true;
-            SessionDiagnostics::instance().record("cat.link", {{"state", "lost"}, {"reason", reason}, {"failures", m_catFailureTimes.size()},
-                                                              {"hamlib_detail", m_lastCatErrorDetail}});
-            emit catLinkLost(reason);
+            reportCatLinkLost(reason);
+            // P-38: reopen the port (it may have a new device behind it) instead of polling a dead handle. Queued: the
+            // caller (pollNow) may still use the Hamlib handle after this returns.
+            QMetaObject::invokeMethod(this, &HamlibController::closeLostRig, Qt::QueuedConnection);
         }
         return;
     }
     if (m_catLostReported && (m_catFailureTimes.isEmpty() || now - m_catFailureTimes.last() >= kRecoverMs)) {
-        m_catLostReported = false;
         m_catFailureTimes.clear();
-        SessionDiagnostics::instance().record("cat.link", {{"state", "restored"}});
-        emit catLinkRestored();
+        reportCatLinkRestored();
     }
+}
+
+void HamlibController::reportCatLinkLost(const QString &reason)
+{
+    if (m_catLostReported) return;
+    m_catLostReported = true;
+    SessionDiagnostics::instance().record("cat.link", {{"state", "lost"}, {"reason", reason}, {"failures", m_catFailureTimes.size()},
+                                                      {"hamlib_detail", m_lastCatErrorDetail}});
+    emit catLinkLost(reason);
+}
+
+void HamlibController::reportCatLinkRestored()
+{
+    if (!m_catLostReported) return;
+    m_catLostReported = false;
+    SessionDiagnostics::instance().record("cat.link", {{"state", "restored"}});
+    emit catLinkRestored();
+}
+
+// P-38: after a lost link the Hamlib handle may point at a device that is gone (USB re-enumeration). Close it without
+// the PTT-OFF of disconnectRig(): nothing is transmitting here (polls skip TX and split), and on a dead line that command
+// would only hang through Hamlib's timeouts. Then reopen in intervals.
+void HamlibController::closeLostRig()
+{
+#ifdef M3_WITH_HAMLIB
+    if (m_rig == nullptr || m_lastPtt || m_ftSplitTxActive || m_cwPortSuspended || isHamRadioDeluxeModel(m_config.rigModel)) return;
+    m_pollTimer->stop();
+    RIG *rig = static_cast<RIG *>(m_rig);
+    m_rig = nullptr;
+    m_backendConnected.store(false);
+    rig_close(rig);
+    rig_cleanup(rig);
+    setTxDialReading(0.0);
+    m_lastFrequencyHz = 0.0;
+    SessionDiagnostics::instance().record("cat.reconnect", {{"state", "closed_after_loss"}});
+    setStatus(QStringLiteral("CAT connection lost"));
+    m_reconnectAttempt = 0;
+    m_reconnectTimer->start();
+#endif
+}
+
+void HamlibController::reconnectTick()
+{
+    if (!m_config.catEnabled || m_cwPortSuspended || isConnected() || m_lastPtt || m_ftSplitTxActive) return;
+#ifdef M3_WITH_HAMLIB
+    if (m_rig != nullptr) return;
+    ++m_reconnectAttempt;
+    if (!connectRig()) {
+        SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"ok", false},
+                                                               {"hamlib_detail", m_lastCatErrorDetail.right(1500)}});
+    }
+#endif
 }
 
 void HamlibController::setStatus(const QString &status)

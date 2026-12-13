@@ -944,7 +944,10 @@ void MainWindow::handleCatLinkLost(const QString &reason)
     shortReason.truncate(160);
     const QString detail = uiText("cat_link_lost_status", "CAT connection lost: the radio does not answer (%1). Check USB cable, interface and radio.")
                                .arg(shortReason.isEmpty() ? QStringLiteral("-") : shortReason);
-    const QString label = uiText("cat_link_lost_short", "CAT connection lost - check USB cable, interface and radio.");
+    // P-40: the same line for a failed connect at start and for a lost link, with the configured port.
+    const QString portPath = m_settings.hamlibRigPath.trimmed().isEmpty() ? m_settings.hamlibSerialPath.trimmed() : m_settings.hamlibRigPath.trimmed();
+    const QString portName = portPath.isEmpty() ? QStringLiteral("-") : QFileInfo(portPath).fileName();
+    const QString label = uiText("cat_link_lost_port", "No CAT connection (%1) - check USB cable, interface and radio.").arg(portName);
     constexpr int kMaxLabelWidth = 480;
     m_lblCatLinkLost->setText(m_lblCatLinkLost->fontMetrics().elidedText(label, Qt::ElideRight, kMaxLabelWidth - 12));
     m_lblCatLinkLost->setMaximumWidth(kMaxLabelWidth);

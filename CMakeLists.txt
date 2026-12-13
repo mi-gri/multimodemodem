@@ -1175,6 +1175,22 @@ else()
     endif()
 endif()
 
+# P-40: rigerror2() gives the error line alone; newer rigerror() appends it to the whole debug buffer.
+if(M3_HAMLIB_FOUND)
+    set(_M3_HAMLIB_HEADER_DIRS ${HAMLIB_PC_INCLUDE_DIRS} ${HAMLIB_PC_INCLUDEDIR} ${HAMLIB_INCLUDE_DIR})
+    foreach(_dir IN LISTS _M3_HAMLIB_HEADER_DIRS)
+        if(EXISTS "${_dir}/hamlib/rig.h")
+            file(READ "${_dir}/hamlib/rig.h" _m3_rig_h)
+            string(FIND "${_m3_rig_h}" "rigerror2" _m3_rigerror2_pos)
+            if(NOT _m3_rigerror2_pos EQUAL -1)
+                target_compile_definitions(MultiModeModem PRIVATE M3_HAMLIB_HAS_RIGERROR2=1)
+                message(STATUS "Hamlib provides rigerror2(): ${_dir}/hamlib/rig.h")
+            endif()
+            break()
+        endif()
+    endforeach()
+endif()
+
 if(NOT M3_HAMLIB_FOUND)
     set(_msg "Hamlib was not found. v1.40 requires Hamlib for all-in-one CAT/PTT builds.
 "
