@@ -4,6 +4,7 @@
 #include <chrono>
 #include <QScopedValueRollback>
 #include "utils/ButtonFeedback.h"
+#include "utils/SerialPortEndpoint.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
 #include "runtime/SessionDiagnostics.h"
@@ -296,7 +297,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     const QString pttPort = selectedPttPort().trimmed();
     const bool pttUsesCatPort = pttPort.isEmpty() ||
                                 pttPort.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) == 0 ||
-                                pttPort.compare(m_settings.hamlibSerialPath.trimmed(), Qt::CaseInsensitive) == 0;
+                                M3Serial::samePort(pttPort, m_settings.hamlibSerialPath);
     const bool pttViaRigController = (pttMethod == QStringLiteral("cat_hamlib")) ||
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);
@@ -422,7 +423,7 @@ void MainWindow::unkeyPttAfterTx()
     const QString pttPort = selectedPttPort().trimmed();
     const bool pttUsesCatPort = pttPort.isEmpty() ||
                                 pttPort.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) == 0 ||
-                                pttPort.compare(m_settings.hamlibSerialPath.trimmed(), Qt::CaseInsensitive) == 0;
+                                M3Serial::samePort(pttPort, m_settings.hamlibSerialPath);
     const bool pttViaRigController = (pttMethod == QStringLiteral("cat_hamlib")) ||
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);

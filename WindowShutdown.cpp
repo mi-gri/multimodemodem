@@ -4,6 +4,7 @@
 #include <chrono>
 #include <QScopedValueRollback>
 #include "utils/ButtonFeedback.h"
+#include "utils/SerialPortEndpoint.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
 #include "runtime/SessionDiagnostics.h"
@@ -313,13 +314,8 @@ bool MainWindow::releaseDirectPtt()
         // under another name (/dev/serial/by-id/...) is the same port.
         const QString method = m_settings.pttMethod.trimmed().toLower();
         const QString configured = m_settings.pttPortName.trimmed();
-        const auto samePort = [](const QString &a, const QString &b) {
-            if (a == b) return true;
-            const QString ca = QFileInfo(a).canonicalFilePath(), cb = QFileInfo(b).canonicalFilePath();
-            return !ca.isEmpty() && ca == cb;
-        };
         if ((method != QStringLiteral("serial_rts") && method != QStringLiteral("serial_dtr")) ||
-            (!configured.isEmpty() && !samePort(configured, m_directPttPortName))) {
+            (!configured.isEmpty() && !M3Serial::samePort(configured, m_directPttPortName))) {
             // The operator moved PTT away from that port: its release stays unconfirmed (said here), TX no longer waits for it.
             appendLog(uiText("ptt_serial_release_given_up", "Serial PTT on %1 is no longer configured; its release was never confirmed. Check the transmitter.")
                           .arg(m_directPttPortName));

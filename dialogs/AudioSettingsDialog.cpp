@@ -1,4 +1,5 @@
 #include "AudioSettingsDialog.h"
+#include "../utils/SerialPortEndpoint.h"
 #include "audio/AudioDeviceCache.h"
 #include "ui_AudioSettingsDialog.h"
 #include "../utils/UiScale.h"
@@ -233,6 +234,9 @@ void AudioSettingsDialog::refreshDevices()
         }
 
         ui->cmbPttPort->addItem(label, port.portName());
+    }
+    for (const M3Serial::ByIdPort &port : M3Serial::byIdPorts()) {
+        ui->cmbPttPort->addItem(port.label(), port.path);
     }
 
     if (!currentPtt.isEmpty() && ui->cmbPttPort->findData(currentPtt) < 0) {

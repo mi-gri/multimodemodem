@@ -1,4 +1,5 @@
 #include "../runtime/SessionDiagnostics.h"
+#include "../utils/SerialPortEndpoint.h"
 #include "ConfigChooserDialog.h"
 #include "../dxcc/CtyCountryFile.h"
 #include <QFileDialog>
@@ -100,7 +101,7 @@ bool sameEndpoint(const QString &a, const QString &b)
 {
     const QString ka = endpointKey(a);
     const QString kb = endpointKey(b);
-    return !ka.isEmpty() && !kb.isEmpty() && ka == kb;
+    return !ka.isEmpty() && !kb.isEmpty() && (ka == kb || M3Serial::sameEndpoint(a, b));   // U-025: by-id = ttyUSBn
 }
 
 bool pttMethodUsesDedicatedSerialPort(const AppSettings &settings)

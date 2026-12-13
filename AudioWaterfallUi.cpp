@@ -4,6 +4,7 @@
 #include <chrono>
 #include <QScopedValueRollback>
 #include "utils/ButtonFeedback.h"
+#include "utils/SerialPortEndpoint.h"
 #include "utils/AppIcon.h"
 #include "utils/ApplicationIdentity.h"
 #include "runtime/SessionDiagnostics.h"
@@ -1197,6 +1198,9 @@ void MainWindow::populateSerialPorts()
         }
 
         ui->cmbPttPort->addItem(label, port.portName());
+    }
+    for (const M3Serial::ByIdPort &port : M3Serial::byIdPorts()) {
+        ui->cmbPttPort->addItem(port.label(), port.path);
     }
 
     if (ui->cmbPttPort->count() == 0) {

@@ -1,4 +1,5 @@
 #include "CwTxSettingsDialog.h"
+#include "../utils/SerialPortEndpoint.h"
 #include "../utils/RuntimeI18n.h"
 #include <QComboBox>
 #include <QSpinBox>
@@ -39,6 +40,10 @@ CwTxSettingsDialog::CwTxSettingsDialog(const AppSettings& settings, QWidget* par
         for (const auto& info : QSerialPortInfo::availablePorts()) {
             port->addItem(info.portName(), info.systemLocation());
             port->setItemData(port->count()-1,info.description(),Qt::ToolTipRole);
+        }
+        for (const M3Serial::ByIdPort& byId : M3Serial::byIdPorts()) {
+            port->addItem(byId.label(), byId.path);
+            port->setItemData(port->count()-1,byId.path,Qt::ToolTipRole);
         }
         const int found = port->findData(previous);
         if (found>=0) port->setCurrentIndex(found);else port->setEditText(previous);

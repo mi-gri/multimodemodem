@@ -465,7 +465,7 @@ void HamlibController::configureFromSettings(const AppSettings &settings)
     const QString settingsPttPort = settings.pttPortName.trimmed();
     const bool pttUsesCatPort = settingsPttPort.isEmpty() ||
                                 settingsPttPort.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) == 0 ||
-                                settingsPttPort.compare(settings.hamlibSerialPath.trimmed(), Qt::CaseInsensitive) == 0;
+                                M3Serial::samePort(settingsPttPort, settings.hamlibSerialPath);
     cfg.pttEnabled = settings.hamlibPttEnabled ||
                      ((settingsPttMethod == QStringLiteral("serial_rts") || settingsPttMethod == QStringLiteral("serial_dtr")) && pttUsesCatPort);
     cfg.rigModel = settings.hamlibRigModel;

@@ -1,4 +1,5 @@
 #include "../runtime/SessionDiagnostics.h"
+#include "../utils/SerialPortEndpoint.h"
 #include "RigControlSettingsDialog.h"
 #include "../utils/RuntimeI18n.h"
 #include "../utils/CockpitTheme.h"
@@ -755,7 +756,13 @@ void RigControlSettingsDialog::populateSerialPorts(const QString &selectedPath)
         m_cmbSerialPort->addItem(label, systemPath);
     }
 
-    if (ports.isEmpty()) {
+    const QList<M3Serial::ByIdPort> byId = M3Serial::byIdPorts();
+    for (const M3Serial::ByIdPort &port : byId) {
+        m_cmbSerialPort->addItem(port.label(), port.path);
+        m_cmbSerialPort->setItemData(m_cmbSerialPort->count() - 1, port.path, Qt::ToolTipRole);
+    }
+
+    if (ports.isEmpty() && byId.isEmpty()) {
         m_cmbSerialPort->addItem(L(QStringLiteral("No serial port found - type one manually")), QString());
     }
 
