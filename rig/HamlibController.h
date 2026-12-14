@@ -75,6 +75,9 @@ public:
     double freshTxDialHz() const;
     // CAT thread, right before PTT ON: the dial is a current readback (not only held over a transmission) and unchanged.
     bool confirmTxDialForKeying(double authorizedDial);
+    // False while the configured TX mode could not be set on this connection. *txMode: mode of the Rig split TX VFO
+    // while that split is prepared, else empty (the RX mode applies).
+    bool txModeForKeying(QString *txMode) const;
     bool txDialNeedsReadback() const { const QMutexLocker lock(&m_txDialMutex); return m_txDialNeedsReadback; }
     double lastFrequencyHz() const { return m_lastFrequencyHz; }
     QString lastModeName() const { return m_lastModeName; }
@@ -133,6 +136,18 @@ private:
     void noteCatPollResult(bool ok, const QString &reason = QString());
     QVector<qint64> m_catFailureTimes;   // failed polls of the last 60 s (UTC ms)
     bool m_catLostReported = false;
+    // P audit 14.12.: TX mode confirmed for keying (configured USB/Data set on this connection; mode of the split TX VFO).
+    std::atomic_bool m_txModeReady{true};
+    QString m_ftSplitTxModeName;      // mode of the active Rig split TX VFO, for the band check (under m_txDialMutex)
+    quint64 m_connectionGeneration = 0;
+    quint64 m_splitTxModeGeneration = 0;
+    qint64 m_splitTxModeVfo = -1;
+    QString m_splitTxModeName;
+    bool confirmSplitTxMode(qint64 txVfo);
+    bool m_reconnectAwaitingAnswer = false;   // reopened after a loss, no valid answer yet
+    bool m_txModeRetryAfterRelease = false;   // TX mode setting deferred until PTT OFF is confirmed
+    bool verifiedIdle() const;                // PTT off and confirmed, no external TX, no split
+    void afterVerifiedRelease();
     QString m_lastCatErrorDetail;   // P-39: full Hamlib error text of the last failed poll, for the runlog only
     // P-38/P-40: reopen CAT every few seconds after a failed open or a lost link.
     static constexpr int kCatReconnectMs = 5000;

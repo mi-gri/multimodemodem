@@ -2884,6 +2884,7 @@ private:
     int m_ftSplitPreparedShiftHz = 0;    // CAT dial shift of that preparation (Fake It / Rig)
     int m_ft8ArmedLogicalTxHz = -1;      // TX marker the armed FT waveform was built for
     bool m_ftSplitRestoreFailed = false;
+    bool m_pttKeyedViaRigController = false;   // P audit 14.12.: PTT ON went through the rig controller; OFF goes the same way
     std::unique_ptr<TxModulator> m_pendingFt8PreparedModulator;
     class WeakSignalTxPreparer *m_txWaveformPreparer = nullptr;
     FtTxPlan m_pendingFt8TxPlan;

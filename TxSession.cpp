@@ -282,8 +282,16 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         SessionDiagnostics::instance().record("tx.band.ptt_refused", {{"band", currentTxBand()}, {"frequency_hz", txReferenceDialHz()}});
         completion(false); return;
     }
+    // P audit 14.12. (high): the configured TX mode must be confirmed on this CAT connection, and with Rig split the
+    // band check uses the mode of the split TX VFO (read when the split was prepared), not the RX mode.
+    QString txVfoMode;
+    if (m_settings.hamlibCatEnabled && m_rigController != nullptr && !m_rigController->txModeForKeying(&txVfoMode)) {
+        appendLog(uiText("tx_mode_not_confirmed", "TX/PTT refused: the radio mode for TX (USB or Data/Pkt) could not be set or confirmed over CAT."), M3::LogLevel::Safety);
+        SessionDiagnostics::instance().record("tx.mode.ptt_refused", {{"frequency_hz", authorizedDial}});
+        completion(false); return;
+    }
     QString edgeRefusal;
-    if (carriesSignal && !txSignalInsideBandAt(authorizedDial, &edgeRefusal)) {
+    if (carriesSignal && !txSignalInsideBandAt(authorizedDial, &edgeRefusal, txVfoMode)) {
         appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal, M3::LogLevel::Safety);
         completion(false); return;
     }
@@ -320,6 +328,9 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
     }
     if (pttViaRigController) {
         pauseQsoSignalPeakForTransmit();
+        // P audit 14.12.: the release goes the same way as the keying, even if the port aliases resolve differently
+        // by then (USB re-enumeration between ON and OFF). Held until the OFF is confirmed.
+        m_pttKeyedViaRigController = true;
         const auto requestGeneration = m_txRequestGeneration;
         requestRigPtt(true,[this,completion,requestGeneration](bool ok){
             if(!ok){
@@ -427,6 +438,7 @@ void MainWindow::unkeyPttAfterTx()
     const bool pttViaRigController = (pttMethod == QStringLiteral("cat_hamlib")) ||
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);
+    const bool releaseViaRigController = pttViaRigController || m_pttKeyedViaRigController;
 
     const bool directReleased = releaseDirectPtt();
     if (!directReleased)
@@ -440,7 +452,8 @@ void MainWindow::unkeyPttAfterTx()
         m_catCommand->cancel(); // In-flight command must unkey/restore before its gate reopens.
         return;
     }
-    auto released = [this, directReleased](bool ok) {
+    auto released = [this, directReleased, releaseViaRigController](bool ok) {
+        if (ok && releaseViaRigController) m_pttKeyedViaRigController = false;
         if (!ok) {
             m_ftSplitRestoreFailed = true;
             appendLog(QStringLiteral("CAT PTT OFF not confirmed; further TX is blocked."), M3::LogLevel::Safety);
@@ -452,7 +465,7 @@ void MainWindow::unkeyPttAfterTx()
             resumeQsoSignalPeakAfterTransmit();
         }
     };
-    if(pttViaRigController)requestRigPtt(false,released);
+    if(releaseViaRigController)requestRigPtt(false,released);
     else released(true);
 
 }

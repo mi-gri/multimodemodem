@@ -47,6 +47,16 @@ QString hamlibErrorText(int code)
 #endif
     return QStringLiteral("Hamlib error %1").arg(code);
 }
+// P audit 14.12.: does a mode read back from the rig fit the TX mode setting? usb: USB/LSB; data_pkt: a data/packet mode.
+bool modeFitsTxRoute(const QString &route, const QString &modeName)
+{
+    const QString m = modeName.trimmed().toUpper();
+    if (route == QStringLiteral("usb")) return m == QStringLiteral("USB") || m == QStringLiteral("LSB");
+    if (route == QStringLiteral("data_pkt"))
+        return m.startsWith(QStringLiteral("PKT")) || m.contains(QStringLiteral("-D")) || m.startsWith(QStringLiteral("USBD")) ||
+               m.startsWith(QStringLiteral("LSBD"));
+    return !m.isEmpty();
+}
 // P-34: timed CAT I/O of single keying steps (PTT, split preparation) in the runlog, without the full Hamlib trace.
 struct CatIoCapture { QElapsedTimer timer; QJsonArray lines; };
 thread_local CatIoCapture *g_catIoCapture = nullptr;
@@ -367,6 +377,8 @@ void HamlibController::configure(const Config &config)
     m_catFailureTimes.clear();
     m_reconnectTimer->stop();
     m_reconnectAttempt = 0;
+    m_reconnectAwaitingAnswer = false;
+    m_splitTxModeVfo = -1;   // a confirmed split TX mode holds only for these settings
     if (m_catLostReported && !config.catEnabled) { m_catLostReported = false; emit catLinkWatchEnded(); }
     const bool oldHrd = isHamRadioDeluxeModel(m_config.rigModel);
     const bool newHrd = isHamRadioDeluxeModel(config.rigModel);
@@ -683,9 +695,11 @@ bool HamlibController::connectRig()
             // Use the rig backend default CAT PTT, exactly like WSJT-X.
         } else if (m_config.pttMethod == "serial_rts" || m_config.pttMethod == "serial_dtr") {
             const QString pttPortText = m_config.pttPort.trimmed();
+            // P audit 14.12.: the same device under another name (by-id alias) is the CAT port: never hand it to Hamlib
+            // as a second PTT path (Hamlib compares the names as strings).
             const bool separatePttPort = !pttPortText.isEmpty() &&
                                         pttPortText.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) != 0 &&
-                                        pttPortText.compare(rigPathText, Qt::CaseInsensitive) != 0;
+                                        !M3Serial::samePort(pttPortText, rigPathText);
             if (separatePttPort) {
                 setHamlibConfig("ptt_pathname", portPathForHamlib(pttPortText), false);
             }
@@ -732,6 +746,7 @@ bool HamlibController::connectRig()
     }
 
     m_rig = rig;
+    ++m_connectionGeneration;   // P audit 14.12.: confirmed TX modes belong to one connection
     m_backendConnected.store(true);
 #ifdef HAMLIB_CACHE_ALWAYS
     // Hamlib answers rig_get_freq() from its cache for a while after
@@ -742,11 +757,12 @@ bool HamlibController::connectRig()
     rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_FREQ, 0);
 #endif
     setStatus(QStringLiteral("CAT connected"));
+    // P audit 14.12.: an open port is no proof of a working link. After a loss the reopen counts only with a valid
+    // frequency answer (noteCatPollResult); until then a failed poll closes the handle again and the retries go on.
     if (m_reconnectAttempt > 0) {
-        SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"ok", true}});
-        emit infoMessage(QStringLiteral("CAT: connection opened again on %1.").arg(rigPathText));
+        SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"opened", true}});
+        m_reconnectAwaitingAnswer = true;
     }
-    m_reconnectAttempt = 0;
     m_reconnectTimer->stop();
 
     if (m_config.catEnabled) {
@@ -764,17 +780,35 @@ bool HamlibController::connectRig()
 void HamlibController::applyTxModeOnce()
 {
 #ifdef M3_WITH_HAMLIB
+    // P audit 14.12.: TX needs the configured TX mode confirmed on this connection; a failed setting blocks TX
+    // (txModeForKeying) instead of only being logged.
+    m_txModeReady.store(m_config.txAudioRoute == QStringLiteral("default") || isHamRadioDeluxeModel(m_config.rigModel));
     if (m_rig == nullptr || !m_config.catEnabled || m_lastPtt || m_config.readOnlyTest) return;
     if (m_config.txAudioRoute == QStringLiteral("default")) return;
+    // P audit 14.12.: no mode write while RX is not certain (unconfirmed PTT OFF, external TX); TX stays blocked
+    // (m_txModeReady false) and the mode is set after the confirmed release.
+    if (!verifiedIdle()) {
+        m_txModeRetryAfterRelease = true;
+        SessionDiagnostics::instance().record("cat.txMode", {{"route", m_config.txAudioRoute}, {"deferred", true}});
+        return;
+    }
+    m_txModeRetryAfterRelease = false;
     m_havePreTxMode = false;
     capturePreTxMode();
     const QString before = m_havePreTxMode ? QString::fromLatin1(rig_strrmode(static_cast<rmode_t>(m_preTxMode))) : QStringLiteral("?");
     m_txModeChangedByM3 = false;
-    const bool ok = m_config.txAudioRoute == QStringLiteral("usb") ? forceUsbMode(false) : forceDataUsbMode(false);
+    bool ok = m_config.txAudioRoute == QStringLiteral("usb") ? forceUsbMode(false) : forceDataUsbMode(false);
     const bool changed = m_txModeChangedByM3;
-    m_havePreTxMode = false;          // nothing is restored later
     m_txModeChangedByM3 = false;
+    if (ok && changed) {   // confirm: the rig may accept the command and stay in the old mode
+        m_havePreTxMode = false;
+        capturePreTxMode();
+        ok = m_havePreTxMode && modeFitsTxRoute(m_config.txAudioRoute, QString::fromLatin1(rig_strrmode(static_cast<rmode_t>(m_preTxMode))));
+    }
+    m_havePreTxMode = false;          // nothing is restored later
+    m_txModeReady.store(ok);
     SessionDiagnostics::instance().record("cat.txMode", {{"route", m_config.txAudioRoute}, {"before", before}, {"changed", changed}, {"ok", ok}});
+    if (!ok) emitError(QStringLiteral("CAT: the radio mode for TX could not be set; TX stays blocked until CAT connects again or the TX mode setting changes."));
     if (ok && changed)
         emit infoMessage(QStringLiteral("CAT: radio mode for TX set once to %1 (was %2).")
                              .arg(m_config.txAudioRoute == QStringLiteral("usb") ? QStringLiteral("USB") : QStringLiteral("Data/Pkt"), before));
@@ -792,6 +826,7 @@ bool HamlibController::disconnectRig()
     }
     if (m_reconnectTimer != nullptr) m_reconnectTimer->stop();
     m_reconnectAttempt = 0;
+    m_reconnectAwaitingAnswer = false;
 
     // Fail safe before releasing either backend.  Never rely on closing the
     // serial/TCP handle to imply PTT OFF: several radios latch TX state.
@@ -1017,6 +1052,7 @@ void HamlibController::setExternalTransmit(bool active)
 {
     if (m_externalTransmit == active) return;
     m_externalTransmit = active;
+    if (!active) QTimer::singleShot(0, this, &HamlibController::afterVerifiedRelease);
     txMeteringChanged();
 }
 
@@ -1544,6 +1580,12 @@ bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
     m_ftSplitPreviousTxFrequencyHz = static_cast<double>(previousTxFrequency);
     m_ftSplitTxActive = true;
     syncTxDialHold();
+    // P audit 14.12. (high): the band check before PTT needs the mode of the split TX VFO, not the RX mode. Read it
+    // (and set the configured TX mode) once per connection and TX VFO; unknown or not settable: no TX.
+    if (!confirmSplitTxMode(txVfo)) {
+        endFtSplitTx();
+        return false;
+    }
     setStatus(QStringLiteral("CAT connected / FT Rig split TX prepared"));
     return true;
 #endif
@@ -1658,6 +1700,7 @@ bool HamlibController::endFtSplitTx()
     }
 
     m_ftSplitTxActive = false;
+    { const QMutexLocker lock(&m_txDialMutex); m_ftSplitTxModeName.clear(); }
 
     syncTxDialHold();
     m_ftSplitTxOperation.clear();
@@ -1673,6 +1716,83 @@ bool HamlibController::endFtSplitTx()
     setStatus(QStringLiteral("CAT connected"));
     applyPendingQsy();
     return true;
+#endif
+}
+
+// P audit 14.12.: work held back while RX was not certain, done once the release is confirmed.
+void HamlibController::afterVerifiedRelease()
+{
+    if (!verifiedIdle()) return;
+    if (m_catLostReported && m_rig != nullptr) { closeLostRig(); return; }   // deferred close of a lost link
+    if (m_txModeRetryAfterRelease && m_rig != nullptr) applyTxModeOnce();
+}
+
+bool HamlibController::verifiedIdle() const
+{
+    return !m_lastPtt && m_pttOffConfirmed && !m_externalTransmit && !m_ftSplitTxActive;
+}
+
+bool HamlibController::txModeForKeying(QString *txMode) const
+{
+    const QMutexLocker lock(&m_txDialMutex);
+    if (txMode != nullptr) *txMode = m_ftSplitTxModeName;
+    return m_txModeReady.load();
+}
+
+bool HamlibController::confirmSplitTxMode(qint64 txVfo)
+{
+#ifndef M3_WITH_HAMLIB
+    Q_UNUSED(txVfo);
+    return false;
+#else
+    if (m_rig == nullptr) return false;
+    if (m_splitTxModeGeneration == m_connectionGeneration && m_splitTxModeVfo == txVfo && !m_splitTxModeName.isEmpty()) {
+        const QMutexLocker lock(&m_txDialMutex);
+        m_ftSplitTxModeName = m_splitTxModeName;
+        return true;
+    }
+    m_havePreTxMode = false;
+    capturePreTxMode();   // split TX mode through rig_get_split_mode (m_ftSplitTxActive is set)
+    if (!m_havePreTxMode) {
+        emitError(QStringLiteral("FT Split Operation/Rig could not read the mode of the split TX VFO; TX refused."));
+        SessionDiagnostics::instance().record("cat.splitTxMode", {{"vfo", txVfo}, {"ok", false}, {"reason", "read"}});
+        return false;
+    }
+    const QString before = QString::fromLatin1(rig_strrmode(static_cast<rmode_t>(m_preTxMode)));
+    bool changed = false;
+    if (m_config.txAudioRoute != QStringLiteral("default")) {
+        m_txModeChangedByM3 = false;
+        const bool ok = m_config.txAudioRoute == QStringLiteral("usb") ? forceUsbMode(false) : forceDataUsbMode(false);
+        changed = m_txModeChangedByM3;
+        m_txModeChangedByM3 = false;
+        if (!ok) {
+            m_havePreTxMode = false;
+            SessionDiagnostics::instance().record("cat.splitTxMode", {{"vfo", txVfo}, {"ok", false}, {"reason", "set"}, {"before", before}});
+            return false;   // forceUsbMode/forceDataUsbMode reported the error
+        }
+        if (changed) {   // confirm what the rig now has on the TX VFO
+            m_havePreTxMode = false;
+            capturePreTxMode();
+            if (!m_havePreTxMode) {
+                emitError(QStringLiteral("FT Split Operation/Rig could not read back the mode of the split TX VFO; TX refused."));
+                SessionDiagnostics::instance().record("cat.splitTxMode", {{"vfo", txVfo}, {"ok", false}, {"reason", "readback"}});
+                return false;
+            }
+        }
+    }
+    const QString mode = QString::fromLatin1(rig_strrmode(static_cast<rmode_t>(m_preTxMode))).trimmed().toUpper();
+    m_havePreTxMode = false;   // nothing is restored after TX (operator decision 12.12.)
+    if (!modeFitsTxRoute(m_config.txAudioRoute, mode)) {
+        emitError(QStringLiteral("FT Split Operation/Rig: the split TX VFO is in %1, not in the configured TX mode; TX refused.").arg(mode));
+        SessionDiagnostics::instance().record("cat.splitTxMode", {{"vfo", txVfo}, {"ok", false}, {"reason", "mode"}, {"mode", mode}});
+        return false;
+    }
+    m_splitTxModeGeneration = m_connectionGeneration;
+    m_splitTxModeVfo = txVfo;
+    m_splitTxModeName = mode;
+    { const QMutexLocker lock(&m_txDialMutex); m_ftSplitTxModeName = mode; }
+    SessionDiagnostics::instance().record("cat.splitTxMode", {{"vfo", txVfo}, {"ok", true}, {"before", before}, {"mode", mode}, {"changed", changed}});
+    return !mode.isEmpty();
 #endif
 }
 
@@ -1795,6 +1915,7 @@ bool HamlibController::setHamlibPttMode(bool enabled, int onMode, const QString 
     const ptt_t requested = enabled ? static_cast<ptt_t>(onMode) : RIG_PTT_OFF;
     const int ret = rig_set_ptt(rig, RIG_VFO_CURR, requested);
     m_pttOffConfirmed = !enabled && ret == RIG_OK;
+    if (m_pttOffConfirmed) QTimer::singleShot(0, this, &HamlibController::afterVerifiedRelease);
     if (ret != RIG_OK) {
         if (reportErrors) {
             emitError(QStringLiteral("Hamlib %1 %2 failed: %3")
@@ -2237,6 +2358,7 @@ bool HamlibController::setHrdPtt(bool enabled)
                                 .arg(m_hrdButtons.value(button), enabled ? QStringLiteral("1") : QStringLiteral("0"));
     const bool accepted = hrdSendSimpleCommand(command, &error);
     m_pttOffConfirmed = !enabled && accepted;
+    if (m_pttOffConfirmed) QTimer::singleShot(0, this, &HamlibController::afterVerifiedRelease);
     if (!accepted) {
         emitError(QStringLiteral("HRD CAT PTT %1 failed: %2")
                       .arg(enabled ? QStringLiteral("ON") : QStringLiteral("OFF"), error));
@@ -2406,6 +2528,17 @@ void HamlibController::noteCatPollResult(bool ok, const QString &reason)
     constexpr qint64 kWindowMs = 60000, kRecoverMs = 5000;
     constexpr int kLostAfterFailures = 2;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (ok && m_reconnectAwaitingAnswer) {
+        m_reconnectAwaitingAnswer = false;
+        SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"ok", true}});
+        emit infoMessage(QStringLiteral("CAT: connection works again on %1.").arg(m_config.rigPath.trimmed()));
+        m_reconnectAttempt = 0;
+    }
+    if (!ok && m_catLostReported) {
+        // Still lost (reopened handle without an answer, or a new failure): close again and keep retrying.
+        QMetaObject::invokeMethod(this, &HamlibController::closeLostRig, Qt::QueuedConnection);
+        return;
+    }
     if (!ok) {
         m_catFailureTimes.append(now);
         while (!m_catFailureTimes.isEmpty() && now - m_catFailureTimes.first() > kWindowMs) m_catFailureTimes.removeFirst();
@@ -2446,7 +2579,15 @@ void HamlibController::reportCatLinkRestored()
 void HamlibController::closeLostRig()
 {
 #ifdef M3_WITH_HAMLIB
-    if (m_rig == nullptr || m_lastPtt || m_ftSplitTxActive || m_cwPortSuspended || isHamRadioDeluxeModel(m_config.rigModel)) return;
+    if (m_rig == nullptr || m_cwPortSuspended || isHamRadioDeluxeModel(m_config.rigModel)) return;
+    // P audit 14.12.: skipping the PTT-OFF of disconnectRig() is allowed only from a verified idle state. With PTT on,
+    // an unconfirmed OFF, external (serial) TX or an active split the handle stays open for the release path.
+    if (!verifiedIdle()) {
+        SessionDiagnostics::instance().record("cat.reconnect", {{"state", "close_deferred_not_idle"}, {"ptt", m_lastPtt},
+                                                               {"ptt_off_confirmed", m_pttOffConfirmed}, {"external_tx", m_externalTransmit},
+                                                               {"split", m_ftSplitTxActive}});
+        return;
+    }
     m_pollTimer->stop();
     RIG *rig = static_cast<RIG *>(m_rig);
     m_rig = nullptr;
@@ -2455,9 +2596,9 @@ void HamlibController::closeLostRig()
     rig_cleanup(rig);
     setTxDialReading(0.0);
     m_lastFrequencyHz = 0.0;
-    SessionDiagnostics::instance().record("cat.reconnect", {{"state", "closed_after_loss"}});
+    SessionDiagnostics::instance().record("cat.reconnect", {{"state", "closed_after_loss"}, {"attempt", m_reconnectAttempt}});
     setStatus(QStringLiteral("CAT connection lost"));
-    m_reconnectAttempt = 0;
+    m_reconnectAwaitingAnswer = false;
     m_reconnectTimer->start();
 #endif
 }
@@ -2467,6 +2608,8 @@ void HamlibController::reconnectTick()
     if (!m_config.catEnabled || m_cwPortSuspended || isConnected() || m_lastPtt || m_ftSplitTxActive) return;
 #ifdef M3_WITH_HAMLIB
     if (m_rig != nullptr) return;
+    // The handle was closed from verified idle; an external TX started since then must end first.
+    if (m_externalTransmit) { m_reconnectTimer->start(); return; }
     ++m_reconnectAttempt;
     if (!connectRig()) {
         SessionDiagnostics::instance().record("cat.reconnect", {{"attempt", m_reconnectAttempt}, {"ok", false},
