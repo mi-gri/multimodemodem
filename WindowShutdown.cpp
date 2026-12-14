@@ -336,6 +336,11 @@ bool MainWindow::releaseDirectPtt()
         const bool dtrLow = m_pttSerial.setDataTerminalReady(false);
         m_directPttReleaseFailed = !(m_directPttUsesDtr ? dtrLow : rtsLow);
         if (!m_directPttReleaseFailed) m_directPttBlockLogged = false;
+        // P re-check 14.12.: a confirmed release (also a later retry by Stop) ends the external TX for the CAT worker.
+        if (!m_directPttReleaseFailed && m_rigController != nullptr) {
+            auto *controller = m_rigController;
+            QMetaObject::invokeMethod(controller, [controller] { controller->setExternalTransmit(false); }, Qt::QueuedConnection);
+        }
         // Closed in any case (closing drops the lines on most adapters); TX stays blocked until a release is confirmed.
         m_pttSerial.close();
     }

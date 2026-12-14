@@ -163,11 +163,13 @@ bool MainWindow::txSignalInsideBand(QString *refusal, const QString &rigModeOver
     return txSignalInsideBandAt(txReferenceDialHz(), refusal, rigModeOverride);
 }
 
-bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride) const
+bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride, double audioShiftHz) const
 {
     const QString rigMode = !rigModeOverride.isEmpty() ? rigModeOverride
                             : m_settings.hamlibCatEnabled ? m_lastRigModeName : QString();
-    const M3TxBand::Span span = txAudioSpan();
+    M3TxBand::Span span = txAudioSpan();
+    span.lowHz += audioShiftHz;
+    span.highHz += audioShiftHz;
     double low = 0.0;
     double high = 0.0;
     if (M3TxBand::signalInsideBand(dial, rigMode, wantsLowerSideband(), span, &low, &high)) return true;

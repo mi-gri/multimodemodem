@@ -290,8 +290,23 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         SessionDiagnostics::instance().record("tx.mode.ptt_refused", {{"frequency_hz", authorizedDial}});
         completion(false); return;
     }
+    // P re-check 14.12. (high): with a split CAT shift the band check uses what is really sent: the prepared TX dial
+    // (RX dial + shift) and the sound-card tone (marker - shift). The shift policy keeps the intended RF only in an
+    // upper-sideband mode; in a lower-sideband mode (TX VFO or, with Fake It, the RX mode) the slot is refused.
+    const int splitShift = m_ftSplitPreparedForTx ? m_ftSplitPreparedShiftHz : 0;
+    if (carriesSignal && splitShift != 0) {
+        const QString sentMode = !txVfoMode.isEmpty() ? txVfoMode : (m_settings.hamlibCatEnabled ? m_lastRigModeName : QString());
+        const bool lower = sentMode.contains(QStringLiteral("LSB")) || sentMode == QStringLiteral("RTTY") ||
+                           (sentMode.isEmpty() && wantsLowerSideband());
+        if (lower) {
+            appendLog(uiText("tx_split_shift_lsb_refused", "TX/PTT refused: split with a CAT shift needs an upper-sideband TX mode (USB or Data-U); the radio is in %1.")
+                          .arg(sentMode.isEmpty() ? QStringLiteral("LSB") : sentMode), M3::LogLevel::Safety);
+            SessionDiagnostics::instance().record("tx.split.lsb_refused", {{"mode", sentMode}, {"shift_hz", splitShift}});
+            completion(false); return;
+        }
+    }
     QString edgeRefusal;
-    if (carriesSignal && !txSignalInsideBandAt(authorizedDial, &edgeRefusal, txVfoMode)) {
+    if (carriesSignal && !txSignalInsideBandAt(authorizedDial + splitShift, &edgeRefusal, txVfoMode, -double(splitShift))) {
         appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal, M3::LogLevel::Safety);
         completion(false); return;
     }
@@ -443,7 +458,9 @@ void MainWindow::unkeyPttAfterTx()
     const bool directReleased = releaseDirectPtt();
     if (!directReleased)
         appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
-    if (m_rigController != nullptr) {
+    // P re-check 14.12.: only a confirmed release ends the external TX for the CAT worker; otherwise it stays active
+    // (unknown), so verifiedIdle() does not allow the held close or mode write.
+    if (m_rigController != nullptr && directReleased) {
         auto *controller = m_rigController;
         QMetaObject::invokeMethod(controller, [controller] { controller->setExternalTransmit(false); },
                                   Qt::QueuedConnection);
