@@ -1721,7 +1721,9 @@ private:
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
     // audioShiftHz: the sound-card tone differs from the logical marker by this amount (split: audio = marker - CAT shift).
-    bool txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride = QString(), double audioShiftHz = 0.0) const;
+    // bandDial: the dial whose band was authorised (default: dial).
+    bool txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride = QString(), double audioShiftHz = 0.0,
+                              double bandDial = -1.0) const;
     void stopCwSerialForShutdown();
     void endAutomaticFtActivity();
     void releasePttForShutdown();

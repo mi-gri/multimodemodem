@@ -46,15 +46,17 @@ inline void rfRange(double dialHz, const QString &rigMode, bool assumeLower, Spa
 
 // False when the dial is inside an amateur band but the signal reaches beyond one of its edges. A dial outside the
 // bands is not judged here (the dial permission already refused it, or the operator confirmed it).
+// bandDialHz: the dial whose band was authorised (default: dialHz). With a split shift the TX dial may already lie
+// outside that band; the occupied RF must still stay inside the authorised band (P re-check 14.12.).
 inline bool signalInsideBand(double dialHz, const QString &rigMode, bool assumeLower, Span audio,
-                             double *rfLow = nullptr, double *rfHigh = nullptr)
+                             double *rfLow = nullptr, double *rfHigh = nullptr, double bandDialHz = -1.0)
 {
     double low = 0.0;
     double high = 0.0;
     rfRange(dialHz, rigMode, assumeLower, audio, &low, &high);
     if (rfLow != nullptr) *rfLow = low;
     if (rfHigh != nullptr) *rfHigh = high;
-    const QString band = M3StandardFrequencies::bandOf(dialHz);
+    const QString band = M3StandardFrequencies::bandOf(bandDialHz >= 0.0 ? bandDialHz : dialHz);
     if (band.isEmpty()) return true;
     return M3StandardFrequencies::bandOf(low) == band && M3StandardFrequencies::bandOf(high) == band;
 }

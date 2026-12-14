@@ -163,7 +163,8 @@ bool MainWindow::txSignalInsideBand(QString *refusal, const QString &rigModeOver
     return txSignalInsideBandAt(txReferenceDialHz(), refusal, rigModeOverride);
 }
 
-bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride, double audioShiftHz) const
+bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride, double audioShiftHz,
+                                      double bandDial) const
 {
     const QString rigMode = !rigModeOverride.isEmpty() ? rigModeOverride
                             : m_settings.hamlibCatEnabled ? m_lastRigModeName : QString();
@@ -172,10 +173,11 @@ bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QStri
     span.highHz += audioShiftHz;
     double low = 0.0;
     double high = 0.0;
-    if (M3TxBand::signalInsideBand(dial, rigMode, wantsLowerSideband(), span, &low, &high)) return true;
+    const double authorisedDial = bandDial >= 0.0 ? bandDial : dial;
+    if (M3TxBand::signalInsideBand(dial, rigMode, wantsLowerSideband(), span, &low, &high, authorisedDial)) return true;
     if (refusal != nullptr) {
         *refusal = uiText("tx_band_edge_refused", "The signal would reach beyond the %1 band edge (%2 to %3). Move the dial or the TX audio frequency.")
-                       .arg(M3StandardFrequencies::bandOf(dial), formatRigFrequency(low), formatRigFrequency(high));
+                       .arg(M3StandardFrequencies::bandOf(authorisedDial), formatRigFrequency(low), formatRigFrequency(high));
     }
     SessionDiagnostics::instance().record("tx.band.edge_refused", {{"dial_hz", dial}, {"rf_low_hz", low}, {"rf_high_hz", high}, {"rig_mode", rigMode}});
     return false;

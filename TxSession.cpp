@@ -306,7 +306,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         }
     }
     QString edgeRefusal;
-    if (carriesSignal && !txSignalInsideBandAt(authorizedDial + splitShift, &edgeRefusal, txVfoMode, -double(splitShift))) {
+    if (carriesSignal && !txSignalInsideBandAt(authorizedDial + splitShift, &edgeRefusal, txVfoMode, -double(splitShift), authorizedDial)) {
         appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal, M3::LogLevel::Safety);
         completion(false); return;
     }
@@ -420,8 +420,14 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
                                       "Serial PTT could not assert %1 on %2: %3")
             .arg(useDtr ? QStringLiteral("DTR") : QStringLiteral("RTS"), portName, m_pttSerial.errorString());
         appendLog("TX PTT failed: " + reason, M3::LogLevel::Error);
-        if (!releaseDirectPtt())
+        if (!releaseDirectPtt()) {
             appendLog(uiText("ptt_serial_release_failed", "Serial PTT release failed. Further TX is blocked. Press Stop to retry."), M3::LogLevel::Safety);
+            // P re-check 14.12.: the line state is unknown; the CAT worker treats it as external TX until a confirmed release.
+            if (m_rigController != nullptr && m_settings.hamlibCatEnabled) {
+                auto *controller = m_rigController;
+                QMetaObject::invokeMethod(controller, [controller] { controller->setExternalTransmit(true); }, Qt::QueuedConnection);
+            }
+        }
         showTxBlockedWarning(QStringLiteral("TX/PTT"),
                              reason,
                              AppSettingsDialog::InitialPage::AudioPtt,
