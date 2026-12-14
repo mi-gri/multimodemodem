@@ -125,6 +125,7 @@ signals:
     // U-019: the CAT link stopped answering (several polls in a row failed) / answers again.
     void catLinkLost(const QString &reason);
     void catLinkRestored();
+    void catLinkWatchEnded();   // CAT switched off while a loss was reported: withdraw the warning, nothing restored
 
 private:
     void setStatus(const QString &status);

@@ -963,6 +963,13 @@ void MainWindow::handleCatLinkLost(const QString &reason)
     updateRigControlStatusUi();
 }
 
+void MainWindow::handleCatLinkWatchEnded()
+{
+    if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();
+    m_autoPausedByCatLoss = false;   // Auto stays paused; only the reason is gone
+    updateRigControlStatusUi();
+}
+
 void MainWindow::handleCatLinkRestored()
 {
     if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();

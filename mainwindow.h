@@ -2851,6 +2851,7 @@ private:
     bool m_autoPausedByCatLoss = false;
     void handleCatLinkLost(const QString &reason);
     void handleCatLinkRestored();
+    void handleCatLinkWatchEnded();
     QGroupBox *m_grpRigReadout = nullptr;
     QWidget *m_rigReadoutWidget = nullptr;   // moved between the FT "Frequency" row and m_grpRigReadout
     QWidget *m_ftFrequencySlot = nullptr;

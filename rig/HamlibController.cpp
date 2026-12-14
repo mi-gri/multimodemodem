@@ -361,11 +361,13 @@ void HamlibController::configure(const Config &config)
     if (m_cwPortSuspended) {
         emitError(QStringLiteral("CAT settings cannot change while its serial port is reserved for CW KEY.")); return;
     }
-    // New CAT settings start a fresh link watch; with CAT switched off a lost link is no longer reported.
+    // New CAT settings start a fresh link watch. A reported loss stays until the rig answers (U-027: the settings are
+    // applied several times at start, and "restored" must not appear without a connection); only with CAT switched
+    // off is it withdrawn, without a "restored" message.
     m_catFailureTimes.clear();
     m_reconnectTimer->stop();
     m_reconnectAttempt = 0;
-    if (m_catLostReported) { m_catLostReported = false; emit catLinkRestored(); }
+    if (m_catLostReported && !config.catEnabled) { m_catLostReported = false; emit catLinkWatchEnded(); }
     const bool oldHrd = isHamRadioDeluxeModel(m_config.rigModel);
     const bool newHrd = isHamRadioDeluxeModel(config.rigModel);
     const bool needReconnect = (m_config.catEnabled != config.catEnabled) ||
