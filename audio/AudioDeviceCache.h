@@ -11,4 +11,3 @@
 // Thread-safe: RX/TX audio engines run in their own threads.
 
 #include <QtGlobal>
-

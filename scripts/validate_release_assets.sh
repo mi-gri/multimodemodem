@@ -51,8 +51,12 @@ while IFS= read -r asset; do
             echo "ERROR: Windows standalone ZIP missing runtime-dll-report.txt: $base" >&2
             bad=1
         fi
-        if ! unzip -l "$asset" | grep -Eiq 'Qt5Core\.dll|Qt6Core\.dll'; then
-            echo "ERROR: Windows standalone ZIP does not contain Qt runtime DLLs: $base" >&2
+        if ! unzip -l "$asset" | grep -Eiq 'Qt6Core\.dll'; then
+            echo "ERROR: Windows standalone ZIP does not contain the Qt 6 runtime DLLs: $base" >&2
+            bad=1
+        fi
+        if unzip -l "$asset" | grep -Eiq 'Qt5[A-Za-z]*\.dll'; then
+            echo "ERROR: Windows standalone ZIP contains Qt 5 DLLs (m3 is Qt 6 only): $base" >&2
             bad=1
         fi
         if ! unzip -l "$asset" | grep -Eq '(^|[[:space:]])[^[:space:]]*/?bin/rtty_rules$|(^|[[:space:]])rtty_rules$'; then
