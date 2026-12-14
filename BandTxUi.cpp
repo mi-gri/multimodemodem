@@ -24,6 +24,7 @@
 #include "utils/CockpitTheme.h"
 #include "utils/StandardFrequencies.h"
 
+#include <QTimer>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
@@ -225,8 +226,22 @@ void MainWindow::logAutoTxBandRefusal(const QString &key) const
 {
     // Once per band/reason, not on every timer tick.
     if (m_autoTxBlockLoggedKey == key) return;
-    m_autoTxBlockLoggedKey = key;
     auto *self = const_cast<MainWindow *>(this);
+    // U-028: right after a QSY the dial is unknown until the readback (a few hundred ms). "No frequency" is reported
+    // only when it lasts; the refusal itself is immediate as before.
+    if (txReferenceDialHz() <= 0.0 && m_settings.hamlibCatEnabled) {
+        if (m_autoTxNoFrequencyCheckPending) return;
+        m_autoTxNoFrequencyCheckPending = true;
+        QTimer::singleShot(3000, self, [self, key] {
+            self->m_autoTxNoFrequencyCheckPending = false;
+            if (self->txReferenceDialHz() > 0.0 || !self->m_ft8AutoModeEnabled || self->m_autoTxBlockLoggedKey == key) return;
+            self->m_autoTxBlockLoggedKey = key;
+            self->appendLog(self->uiText("tx_band_auto_blocked_log", "Automatic TX paused: %1").arg(self->txBandRefusalReason()), M3::LogLevel::Error);
+            SessionDiagnostics::instance().record("tx.band.auto_blocked", {{"key", key}});
+        });
+        return;
+    }
+    m_autoTxBlockLoggedKey = key;
     self->appendLog(uiText("tx_band_auto_blocked_log", "Automatic TX paused: %1").arg(txBandRefusalReason()), M3::LogLevel::Error);
     SessionDiagnostics::instance().record("tx.band.auto_blocked", {{"key", key}});
 }
@@ -267,7 +282,7 @@ void MainWindow::abortTxForBandChange(const QString &from, const QString &to)
     ++m_ftCqResumeGen;
     m_txBandOverride.clear();
     m_autoTxBlockLoggedKey.clear();
-    pauseAutoStage(QStringLiteral("band change"));   // new situation: the operator selects the Auto stage again
+    pauseAutoStage(uiText("auto_pause_band_change", "band change"));   // new situation: the operator selects the Auto stage again
     const bool ftActive = m_ftTxWorkerRunning || m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan ||
                           m_pendingFt8PttKeyed || m_ftSession.qsoActive || m_ftSession.cqRepeatActive;
     const bool wsprOn = m_chkWsprTx != nullptr && m_chkWsprTx->isChecked();

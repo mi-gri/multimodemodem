@@ -2910,6 +2910,7 @@ private:
     double m_manualDialHz = 0.0;            // without CAT: entered, 0 = not confirmed (no TX)
     QString m_txBandOverride;               // receive-only band the operator confirmed TX on
     mutable QString m_autoTxBlockLoggedKey;
+    mutable bool m_autoTxNoFrequencyCheckPending = false;   // U-028: "no frequency" logged only when it lasts
     QString m_schedulerWsprTxBand;          // QSY plan entry allowed to send WSPR beacons
     QString m_schedulerWsprTxEntryTime;
     bool m_schedulerWsprTxRefusalLogged = false;

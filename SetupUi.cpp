@@ -3532,7 +3532,7 @@ void MainWindow::setupUiConnections()
     if (m_cmbFt8Band != nullptr) {
         connect(m_cmbFt8Band, QOverload<int>::of(&QComboBox::currentIndexChanged),
                 this, [this](int) {
-                    pauseAutoStage(QStringLiteral("band change"));   // new situation: the operator selects the Auto stage again
+                    pauseAutoStage(uiText("auto_pause_band_change", "band change"));   // new situation: the operator selects the Auto stage again
                     retireFtBandHistory(m_settings.ft8Band, m_cmbFt8Band->currentText());
                     applyFt8Settings();
                     qsyRigToSelectedFtBand();

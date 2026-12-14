@@ -959,6 +959,12 @@ void MainWindow::handleCatLinkLost(const QString &reason)
         pauseAutoStage(uiText("cat_link_lost_reason", "CAT connection lost"), true);
         m_autoPausedByCatLoss = m_autoStagePaused;
     }
+    // U-029 (operator decision 14.12., P-41 b): a running QSO is kept and continues when CAT answers again; only new
+    // automatic calls stop. Without CAT nothing is sent (no known dial).
+    const QString partner = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed() : QString();
+    if (!partner.isEmpty())
+        appendLog(uiText("cat_link_lost_qso_kept_log", "The running QSO with %1 is kept: m³ sends nothing without CAT and continues it when CAT answers again. Auto makes no new calls.")
+                      .arg(partner), M3::LogLevel::Error);
     QApplication::alert(this);   // taskbar attention while the window is in the background
     updateRigControlStatusUi();
 }
@@ -973,9 +979,15 @@ void MainWindow::handleCatLinkWatchEnded()
 void MainWindow::handleCatLinkRestored()
 {
     if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();
-    appendLog(m_autoPausedByCatLoss
-                  ? uiText("cat_link_restored_auto_log", "CAT connection restored. Auto stays paused: select the stage again to continue.")
-                  : uiText("cat_link_restored_log", "CAT connection restored."));
+    const QString partner = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed() : QString();
+    if (!partner.isEmpty())   // U-029: the running QSO goes on (operator decision 14.12.)
+        appendLog(m_autoPausedByCatLoss
+                      ? uiText("cat_link_restored_qso_auto_log", "CAT connection restored. The running QSO with %1 continues; Auto stays paused for new calls: select the stage again to continue.").arg(partner)
+                      : uiText("cat_link_restored_qso_log", "CAT connection restored. The running QSO with %1 continues.").arg(partner));
+    else
+        appendLog(m_autoPausedByCatLoss
+                      ? uiText("cat_link_restored_auto_log", "CAT connection restored. Auto stays paused: select the stage again to continue.")
+                      : uiText("cat_link_restored_log", "CAT connection restored."));
     m_autoPausedByCatLoss = false;
     updateRigControlStatusUi();
 }

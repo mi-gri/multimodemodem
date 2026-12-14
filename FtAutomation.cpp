@@ -351,7 +351,8 @@ void MainWindow::rearmAutoStage()
 void MainWindow::pauseAutoStage(const QString &reason, bool keepQueue)
 {
     m_autoLeaveCqPending = false;
-    if (m_ft8AutoModeEnabled && !m_autoStagePaused) {
+    // U-028: stage 0 ("no automatic transmitting") has nothing to pause; no message there.
+    if (m_ft8AutoModeEnabled && !m_autoStagePaused && m_autoPlanner.stage() != 0) {
         m_autoStagePaused = true;
         appendLog(uiText("ft_auto_stage_paused_log", "Auto stage paused (%1): select the stage again to continue.").arg(reason));
     }
