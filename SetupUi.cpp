@@ -2552,6 +2552,8 @@ void MainWindow::setupProcessingConnections()
         connect(m_rigController, &HamlibController::catLinkLost, this, &MainWindow::handleCatLinkLost, Qt::QueuedConnection);
         connect(m_rigController, &HamlibController::catLinkRestored, this, &MainWindow::handleCatLinkRestored, Qt::QueuedConnection);
         connect(m_rigController, &HamlibController::catLinkWatchEnded, this, &MainWindow::handleCatLinkWatchEnded, Qt::QueuedConnection);
+        connect(m_rigController, &HamlibController::pttReleaseUnconfirmed, this, &MainWindow::handlePttReleaseUnconfirmed, Qt::QueuedConnection);
+        connect(m_rigController, &HamlibController::pttReleaseRecovered, this, &MainWindow::handlePttReleaseRecovered, Qt::QueuedConnection);
         connect(m_rigController, &HamlibController::errorOccurred,
                 this, [this](const QString &message) {
                     m_rigCatConnected = false;

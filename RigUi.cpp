@@ -969,6 +969,53 @@ void MainWindow::handleCatLinkLost(const QString &reason)
     updateRigControlStatusUi();
 }
 
+// U-030: PTT OFF not confirmed (e.g. cable pulled during TX). The rig may still transmit: say it clearly, keep TX
+// blocked and pause Auto; the CAT worker keeps trying to release (reopen + PTT OFF). Remembered over a restart.
+void MainWindow::handlePttReleaseUnconfirmed(const QString &reason)
+{
+    if (m_lblPttUnconfirmed == nullptr) {
+        m_lblPttUnconfirmed = new QLabel(this);
+        m_lblPttUnconfirmed->setObjectName(QStringLiteral("pttUnconfirmed"));
+        m_lblPttUnconfirmed->setStyleSheet(QStringLiteral("QLabel { font-weight: 700; padding: 0px 6px; }"));
+        m_lblPttUnconfirmed->setWordWrap(false);
+        m_lblPttUnconfirmed->setTextFormat(Qt::PlainText);
+        m_lblPttUnconfirmed->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        m_lblPttUnconfirmed->setMaximumHeight(m_lblPttUnconfirmed->fontMetrics().height());
+        M3Ui::setSemanticRole(m_lblPttUnconfirmed, QStringLiteral("negative"));
+        statusBar()->insertPermanentWidget(0, m_lblPttUnconfirmed);
+    }
+    const QString text = uiText("ptt_release_unconfirmed_status", "The radio may still be transmitting - check PTT at the radio!");
+    constexpr int kMaxLabelWidth = 480;
+    m_lblPttUnconfirmed->setText(m_lblPttUnconfirmed->fontMetrics().elidedText(text, Qt::ElideRight, kMaxLabelWidth - 12));
+    m_lblPttUnconfirmed->setMaximumWidth(kMaxLabelWidth);
+    m_lblPttUnconfirmed->setToolTip(text + QStringLiteral(" (") + reason.simplified().left(160) + QLatin1Char(')'));
+    m_lblPttUnconfirmed->show();
+    appendLog(uiText("ptt_release_unconfirmed_log", "PTT OFF was not confirmed: the radio may still be transmitting. Check PTT at the radio. m³ keeps trying to release it (also after the CAT port comes back); TX stays blocked."),
+              M3::LogLevel::Safety);
+    m_ftSplitRestoreFailed = true;   // TX blocked until the release is confirmed
+    if (m_ft8AutoModeEnabled && !m_autoStagePaused) pauseAutoStage(uiText("ptt_release_unconfirmed_reason", "PTT release not confirmed"), true);
+    if (!m_settings.pttReleasePending) { m_settings.pttReleasePending = true; m_settings.save(); }
+    QApplication::alert(this);
+    updateRigControlStatusUi();
+}
+
+void MainWindow::handlePttReleaseRecovered(bool splitRestored)
+{
+    if (m_lblPttUnconfirmed != nullptr) m_lblPttUnconfirmed->hide();
+    if (m_settings.pttReleasePending) { m_settings.pttReleasePending = false; m_settings.save(); }
+    m_pttKeyedViaRigController = false;
+    if (splitRestored) {
+        m_ftSplitRestoreFailed = false;
+        m_ftSplitPreparedForTx = false;
+        m_ftSplitPreparedShiftHz = 0;
+        appendLog(uiText("ptt_release_recovered_log", "PTT OFF confirmed by the radio; TX is possible again (Auto stays paused)."), M3::LogLevel::Safety);
+    } else {
+        appendLog(uiText("ptt_release_recovered_split_log", "PTT OFF confirmed by the radio, but the split frequency could not be restored; TX stays blocked. Check the dial and press Stop."),
+                  M3::LogLevel::Safety);
+    }
+    updateRigControlStatusUi();
+}
+
 void MainWindow::handleCatLinkWatchEnded()
 {
     if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();

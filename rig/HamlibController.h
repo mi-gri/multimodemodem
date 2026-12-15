@@ -57,6 +57,8 @@ public:
         // WSJT-X-like transmit audio source hint: front_mic or rear_data.
         // This is not a vendor route selector; it only guides Hamlib MIC/DATA PTT when available.
         QString transmitAudioSource = "rear_data";
+        // U-030: the last session ended with an unconfirmed PTT OFF: send PTT OFF first after the next CAT open.
+        bool releasePttOnConnect = false;
     };
 
     explicit HamlibController(QObject *parent = nullptr);
@@ -129,6 +131,9 @@ signals:
     void catLinkLost(const QString &reason);
     void catLinkRestored();
     void catLinkWatchEnded();   // CAT switched off while a loss was reported: withdraw the warning, nothing restored
+    // U-030: PTT OFF was not confirmed (the rig may still transmit) / confirmed again by the recovery (reopen + OFF).
+    void pttReleaseUnconfirmed(const QString &reason);
+    void pttReleaseRecovered(bool splitRestored);
 
 private:
     void setStatus(const QString &status);
@@ -148,6 +153,14 @@ private:
     bool m_txModeRetryAfterRelease = false;   // TX mode setting deferred until PTT OFF is confirmed
     bool verifiedIdle() const;                // PTT off and confirmed, no external TX, no split
     void afterVerifiedRelease();
+    // U-030: release recovery after a failed PTT OFF: retry OFF, else close the handle (no PTT command), reopen and send
+    // OFF first; repeat until confirmed. Never keys.
+    bool setPttImpl(bool enabled);
+    void closeHandleWithoutPtt();
+    void pttRecoveryTick();
+    QTimer *m_pttRecoveryTimer = nullptr;
+    int m_pttRecoveryAttempt = 0;
+    bool m_pttRecoveryActive = false;
     QString m_lastCatErrorDetail;   // P-39: full Hamlib error text of the last failed poll, for the runlog only
     // P-38/P-40: reopen CAT every few seconds after a failed open or a lost link.
     static constexpr int kCatReconnectMs = 5000;

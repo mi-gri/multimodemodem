@@ -279,6 +279,7 @@ void AppSettings::load(const QString &path)
     pttPortName = settings.value("PTT/serialPort", pttPortName).toString();
     const bool storedPttMethod = settings.contains("PTT/method");
     pttMethod = settings.value("PTT/method", pttMethod).toString().trimmed().toLower();
+    pttReleasePending = settings.value("PTT/releasePending", false).toBool();
     if (pttMethod != "none" && pttMethod != "serial_rts" &&
         pttMethod != "serial_dtr" && pttMethod != "cat_hamlib") {
         pttMethod = "none";
@@ -964,6 +965,7 @@ bool AppSettings::save(const QString &targetPath) const
 
     settings.setValue("PTT/serialPort", pttPortName);
     settings.setValue("PTT/method", pttMethod);
+    settings.setValue("PTT/releasePending", pttReleasePending);
 
     settings.setValue("Hamlib/catEnabled", hamlibCatEnabled);
     settings.setValue("Hamlib/pttEnabled", hamlibPttEnabled);

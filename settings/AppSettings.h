@@ -53,6 +53,7 @@ public:
     QString pttPortName;
     // PTT method: none, serial_rts, serial_dtr, cat_hamlib.
     QString pttMethod = "none";
+    bool pttReleasePending = false;   // U-030: PTT OFF unconfirmed when the program last stopped; released at CAT connect
     int audioSampleRate = 48000;
     QString logbookFilePath;
     bool logbookStrikeWorkedCalls = true;

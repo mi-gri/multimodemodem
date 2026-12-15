@@ -208,6 +208,10 @@ HamlibController::HamlibController(QObject *parent)
     m_reconnectTimer->setSingleShot(true);
     m_reconnectTimer->setInterval(kCatReconnectMs);
     connect(m_reconnectTimer, &QTimer::timeout, this, &HamlibController::reconnectTick);
+    m_pttRecoveryTimer = new QTimer(this);
+    m_pttRecoveryTimer->setSingleShot(true);
+    m_pttRecoveryTimer->setInterval(2000);
+    connect(m_pttRecoveryTimer, &QTimer::timeout, this, &HamlibController::pttRecoveryTick);
     setStatus(QStringLiteral("CAT disabled"));
 }
 
@@ -506,6 +510,7 @@ void HamlibController::configureFromSettings(const AppSettings &settings)
     cfg.pollIntervalMs = settings.hamlibPollIntervalMs;
     cfg.txAudioRoute = settings.hamlibTxAudioRoute;
     cfg.transmitAudioSource = settings.hamlibTransmitAudioSource;
+    cfg.releasePttOnConnect = settings.pttReleasePending;
     configure(cfg);
 }
 
@@ -764,6 +769,23 @@ bool HamlibController::connectRig()
         m_reconnectAwaitingAnswer = true;
     }
     m_reconnectTimer->stop();
+
+    // U-030: the last session ended with an unconfirmed PTT OFF: release first, before anything else is sent.
+    if (m_config.releasePttOnConnect && m_config.pttEnabled && !m_config.readOnlyTest) {
+        m_config.releasePttOnConnect = false;
+        m_lastPtt = true;   // treat as possibly transmitting until the OFF is confirmed
+        if (setPttImpl(false)) {
+            m_pttOffConfirmed = true;
+            SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", true}});
+            emit pttReleaseRecovered(true);
+        } else {
+            SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", false}});
+            m_pttRecoveryActive = true; m_pttRecoveryAttempt = 0; m_pttOffConfirmed = false;
+            emit pttReleaseUnconfirmed(QStringLiteral("PTT OFF at CAT connect failed"));
+            m_pttRecoveryTimer->start();
+            return true;
+        }
+    }
 
     if (m_config.catEnabled) {
         m_pollTimer->start();
@@ -1807,6 +1829,21 @@ void HamlibController::applyPendingQsy()
 
 bool HamlibController::setPtt(bool enabled)
 {
+    const bool ok = setPttImpl(enabled);
+    if (!enabled && !ok && !m_config.readOnlyTest && m_config.pttEnabled && !m_pttRecoveryActive) {
+        // U-030: the rig may still transmit. Say so at once and keep trying to release it (also over a reopened port).
+        m_pttRecoveryActive = true;
+        m_pttRecoveryAttempt = 0;
+        m_pttOffConfirmed = false;
+        SessionDiagnostics::instance().record("cat.ptt.release_unconfirmed", {{"last_ptt", m_lastPtt}});
+        emit pttReleaseUnconfirmed(QStringLiteral("PTT OFF failed"));
+        m_pttRecoveryTimer->start();
+    }
+    return ok;
+}
+
+bool HamlibController::setPttImpl(bool enabled)
+{
     updateHamlibDiagnostics();
     SessionDiagnostics::instance().record("cat.setPtt",{{"enabled",enabled}});
     const CatIoTrace ioTrace(enabled ? "setPttOn" : "setPttOff");
@@ -2588,14 +2625,7 @@ void HamlibController::closeLostRig()
                                                                {"split", m_ftSplitTxActive}});
         return;
     }
-    m_pollTimer->stop();
-    RIG *rig = static_cast<RIG *>(m_rig);
-    m_rig = nullptr;
-    m_backendConnected.store(false);
-    rig_close(rig);
-    rig_cleanup(rig);
-    setTxDialReading(0.0);
-    m_lastFrequencyHz = 0.0;
+    closeHandleWithoutPtt();
     SessionDiagnostics::instance().record("cat.reconnect", {{"state", "closed_after_loss"}, {"attempt", m_reconnectAttempt}});
     setStatus(QStringLiteral("CAT connection lost"));
     m_reconnectAwaitingAnswer = false;
@@ -2603,9 +2633,69 @@ void HamlibController::closeLostRig()
 #endif
 }
 
+void HamlibController::closeHandleWithoutPtt()
+{
+#ifdef M3_WITH_HAMLIB
+    m_pollTimer->stop();
+    if (m_rig != nullptr) {
+        RIG *rig = static_cast<RIG *>(m_rig);
+        m_rig = nullptr;
+        m_backendConnected.store(false);
+        rig_close(rig);
+        rig_cleanup(rig);
+    }
+    m_backendConnected.store(false);
+    setTxDialReading(0.0);
+    m_lastFrequencyHz = 0.0;
+#endif
+}
+
+void HamlibController::pttRecoveryTick()
+{
+    if (!m_pttRecoveryActive) return;
+    if (!m_config.pttEnabled || m_config.readOnlyTest) { m_pttRecoveryActive = false; return; }
+    ++m_pttRecoveryAttempt;
+    bool ok = false;
+    bool reopened = false;
+    if (isHamRadioDeluxeModel(m_config.rigModel)) {
+        ok = setPttImpl(false);
+    } else {
+#ifdef M3_WITH_HAMLIB
+        // First on the open handle; if that fails, the port may have gone (USB re-enumeration): close it without any
+        // PTT command, reopen (quietly) and send OFF as the very first command.
+        if (m_rig != nullptr) ok = setPttImpl(false);
+        if (!ok) {
+            closeHandleWithoutPtt();
+            m_reconnectAttempt = qMax(1, m_reconnectAttempt);   // repeated open failures only in the runlog
+            if (connectRig() && m_rig != nullptr) {
+                reopened = true;
+                ok = setPttImpl(false);
+            }
+        }
+#endif
+    }
+    SessionDiagnostics::instance().record("cat.ptt.recovery", {{"attempt", m_pttRecoveryAttempt}, {"reopened", reopened}, {"ok", ok}});
+    if (!ok) { m_pttRecoveryTimer->start(); return; }
+    m_pttRecoveryActive = false;
+    m_pttOffConfirmed = true;
+    if (m_lastPtt) {
+        m_lastPtt = false;
+        syncTxDialHold();
+        emit pttChanged(false);
+        txMeteringChanged();
+    }
+    bool splitRestored = true;
+    if (m_ftSplitTxActive) splitRestored = endFtSplitTx();   // Fake It / Rig split: back to the RX state
+    m_reconnectAttempt = 0;
+    if (m_catLostReported && isConnected()) { m_catFailureTimes.clear(); reportCatLinkRestored(); }
+    if (m_config.catEnabled && isConnected() && !m_pollTimer->isActive()) m_pollTimer->start();
+    emit pttReleaseRecovered(splitRestored);
+    afterVerifiedRelease();
+}
+
 void HamlibController::reconnectTick()
 {
-    if (!m_config.catEnabled || m_cwPortSuspended || isConnected() || m_lastPtt || m_ftSplitTxActive) return;
+    if (!m_config.catEnabled || m_cwPortSuspended || isConnected() || m_lastPtt || m_ftSplitTxActive || m_pttRecoveryActive) return;
 #ifdef M3_WITH_HAMLIB
     if (m_rig != nullptr) return;
     // The handle was closed from verified idle; an external TX started since then must end first.
