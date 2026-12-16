@@ -2056,8 +2056,8 @@ void MainWindow::setupHelpTooltips()
     setHelpText(ui->cmbMode, modeHelp);
     setHelpText(ui->btnStartRx, uiText("tooltip.status_rx_stops_tx", "Start or stop reception from the selected audio input. During a transmission it ends the transmission."));
     setHelpText(ui->btnStopRx, "Compatibility stop control kept hidden; the Status RX button now toggles live RX.");
-    ui->btnTxTone->setText(uiText("button.transport_tx", "● TX"));
-    setHelpText(ui->btnTxTone, uiText("tooltip.status_tx", "Start or stop transmission for the active mode."));
+    ui->btnTxTone->setText(uiText("button.transport_stop", "■ Stop"));
+    setHelpText(ui->btnTxTone, uiText("tooltip.transport_stop", "Stop: ends every transmission and withdraws what would start (Auto goes to Manual TX, armed slots, WSPR beacon, JS8 queue, PTT test). Starts nothing; RX keeps running."));
     setHelpText(ui->btnTestPtt, "Pulse the configured RTS PTT serial line for a short hardware test from Settings/diagnostics.");
     setHelpText(m_grpTxImage, uiText("tooltip.image_tx_group", "Load a PNG/JPEG/BMP image, preview it adapted to WEFAX or SSTV, then transmit it as generated audio."));
     setHelpText(m_btnLoadTxImage, "Load a still image for TX. Supported formats depend on Qt image plugins, typically PNG, JPEG/JPG and BMP.");

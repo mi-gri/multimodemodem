@@ -220,7 +220,7 @@ void MainWindow::setReceiverRunning(bool running)
 
     ui->cmbMode->setEnabled(idle);
 
-    ui->btnTxTone->setEnabled(idle);
+    ui->btnTxTone->setEnabled(true);   // Stop (TX design 16.12.): always usable
     ui->btnTestPtt->setEnabled(idle);
 
     ui->cmbFaxLpm->setEnabled(configurable);

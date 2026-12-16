@@ -1028,15 +1028,10 @@ void MainWindow::updateTxControlState()
     m_btnStopImageTx->setVisible(!textMode && !rxOnlyTextMode);
     m_btnStopImageTx->setEnabled(!textMode && !rxOnlyTextMode && txBusy);
     if (ui->btnTxTone != nullptr) {
-        ui->btnTxTone->setText((txBusy || m_nativeWeakSignalTxPending)
-                                   ? uiText("button.transport_tx_stop", "■ TX")
-                                   : uiText("button.transport_tx", "● TX"));
-        const bool wsprTxActive = WsprMode::isMode(modeName) &&
-            (txBusy || m_nativeWeakSignalTxPending || (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked()));
-        // FT4/FT8 (P-31): this button is the FT TX button; it follows the former FT TX button's state.
-        ui->btnTxTone->setEnabled(ft8Mode ? (m_cwKeyReleaseFailed || ftTransportTxEnabled())
-                                          : (m_cwKeyReleaseFailed || wsprTxActive || (!rxOnlyTextMode &&
-                                             (txBusy || m_nativeWeakSignalTxPending || canStartTx))));
+        // TX design 16.12.: "Stop" for every mode, always usable (also with an armed slot, an unconfirmed PTT/CW KEY
+        // or a PTT test); it never starts anything.
+        ui->btnTxTone->setText(uiText("button.transport_stop", "■ Stop"));
+        ui->btnTxTone->setEnabled(true);
     }
 
     const bool nativeWeakSignalConfigurable =
@@ -2365,38 +2360,46 @@ void MainWindow::finishPttTest()
     m_txRunning=false;setReceiverRunning(m_rxRunning);
 }
 
+// TX design 16.12.2026 step 2 (P U-P015 point 3): the former TX button is "Stop" for every mode and never starts a
+// transmission. It ends whatever is on air or armed and withdraws what would start later: Auto goes to Manual TX, FT
+// plans, native slots (JS8/Q65/MSK144/WSPR), the WSPR beacon, the JS8 queue, a running PTT test and the CW KEY release
+// retry. A late result of a preparation cannot undo it (the request generation moves on). RX stays as it is.
 void MainWindow::txToneTest()
 {
-    if (m_cwKeyReleaseFailed) { stopImageTx(); return; }
-    if (ui != nullptr && ui->cmbMode != nullptr && WsprMode::isMode(ui->cmbMode->currentText())) {
-        // WSPR: the TX button stops the beacon (and a running transmission).
-        wsprStopBeacon(QStringLiteral("operator TX button"));
-        return;
-    }
-    if (m_nativeWeakSignalTxPending) {
-        cancelNativeWeakSignalPeriodTx(QStringLiteral("operator TX toggle"));
-        return;
-    }
+    stopAllTransmissions();
+}
+
+void MainWindow::stopAllTransmissions()
+{
+    ++m_txRequestGeneration;
+    ++m_ftCqResumeGen;
+    SessionDiagnostics::instance().record("tx.stop_all", {{"stage", currentTxStage()}, {"tx_running", m_txRunning},
+                                                         {"native_pending", m_nativeWeakSignalTxPending}});
     if (m_pttTestTimer.isActive()) {
         m_pttTestTimer.stop();
         finishPttTest();
-        return;
     }
-
-    if (m_txPreparationPending || m_txRunning ||
-        m_ftTxWorkerRunning ||
+    // Auto -> Manual TX for every mode (FT does it again in its STOP below; that changes nothing).
+    if (currentTxStage() > 0) pauseAutoStage(QStringLiteral("STOP"));
+    if (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked()) wsprStopBeacon(QStringLiteral("operator Stop"));
+    if (!m_js8TxQueue.isEmpty()) {
+        m_js8TxQueue.clear();
+        js8ScheduleRepeats();
+    }
+    if (m_nativeWeakSignalTxPending) {
+        cancelNativeWeakSignalPeriodTx(QStringLiteral("operator Stop"));
+        m_js8PendingFrames.clear();
+    }
+    const bool ftMode = ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
+    const bool ftPending = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_pendingFt8PttPrearmed || m_pendingFt8PttKeyed ||
+                           m_ftTxWorkerRunning || m_ftSession.cqRepeatActive;
+    if (ftMode || ftPending) stopFt8Shell();
+    if (m_cwKeyReleaseFailed || m_cwSerialActive || m_txPreparationPending || m_txRunning ||
         (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
         stopImageTx();
-        return;
     }
-
-    // FT4/FT8 (P-31): this is the only TX button; it schedules the selected message in the TX slot as the former
-    // FT TX button did. While a message is already armed it does nothing (that button was disabled then).
-    if (ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
-        if (!m_ft8PendingTxArmed) startFt8TxShell();
-        return;
-    }
-    startImageTx();
+    syncTxStageUi();
+    updateTxControlState();
 }
 
 QString MainWindow::txLevelKey() const

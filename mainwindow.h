@@ -255,7 +255,8 @@ private slots:
     /**
      * @brief Starts image TX from the top operation button.
      */
-    void txToneTest();
+    void txToneTest();               // the transport button "Stop" (TX design 16.12.)
+    void stopAllTransmissions();
 
     /**
      * @brief Handles input level updates from AudioEngine.
