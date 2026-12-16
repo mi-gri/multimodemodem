@@ -889,6 +889,13 @@ private slots:
     void applyAutoPhase();
     void rearmAutoStage();
     void pauseAutoStage(const QString &reason, bool keepQueue = false);   // keepQueue: the idle pause keeps the FT queue
+    // TX design 16.12.: one selector top right: 0 = Manual TX, 1..n = Auto stages of the current mode.
+    QVector<int> txStagesForMode(const QString &mode) const;
+    QString txStageText(const QString &mode, int stage) const;
+    int currentTxStage() const;                 // 0 while Auto is off, paused or STOP-latched
+    void applyTxStageFromUser(int stage);       // only from an operator action (activated, menu, shortcut)
+    void syncTxStageUi();
+    void setAutoTxAllowedFromUi(bool on);       // the setting (notice once); never selects a stage
     void autoStageSlotTick();
     void autoStageQsoCompleted();
     void autoStageCqSeriesUnanswered();
@@ -2562,6 +2569,13 @@ private:
     QMenu *m_menuMode = nullptr, *m_menuDecode = nullptr, *m_menuStation = nullptr, *m_menuOperation = nullptr,
           *m_menuView = nullptr, *m_menuTools = nullptr;
     QToolButton *m_btnAutoMode = nullptr;           // always visible Auto mode switch (menu bar corner)
+    QWidget *m_txStageCorner = nullptr;
+    QComboBox *m_cmbTxStage = nullptr;
+    QLabel *m_lblTxStageReason = nullptr;
+    QString m_txStageComboKey;                  // mode|language the items were built for
+    QString m_txStageReason;                    // why the stage went back to Manual TX
+    int m_txStageOther = 0;                     // stage of JS8 / WSPR (FT uses m_autoPlanner)
+    QString m_txStageLastMode;                  // mode of the last real mode change
     QAction *m_actAutoMode = nullptr;
     QHash<QString, QAction *> m_menuActions;
     void rebuildMenuBar();

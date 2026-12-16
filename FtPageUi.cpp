@@ -715,6 +715,7 @@ void MainWindow::setupFt8Page()
         m_cmbAutoStage->setMinimumWidth(widest + m_cmbAutoStage->iconSize().width() + 64);
     }
     controlGrid->addWidget(m_cmbAutoStage, 0, 0, 1, 2);
+    m_cmbAutoStage->hide();   // TX design 16.12.: the stage is chosen top right; this combo stays the FT stage model
     // The list of stages is wider than the combo in the panel: make the pop-up as wide as its longest entry.
     m_cmbAutoStage->view()->setMinimumWidth(m_cmbAutoStage->view()->sizeHintForColumn(0) + 36);
     m_lblAutoStageStatus = new QLabel(controlGroup);
@@ -1093,6 +1094,8 @@ void MainWindow::loadFt8SettingsToUi()
         m_chkFt8FullAutoQso->setChecked(false);
     }
     // Auto mode (Auto QSO) only after it was enabled in Settings with the notice.
+    // The running stage (m_settings.ftAutoModeEnabled is only its mirror, never loaded from the file: off after a start).
+    // Reloading the FT settings (Settings apply) neither selects nor ends a stage.
     m_ft8AutoModeEnabled = m_settings.ftAutoModeEnabled;
     updateFt8AutoModeVisibility();
     syncAutoModeUi();

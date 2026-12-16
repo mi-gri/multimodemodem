@@ -578,6 +578,7 @@ void AppSettings::load(const QString &path)
     ftGpuDecodeEnabled = settings.value("FT/gpuDecodeEnabled", false).toBool();
     ftGpuSyncEnabled = settings.value("FT/gpuSyncEnabled", false).toBool();
     ftAutoModeEnabled = false;   // after a start nothing may transmit by itself: Auto mode is always off
+    autoTxAllowed = settings.value("Auto/txAllowed", false).toBool();
     ftDoubleMessage = settings.value("FT/doubleMessage", false).toBool();
     ftHideSuspectApDecodes = settings.value("FT/hideSuspectApDecodes", true).toBool();
     ftAutoIdleMinutes = qBound(0, settings.value("FT/autoIdleMinutes", 30).toInt(), 240);
@@ -1113,6 +1114,7 @@ bool AppSettings::save(const QString &targetPath) const
     settings.setValue("FT/queueValuableKeepMinutes", ftQueueValuableKeepMinutes);
     settings.setValue("FT/queueKept", ftQueueKept);
     settings.setValue("FT/autoStage", ftAutoStage);
+    settings.setValue("Auto/txAllowed", autoTxAllowed);
     settings.setValue("FT/autoAlternateCount", ftAutoAlternateCount);
     settings.setValue("FT/autoNoTargetSlots", ftAutoNoTargetSlots);
     settings.setValue("FT/lateDecodeEnabled", ftLateDecodeEnabled);

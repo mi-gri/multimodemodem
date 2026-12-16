@@ -1030,10 +1030,10 @@ QWidget *AppSettingsDialog::makeFtDecoderPage()
     // Auto mode (Auto QSO): off by default; switching it on needs the notice.
     auto *autoGroup = new QGroupBox(L(QStringLiteral("Auto mode")), page);
     auto *autoForm = new QFormLayout(autoGroup);
-    m_chkFtAutoMode = new QCheckBox(L(QStringLiteral("Enable Auto mode (FT8/FT4 Auto QSO, JS8 automatic operation)")), autoGroup);
-    m_chkFtAutoMode->setObjectName(QStringLiteral("ftAutoModeEnabled"));
-    m_chkFtAutoMode->setChecked(m_initialSettings.ftAutoModeEnabled);
-    m_chkFtAutoMode->setToolTip(L(QStringLiteral("Lets Auto QSO answer CQ calls and complete QSOs, and JS8 answer queries, relay messages and send heartbeats or CQ by timer. Switching it on shows a legal and safety notice that must be confirmed.")));
+    m_chkFtAutoMode = new QCheckBox(L(QStringLiteral("Allow Auto TX (FT8/FT4, JS8, WSPR beacon)")), autoGroup);
+    m_chkFtAutoMode->setObjectName(QStringLiteral("autoTxAllowed"));
+    m_chkFtAutoMode->setChecked(m_initialSettings.autoTxAllowed);
+    m_chkFtAutoMode->setToolTip(L(QStringLiteral("Shows the TX stage selector top right (Manual TX or Auto 1 ...). After every start and after every pause it stands on Manual TX: automatic transmissions begin only when you select an Auto stage. Switching this on shows a legal and safety notice once.")));
     connect(m_chkFtAutoMode, &QCheckBox::toggled, this, [this](bool checked) {
         if (!checked) return;
         if (!AutoModeNotice::confirm(this, [this](const QString &source) { return L(source); })) {
@@ -2898,7 +2898,7 @@ void AppSettingsDialog::collectSettings()
     if (m_editQrzUsername) merged.qrzUsername = m_editQrzUsername->text().trimmed();
     if (m_editQrzPassword) merged.qrzPassword = m_editQrzPassword->text();
     if (m_chkFtLateDecode) merged.ftLateDecodeEnabled = m_chkFtLateDecode->isChecked();
-    if (m_chkFtAutoMode) merged.ftAutoModeEnabled = m_chkFtAutoMode->isChecked();
+    if (m_chkFtAutoMode) merged.autoTxAllowed = m_chkFtAutoMode->isChecked();
     if (m_chkFtDriftRx) merged.ftDriftRxEnabled = m_chkFtDriftRx->isChecked();
     if (m_spinFtDriftMax) merged.ftDriftMaxHzPerSec = m_spinFtDriftMax->value();
     if (m_chkFtGpuSync) merged.ftGpuSyncEnabled = m_chkFtGpuSync->isChecked();

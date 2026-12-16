@@ -210,20 +210,13 @@ void MainWindow::applyPersistentSettingsToRuntime(const AppSettings *previousSet
     const bool catChanged = fullApply || catSettingsKey(*previousSettings) != catSettingsKey(m_settings);
     const bool rotatorChanged = fullApply || rotatorSettingsKey(*previousSettings) != rotatorSettingsKey(m_settings);
 
-    // Auto mode switched off in Settings: stop a running Auto QSO the normal
-    // way (the toggle handler ends the automation), then hide the control.
-    if (m_ft8AutoModeEnabled != m_settings.ftAutoModeEnabled) {
-        m_ft8AutoModeEnabled = m_settings.ftAutoModeEnabled;
-        if (m_ft8AutoModeEnabled) { m_autoStagePaused = false; m_ft8OperatorStopLatched = false; }
-        restartAutoIdle();
-        configureAutoPlanner();
-        applyAutoPhase();
-        updateFt8AutoModeVisibility();
-        syncAutoModeUi();
-        appendLog(m_ft8AutoModeEnabled ? QStringLiteral("Auto mode enabled in Settings (notice confirmed).")
-                                       : QStringLiteral("Auto mode disabled in Settings; Auto QSO is off."));
-        if (!m_ft8AutoModeEnabled) endAutomaticFtActivity();
+    // TX design 16.12. (P U-P015 1): Settings never select an Auto stage. Auto TX switched off there drops a running
+    // stage to Manual TX; the selector top right follows the setting.
+    if (!m_settings.autoTxAllowed && m_ft8AutoModeEnabled) {
+        m_txStageReason = uiText("tx_stage_reason_settings", "Auto TX off in Settings");
+        setAutoModeEnabledFromUi(false);
     }
+    syncTxStageUi();
 
     if (fullApply || previousSettings->frequencyListJson != m_settings.frequencyListJson ||
         previousSettings->frequencyListModes != m_settings.frequencyListModes ||

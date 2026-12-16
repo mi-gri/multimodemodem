@@ -46,15 +46,9 @@ void MainWindow::buildAutomodesMenu()
         action->setAutoRepeat(false);
         m_automodesStageGroup->addAction(action);
         connect(action, &QAction::triggered, this, [this, stage]() {
-            if (m_cmbAutoStage == nullptr) return;
-            if (m_offlineAnalysisActive || ui == nullptr || ui->cmbMode == nullptr ||
-                !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) {
-                refreshAutomodesDialog();   // FT8/FT4 only: the checked entry stays the current stage
-                return;
-            }
-            const int idx = m_cmbAutoStage->findData(stage);
-            if (idx >= 0) m_cmbAutoStage->setCurrentIndex(idx);
-            rearmAutoStage();
+            // Ctrl+0 = Manual TX, Ctrl+1 ... = Auto stage of the current mode (operator action).
+            applyTxStageFromUser(stage);
+            refreshAutomodesDialog();
         });
     }
     m_menuAutomodes->addSeparator();
@@ -90,8 +84,8 @@ void MainWindow::buildAutomodesDialog()
     // ---- Overview
     auto *overview = new QWidget(tabs);
     auto *ov = new QVBoxLayout(overview);
-    m_automodesAutoCheck = new QCheckBox(uiText("automodes_auto_on", "Auto mode on"), overview);
-    connect(m_automodesAutoCheck, &QCheckBox::clicked, this, [this](bool on) { setAutoModeEnabledFromUi(on); refreshAutomodesDialog(); });
+    m_automodesAutoCheck = new QCheckBox(uiText("mi_auto_tx_allowed", "Allow Auto TX"), overview);
+    connect(m_automodesAutoCheck, &QCheckBox::clicked, this, [this](bool on) { setAutoTxAllowedFromUi(on); refreshAutomodesDialog(); });
     ov->addWidget(m_automodesAutoCheck);
     m_automodesStatus = new QLabel(overview);
     m_automodesStatus->setWordWrap(true);
@@ -129,10 +123,8 @@ void MainWindow::buildAutomodesDialog()
     });
     m_automodesStageCombo->setToolTip(m_cmbAutoStage ? m_cmbAutoStage->toolTip() : QString());
     connect(m_automodesStageCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int idx) {
-        if (m_cmbAutoStage == nullptr) return;
-        const int panelIdx = m_cmbAutoStage->findData(m_automodesStageCombo->itemData(idx));
-        if (panelIdx >= 0) m_cmbAutoStage->setCurrentIndex(panelIdx);
-        rearmAutoStage();
+        if (ui == nullptr || ui->cmbMode == nullptr || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) { refreshAutomodesDialog(); return; }
+        applyTxStageFromUser(m_automodesStageCombo->itemData(idx).toInt());
     });
     sf->addRow(uiText("automodes_ft_stage", "Auto stage"), m_automodesStageCombo);
     const auto moveRow = [](QFormLayout *form, QLabel *label, const QString &text, QWidget *field) {
@@ -345,13 +337,13 @@ void MainWindow::refreshAutomodesDialog()
                                           : QStringLiteral("[%1] %2").arg(stage).arg(m_cmbAutoStage->itemText(idx)));
                 }
                 const QSignalBlocker block(action);
-                action->setChecked(m_autoPlanner.stage() == stage);
+                action->setChecked(currentTxStage() == stage);   // TX design 16.12.: 0 = Manual TX
             }
         }
     }
     if (m_automodesAutoCheck != nullptr) {
         const QSignalBlocker block(m_automodesAutoCheck);
-        m_automodesAutoCheck->setChecked(m_ft8AutoModeEnabled);
+        m_automodesAutoCheck->setChecked(m_settings.autoTxAllowed);
     }
     if (m_automodesStageCombo != nullptr) {
         const QSignalBlocker block(m_automodesStageCombo);

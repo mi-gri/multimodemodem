@@ -273,6 +273,7 @@ public:
     QString ft8LiveDecodeDepth = "adaptive";
     bool ftGpuSyncEnabled = false;
     bool ftGpuDecodeEnabled = false;
+    bool autoTxAllowed = false;        // TX design 16.12.: Auto TX may be used at all (stage selector top right); set once with the notice
     bool ftAutoModeEnabled = false;    // Auto mode on; NEVER restored from the file: it is switched on by the operator (with the notice) after every start
     int ftAutoIdleMinutes = 30;           // Auto mode pauses itself after this many minutes without a completed QSO (0 = never)
     QStringList ftWaitStations;           // stage 1: stations the operator is waiting for (idle pause suspended, preferred in the queue)

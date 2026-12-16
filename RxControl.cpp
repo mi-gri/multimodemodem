@@ -578,7 +578,17 @@ void MainWindow::finishPendingModeChange()
 void MainWindow::handleModeChanged(const QString &modeName)
 {
     ++m_ftCqResumeGen;   // a pending automatic CQ resume never survives a mode change
-    pauseAutoStage(QStringLiteral("mode change"));
+    // TX design 16.12.: a real mode change ends the Auto stage (each mode has its own stages): back to Manual TX.
+    // The same mode again (Settings apply, start-up restore) changes nothing.
+    if (modeName != m_txStageLastMode) {
+        if (!m_txStageLastMode.isEmpty() && m_ft8AutoModeEnabled) {
+            m_txStageReason = uiText("tx_stage_reason_mode", "mode change");
+            setAutoModeEnabledFromUi(false);
+        }
+        m_txStageLastMode = modeName;
+        m_txStageOther = 0;
+    }
+    syncTxStageUi();
     if (!WsprMode::isMode(modeName) && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked())
         wsprStopBeacon(QStringLiteral("mode changed"));
     restoreTxLevelForContext();

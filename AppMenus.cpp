@@ -244,7 +244,7 @@ void MainWindow::rebuildMenuBar()
     m_menuOperation->addSeparator();
     m_actAutoMode = m_menuOperation->addAction(QString());
     m_actAutoMode->setCheckable(true);
-    connect(m_actAutoMode, &QAction::triggered, this, [this](bool on) { setAutoModeEnabledFromUi(on); });
+    connect(m_actAutoMode, &QAction::triggered, this, [this](bool on) { setAutoTxAllowedFromUi(on); });
     if (m_menuDecode != nullptr) {
         m_menuDecode->addSeparator();
         addPage(m_menuDecode, QStringLiteral("ft_decoder"), Page::FtDecoder);
@@ -282,17 +282,31 @@ void MainWindow::rebuildMenuBar()
         if (menu != nullptr) bar->addMenu(menu);
     }
 
-    m_btnAutoMode = new QToolButton(bar);
-    m_btnAutoMode->setObjectName(QStringLiteral("autoModeButton"));
-    m_btnAutoMode->setCheckable(true);
-    m_btnAutoMode->setAutoRaise(false);
-    // Switched on: orange background, readable in light and dark themes.
-    m_btnAutoMode->setStyleSheet(QStringLiteral(
-        "QToolButton#autoModeButton { padding: 2px 12px; border-radius: 4px; }"
-        "QToolButton#autoModeButton:checked { background-color: #F28C00; color: #1A1A1A; font-weight: bold; }"));
-    connect(m_btnAutoMode, &QToolButton::clicked, this, [this](bool on) { setAutoModeEnabledFromUi(on); });
-    bar->setCornerWidget(m_btnAutoMode, Qt::TopRightCorner);
-    m_btnAutoMode->show();
+    // TX design 16.12.: the TX stage selector (Manual TX / Auto 1 ...) replaces the Auto button; shown only with Auto TX
+    // allowed in Settings. An Auto stage: orange background, readable in light and dark themes.
+    m_txStageCorner = new QWidget(bar);
+    m_txStageCorner->setObjectName(QStringLiteral("txStageCorner"));
+    auto *cornerLayout = new QHBoxLayout(m_txStageCorner);
+    cornerLayout->setContentsMargins(0, 0, 4, 0);
+    cornerLayout->setSpacing(6);
+    m_lblTxStageReason = new QLabel(m_txStageCorner);
+    m_lblTxStageReason->setObjectName(QStringLiteral("txStageReason"));
+    M3Ui::setSemanticRole(m_lblTxStageReason, QStringLiteral("muted"));
+    m_lblTxStageReason->setMaximumWidth(260);
+    m_cmbTxStage = new QComboBox(m_txStageCorner);
+    m_cmbTxStage->setObjectName(QStringLiteral("txStage"));
+    m_cmbTxStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_cmbTxStage->setStyleSheet(QStringLiteral(
+        "QComboBox#txStage { padding: 2px 8px; border-radius: 4px; }"
+        "QComboBox#txStage[autoActive=\"true\"] { background-color: #F28C00; color: #1A1A1A; font-weight: bold; }"));
+    // activated: only an operator choice selects a stage (programmatic index changes never do).
+    connect(m_cmbTxStage, QOverload<int>::of(&QComboBox::activated), this,
+            [this](int idx) { applyTxStageFromUser(m_cmbTxStage->itemData(idx).toInt()); });
+    cornerLayout->addWidget(m_lblTxStageReason);
+    cornerLayout->addWidget(m_cmbTxStage);
+    bar->setCornerWidget(m_txStageCorner, Qt::TopRightCorner);
+    m_txStageComboKey.clear();
+    syncTxStageUi();
     retranslateMenuBar();
     syncAutoModeUi();
     buildAutomodesDialog();
@@ -329,13 +343,11 @@ void MainWindow::retranslateMenuBar()
         m_actCompactLayout->setToolTip(uiText("mi_compact_layout_tooltip", "Same areas and controls with less space: smaller text, lower displays and buttons, frequency details folded."));
     }
     set("diagnostics", uiText("mi_diagnostics", "Diagnostics …"));
-    if (m_actAutoMode != nullptr) m_actAutoMode->setText(uiText("mi_auto_mode", "Auto mode"));
+    if (m_actAutoMode != nullptr) m_actAutoMode->setText(uiText("mi_auto_tx_allowed", "Allow Auto TX"));
     refreshAutomodesDialog();
     if (m_actionAppSettings != nullptr) m_actionAppSettings->setText(uiText("mi_all_settings", "All settings …"));
-    if (m_btnAutoMode != nullptr) {
-        m_btnAutoMode->setText(uiText("auto_mode_button", "Auto"));
-        m_btnAutoMode->setToolTip(uiText("auto_mode_button_tooltip", "Auto mode on/off for all modes (FT8/FT4 Auto QSO, JS8 automatic operation). Switching it on shows a legal and safety notice."));
-    }
+    m_txStageComboKey.clear();   // item texts in the new language
+    syncTxStageUi();
 }
 
 void MainWindow::enterWhatsThisMode()

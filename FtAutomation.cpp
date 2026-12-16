@@ -202,8 +202,127 @@
 
 using namespace m3mw;
 
+// ---------------------------------------------------------------------------
+// TX design 16.12.2026 (P U-P015): one selector top right. 0 = Manual TX; 1..n = the Auto stages of the current mode.
+// Only an operator action selects a stage above 0; start, profile/mode change, Settings and internal syncs never do.
+// A pause (STOP, CAT loss, band change, idle ...) shows Manual TX with its reason; the stage is chosen again.
+// ---------------------------------------------------------------------------
+QVector<int> MainWindow::txStagesForMode(const QString &mode) const
+{
+    if (Ft8Mode::isFamilyMode(mode)) return {0, 1, 2, 3, 4};
+    if (Js8Mode::isMode(mode)) return {0, 1, 2, 3};
+    if (WsprMode::isMode(mode)) return {0, 1};
+    return {0};
+}
+
+QString MainWindow::txStageText(const QString &mode, int stage) const
+{
+    if (stage <= 0) return uiText("tx_stage_manual", "Manual TX");
+    QString what;
+    if (Ft8Mode::isFamilyMode(mode)) {
+        static const char *keys[] = {"", "ft_auto_stage_1", "ft_auto_stage_2", "ft_auto_stage_3", "ft_auto_stage_4"};
+        static const char *texts[] = {"", "Respond (CQ/RR73/73)", "Call CQ", "CQ and respond alternately", "Answer, CQ when idle"};
+        if (stage <= 4) what = uiText(QString::fromLatin1(keys[stage]), QString::fromLatin1(texts[stage]));
+    } else if (Js8Mode::isMode(mode)) {
+        if (stage == 1) what = uiText("tx_stage_js8_1", "HB beacon");
+        else if (stage == 2) what = uiText("tx_stage_js8_2", "HB beacon and replies to HB");
+        else what = uiText("tx_stage_js8_3", "all automatic transmissions");
+    } else if (WsprMode::isMode(mode)) {
+        what = uiText("tx_stage_wspr_1", "Beacon");
+    }
+    return uiText("tx_stage_auto", "Auto %1").arg(stage) + (what.isEmpty() ? QString() : QStringLiteral(": ") + what);
+}
+
+int MainWindow::currentTxStage() const
+{
+    if (!m_ft8AutoModeEnabled || m_autoStagePaused || m_ft8OperatorStopLatched || ui == nullptr || ui->cmbMode == nullptr) return 0;
+    const QString mode = ui->cmbMode->currentText();
+    if (Ft8Mode::isFamilyMode(mode)) return qMax(0, m_autoPlanner.stage());
+    return txStagesForMode(mode).contains(m_txStageOther) ? m_txStageOther : 0;
+}
+
+void MainWindow::applyTxStageFromUser(int stage)
+{
+    if (ui == nullptr || ui->cmbMode == nullptr) return;
+    const QString mode = ui->cmbMode->currentText();
+    if (stage > 0 && (!m_settings.autoTxAllowed || m_offlineAnalysisActive || !txStagesForMode(mode).contains(stage))) {
+        syncTxStageUi();
+        return;
+    }
+    m_txStageReason.clear();
+    if (stage <= 0) {
+        if (m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(false);
+        m_txStageOther = 0;
+    } else if (Ft8Mode::isFamilyMode(mode)) {
+        if (m_cmbAutoStage != nullptr) {
+            const int idx = m_cmbAutoStage->findData(stage);
+            const QSignalBlocker block(m_cmbAutoStage);
+            if (idx >= 0) m_cmbAutoStage->setCurrentIndex(idx);
+        }
+        if (!m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(true);   // arms the stage (STOP latch / pause end)
+        else rearmAutoStage();
+    } else {
+        m_txStageOther = stage;
+        if (!m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(true);
+        else { m_autoStagePaused = false; m_ft8OperatorStopLatched = false; }
+        appendLog(uiText("tx_stage_selected_log", "TX stage selected: %1.").arg(txStageText(mode, stage)));
+    }
+    syncTxStageUi();
+}
+
+void MainWindow::syncTxStageUi()
+{
+    if (m_cmbTxStage == nullptr || ui == nullptr || ui->cmbMode == nullptr) return;
+    const QString mode = ui->cmbMode->currentText();
+    const QVector<int> stages = txStagesForMode(mode);
+    const QString key = mode + QLatin1Char('|') + m_uiLanguageCode;
+    const QSignalBlocker block(m_cmbTxStage);
+    if (key != m_txStageComboKey) {
+        m_txStageComboKey = key;
+        m_cmbTxStage->clear();
+        for (int stage : stages) m_cmbTxStage->addItem(txStageText(mode, stage), stage);
+        int widest = 0;
+        for (int i = 0; i < m_cmbTxStage->count(); ++i)
+            widest = qMax(widest, m_cmbTxStage->fontMetrics().horizontalAdvance(m_cmbTxStage->itemText(i)));
+        m_cmbTxStage->view()->setMinimumWidth(widest + 36);
+    }
+    const int stage = currentTxStage();
+    const int idx = m_cmbTxStage->findData(stage);
+    m_cmbTxStage->setCurrentIndex(idx >= 0 ? idx : 0);
+    m_cmbTxStage->setEnabled(stages.size() > 1 && !m_offlineAnalysisActive);
+    m_cmbTxStage->setProperty("autoActive", stage > 0);
+    m_cmbTxStage->style()->unpolish(m_cmbTxStage);
+    m_cmbTxStage->style()->polish(m_cmbTxStage);
+    m_cmbTxStage->setToolTip(uiText("tx_stage_tooltip", "TX stage: Manual TX sends only on your action; an Auto stage lets m³ transmit by itself in this mode. After a start and after a pause (STOP, mode or band change, CAT loss, idle) it stands on Manual TX; choose the stage again to continue."));
+    if (m_lblTxStageReason != nullptr) {
+        const bool showReason = stage == 0 && !m_txStageReason.isEmpty();
+        m_lblTxStageReason->setText(showReason ? m_txStageReason : QString());
+        m_lblTxStageReason->setVisible(showReason);
+    }
+    if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed);
+}
+
+void MainWindow::setAutoTxAllowedFromUi(bool on)
+{
+    if (on == m_settings.autoTxAllowed) { syncAutoModeUi(); return; }
+    if (on && !AutoModeNotice::confirm(this, [this](const QString &source) { return uiTextFromSource(QStringLiteral("text"), source); })) {
+        syncAutoModeUi();
+        return;
+    }
+    m_settings.autoTxAllowed = on;
+    if (!on && m_ft8AutoModeEnabled) {
+        m_txStageReason = uiText("tx_stage_reason_settings", "Auto TX off in Settings");
+        setAutoModeEnabledFromUi(false);
+    }
+    m_settings.save();
+    appendLog(on ? uiText("auto_tx_allowed_log", "Auto TX allowed (notice confirmed): choose a stage top right; it stands on Manual TX now.")
+                 : uiText("auto_tx_not_allowed_log", "Auto TX not allowed: no automatic transmissions."));
+    syncAutoModeUi();
+}
+
 void MainWindow::syncAutoModeUi()
 {
+    syncTxStageUi();
     if (m_btnAutoMode != nullptr) {
         const QSignalBlocker block(m_btnAutoMode);
         m_btnAutoMode->setChecked(m_ft8AutoModeEnabled);
@@ -213,7 +332,7 @@ void MainWindow::syncAutoModeUi()
     }
     if (m_actAutoMode != nullptr) {
         const QSignalBlocker block(m_actAutoMode);
-        m_actAutoMode->setChecked(m_ft8AutoModeEnabled);
+        m_actAutoMode->setChecked(m_settings.autoTxAllowed);
     }
 }
 
@@ -239,9 +358,13 @@ void MainWindow::setAutoModeEnabledFromUi(bool on)
         syncAutoModeUi();
         return;
     }
-    if (on && !AutoModeNotice::confirm(this, [this](const QString &source) { return uiTextFromSource(QStringLiteral("text"), source); })) {
-        syncAutoModeUi();   // notice declined
-        return;
+    if (on && !m_settings.autoTxAllowed) {
+        // TX design 16.12.: the notice is confirmed once, then Auto TX stays allowed (Settings) until switched off there.
+        if (!AutoModeNotice::confirm(this, [this](const QString &source) { return uiTextFromSource(QStringLiteral("text"), source); })) {
+            syncAutoModeUi();   // notice declined
+            return;
+        }
+        m_settings.autoTxAllowed = true;
     }
     m_settings.ftAutoModeEnabled = on;
     m_ft8AutoModeEnabled = on;
@@ -260,8 +383,8 @@ void MainWindow::setAutoModeEnabledFromUi(bool on)
     restartAutoIdle();
     applyAutoPhase();   // off: both models off; on: the stage's first phase
     updateFt8AutoModeVisibility();
-    appendLog(on ? QStringLiteral("Auto mode switched on (notice confirmed).")
-                 : QStringLiteral("Auto mode switched off; Auto QSO is off."));
+    appendLog(on ? QStringLiteral("Auto TX switched on (stage selected by the operator).")
+                 : QStringLiteral("Auto TX off (Manual TX); Auto QSO is off."));
     if (!on) endAutomaticFtActivity();
     m_settings.save();
     syncAutoModeUi();
@@ -343,9 +466,12 @@ void MainWindow::rearmAutoStage()
     configureAutoPlanner();
     restartAutoIdle();
     m_settings.save();
-    if (m_ft8AutoModeEnabled)
+    if (m_ft8AutoModeEnabled) {
+        m_txStageReason.clear();
         appendLog(uiText("ft_auto_stage_selected_log", "Auto stage %1 selected.").arg(m_autoPlanner.stage()));
+    }
     applyAutoPhase();
+    syncTxStageUi();
 }
 
 void MainWindow::pauseAutoStage(const QString &reason, bool keepQueue)
@@ -354,6 +480,7 @@ void MainWindow::pauseAutoStage(const QString &reason, bool keepQueue)
     // U-028: stage 0 ("no automatic transmitting") has nothing to pause; no message there.
     if (m_ft8AutoModeEnabled && !m_autoStagePaused && m_autoPlanner.stage() != 0) {
         m_autoStagePaused = true;
+        m_txStageReason = reason;
         appendLog(uiText("ft_auto_stage_paused_log", "Auto stage paused (%1): select the stage again to continue.").arg(reason));
     }
     // The idle pause only stops automatic TX: the queue stays for the operator (entries still expire by their age);
@@ -361,6 +488,7 @@ void MainWindow::pauseAutoStage(const QString &reason, bool keepQueue)
     m_autoPauseKeepsQueue = m_autoStagePaused && keepQueue;
     const QScopedValueRollback<bool> keep(m_keepAutoCqEntriesOnStop, m_keepAutoCqEntriesOnStop || m_autoPauseKeepsQueue);
     applyAutoPhase();
+    syncTxStageUi();
 }
 
 bool MainWindow::isWaitedStation(const QString &call) const
