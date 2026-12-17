@@ -852,12 +852,23 @@ void MainWindow::autoStageCqSeriesUnanswered()
     });
 }
 
+void MainWindow::releaseFtStopLatch()
+{
+    m_ft8OperatorStopLatched = false;
+    m_ft8StopLatchedSinceMs = 0;
+    appendLog(m_ft8AutoModeEnabled
+                  ? uiText("ft_stop_released_auto_log", "STOP released. Automatic transmissions stay paused until the Auto stage is selected again.")
+                  : uiText("ft_stop_released_log", "STOP released. Manual operation continues."));
+    updateStopLatchIndicator();
+    updateAutoStageStatus();
+}
+
 void MainWindow::updateStopLatchIndicator()
 {
     // The FT STOP button stays red while STOP is active (automatic transmissions locked).
     // Red only while it matters: STOP is active and Auto mode runs a stage (otherwise only the flash on the click).
     const bool red = m_ft8OperatorStopLatched && m_ft8AutoModeEnabled && m_autoPlanner.stage() != 0;
-    M3ButtonFeedback::setLatched(m_btnFt8Stop, red,
+    M3ButtonFeedback::setLatched(ui != nullptr ? ui->btnTxTone : nullptr, red,
         uiText("ft_stop_latched_tooltip", "STOP is active: nothing is sent automatically. Click again to release STOP; with Auto mode on, select the Auto stage again."));
 }
 

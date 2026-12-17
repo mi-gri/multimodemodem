@@ -532,7 +532,7 @@ void MainWindow::setupFt8Page()
     qsoGrid->setColumnStretch(3, 1);
 
     // Automation only: RX, TX, TX slot and STOP sit once, in the transport bar above the side tabs (P-31).
-    QGroupBox *controlGroup = new QGroupBox(uiText("ft_automation_group", "Automation"), m_ft8DisplayPage);
+    QGroupBox *controlGroup = new QGroupBox(uiText("ft_queue_group", "Queue"), m_ft8DisplayPage);
     QGridLayout *controlGrid = new QGridLayout(controlGroup);
     controlGrid->setContentsMargins(8, 8, 8, 8);
     controlGrid->setHorizontalSpacing(8);
@@ -545,6 +545,7 @@ void MainWindow::setupFt8Page()
     m_btnFt8Rx = new QPushButton(uiText("rx", "RX"), controlGroup);
     m_btnFt8Tx = new QPushButton(uiText("tx", "TX"), controlGroup);
     m_btnFt8Stop = new QPushButton(uiText("button.stop", "STOP"), controlGroup);
+    m_btnFt8Stop->hide();   // U-034: the transport "■ Stop" serves FT (the STOP lock included)
     m_btnFt8ClearDx = new QPushButton(uiText("ft_clear_dx", "Clear DX"), controlGroup);
     m_btnFt8ClearDx->setObjectName(QStringLiteral("ftClearDx"));
     m_btnFt8ClearDx->setToolTip(uiText("ft_clear_dx_tooltip", "Ends the current QSO (a running transmission for it stops), clears the DX call and grid, resets Tx1–Tx6 and then answers the next station waiting in the caller queue. Automation stays on; the cleared station is not answered automatically for 15 minutes."));
@@ -557,7 +558,7 @@ void MainWindow::setupFt8Page()
     m_chkFt8AutoLog = new QCheckBox(uiText("ft8_auto_log", "Auto log completed QSOs"), controlGroup);
     m_chkFt8CallerQueue = new QCheckBox(uiText("ft8_queue_callers", "Queue stations calling me"), controlGroup);
     m_chkFt8CallerQueue->setToolTip(uiText("ft8_queue_callers_tooltip",
-        "Keeps stations that call you directly while another FT QSO is active in a FIFO queue. MM still transmits only one QSO at a time and automatically serves the next caller after completion."));
+        "Puts stations that call you directly into the queue (first come first served). Manual TX: nothing is sent by itself; double-click a caller to answer. Auto: the next caller is answered after the current QSO; only one QSO at a time."));
     m_lblFt8SessionQueue = new QLabel(controlGroup);
     m_lblFt8SessionQueue->setAlignment(Qt::AlignCenter);
     m_lblFt8SessionQueue->setStyleSheet(QStringLiteral("QLabel { font-weight: 600; }"));
@@ -622,15 +623,13 @@ void MainWindow::setupFt8Page()
     m_btnFt8Tx->hide();
     if (m_sideTransportBar != nullptr) {
         if (auto *transport = qobject_cast<QHBoxLayout *>(m_sideTransportBar->layout())) {
-            for (QPushButton *button : {m_btnFt8TxPeriod, m_btnFt8Stop}) {
+            for (QPushButton *button : {m_btnFt8TxPeriod}) {
                 button->setParent(m_sideTransportBar);
                 button->setMinimumHeight(30);
                 button->setMaximumHeight(34);
                 button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
             }
             transport->insertWidget(0, m_btnFt8TxPeriod, 0);
-            const int tx = ui != nullptr && ui->btnTxTone != nullptr ? transport->indexOf(ui->btnTxTone) : -1;
-            transport->insertWidget(tx >= 0 ? tx + 1 : transport->count(), m_btnFt8Stop, 0);
         }
     }
     m_btnFt8ClearDx->setParent(qsoGroup);
@@ -1515,7 +1514,7 @@ void MainWindow::updateFtUtcClockVisibility(const QString &modeName)
     const bool showFtClock = Ft8Mode::isFamilyMode(activeModeName);
     // TX slot and STOP of FT4/FT8 in the transport bar (P-31): only in those modes.
     if (m_btnFt8TxPeriod != nullptr) m_btnFt8TxPeriod->setVisible(showFtClock);
-    if (m_btnFt8Stop != nullptr) m_btnFt8Stop->setVisible(showFtClock);
+    if (m_btnFt8Stop != nullptr) m_btnFt8Stop->setVisible(false);   // U-034: the transport Stop serves FT too
     const bool slotMode = showFtClock || Js8Mode::isMode(activeModeName) || Q65Mode::isFamilyMode(activeModeName) ||
                           Msk144Mode::isMode(activeModeName) || WsprMode::isMode(activeModeName);
 

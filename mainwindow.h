@@ -906,6 +906,7 @@ private slots:
     void autoStageQsoCompleted();
     void autoStageCqSeriesUnanswered();
     void updateAutoStageStatus();
+    void releaseFtStopLatch();   // U-034: second click on the red Stop (FT)
     void updateStopLatchIndicator();
     bool isWaitedStation(const QString &call) const;
     bool waitingForStation() const;

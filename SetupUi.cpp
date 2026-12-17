@@ -2057,7 +2057,7 @@ void MainWindow::setupHelpTooltips()
     setHelpText(ui->btnStartRx, uiText("tooltip.status_rx_stops_tx", "Start or stop reception from the selected audio input. During a transmission it ends the transmission."));
     setHelpText(ui->btnStopRx, "Compatibility stop control kept hidden; the Status RX button now toggles live RX.");
     ui->btnTxTone->setText(uiText("button.transport_stop", "■ Stop"));
-    setHelpText(ui->btnTxTone, uiText("tooltip.transport_stop", "Stop: ends every transmission and withdraws what would start (Auto goes to Manual TX, armed slots, WSPR beacon, JS8 queue, PTT test). Starts nothing; RX keeps running."));
+    setHelpText(ui->btnTxTone, uiText("tooltip.transport_stop", "Stop: ends every transmission and withdraws what would start (Auto goes to Manual TX, armed slots, WSPR beacon, JS8 queue, PTT test). Starts nothing; RX keeps running. In FT4/FT8 it also locks automatic sending (red); a second click releases the lock."));
     setHelpText(ui->btnTestPtt, "Pulse the configured RTS PTT serial line for a short hardware test from Settings/diagnostics.");
     setHelpText(m_grpTxImage, uiText("tooltip.image_tx_group", "Load a PNG/JPEG/BMP image, preview it adapted to WEFAX or SSTV, then transmit it as generated audio."));
     setHelpText(m_btnLoadTxImage, "Load a still image for TX. Supported formats depend on Qt image plugins, typically PNG, JPEG/JPG and BMP.");
@@ -2981,8 +2981,18 @@ void MainWindow::setupUiConnections()
     connect(ui->btnTestPtt, &QPushButton::clicked,
             this, &MainWindow::testPtt);
 
-    connect(ui->btnTxTone, &QPushButton::clicked,
-            this, &MainWindow::txToneTest);
+    // U-034 (B 17.12.): one Stop for all modes. In FT4/FT8 it also carries the STOP lock: a second click on the red
+    // Stop lifts it (not within the first 800 ms, so a hasty double-click never undoes a STOP). Nothing is sent by that
+    // click; with Auto mode on, the paused stage still has to be selected again.
+    connect(ui->btnTxTone, &QPushButton::clicked, this, [this]() {
+        const bool ftMode = ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
+        if (ftMode && m_ft8OperatorStopLatched && m_ft8StopLatchedSinceMs > 0 &&
+            QDateTime::currentMSecsSinceEpoch() - m_ft8StopLatchedSinceMs > 800) {
+            releaseFtStopLatch();
+            return;
+        }
+        txToneTest();
+    });
 
     connect(m_btnLoadTxImage, &QPushButton::clicked,
             this, &MainWindow::loadTxImage);
@@ -3604,22 +3614,14 @@ void MainWindow::setupUiConnections()
     M3ButtonFeedback::install();   // pressed buttons flash; STOP buttons red
     for (QAbstractButton *stop : {static_cast<QAbstractButton *>(m_btnFt8Stop), static_cast<QAbstractButton *>(m_btnMsk144Stop),
                                   static_cast<QAbstractButton *>(m_btnQ65Stop), static_cast<QAbstractButton *>(m_btnJs8Stop),
-                                  static_cast<QAbstractButton *>(m_btnStopImageTx), static_cast<QAbstractButton *>(m_btnRadioTelescopeStopScan)})
+                                  static_cast<QAbstractButton *>(m_btnStopImageTx), static_cast<QAbstractButton *>(m_btnRadioTelescopeStopScan),
+                                  static_cast<QAbstractButton *>(ui->btnTxTone)})
         M3ButtonFeedback::markStop(stop);
-    if (m_btnFt8Stop != nullptr) {
+    if (m_btnFt8Stop != nullptr) {   // hidden since U-034; kept for its callers, same path as the transport Stop
         connect(m_btnFt8Stop, &QPushButton::clicked, this, [this]() {
-            // A second click on the red STOP lifts the STOP lock (not within the first 800 ms, so a hasty double-click
-            // never undoes a STOP). Nothing is sent by this click; with Auto mode on, the paused stage still has to be
-            // selected again.
             if (m_ft8OperatorStopLatched && m_ft8StopLatchedSinceMs > 0 &&
                 QDateTime::currentMSecsSinceEpoch() - m_ft8StopLatchedSinceMs > 800) {
-                m_ft8OperatorStopLatched = false;
-                m_ft8StopLatchedSinceMs = 0;
-                appendLog(m_ft8AutoModeEnabled
-                              ? uiText("ft_stop_released_auto_log", "STOP released. Automatic transmissions stay paused until the Auto stage is selected again.")
-                              : uiText("ft_stop_released_log", "STOP released. Manual operation continues."));
-                updateStopLatchIndicator();
-                updateAutoStageStatus();
+                releaseFtStopLatch();
                 return;
             }
             stopFt8Shell();

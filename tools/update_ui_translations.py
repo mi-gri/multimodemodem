@@ -981,11 +981,11 @@ FT_OPERATOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         "cs": "Vybere pásmo a přes CAT naladí rádio na standardní frekvenci FT4/FT8.",
     },
     "ft8_queue_callers_tooltip": {
-        "it": "Accoda chi chiama direttamente il tuo nominativo durante un altro QSO FT. Viene servita una sola stazione alla volta.",
-        "fr": "Met en file les stations qui appellent directement votre indicatif pendant un autre QSO FT. Une seule station est servie à la fois.",
-        "de": "Stellt direkte Anrufer während eines anderen FT-QSOs in die Warteschlange. Es wird immer nur eine Station bedient.",
-        "no": "Kølegger stasjoner som kaller direkte under et annet FT-QSO. Bare én stasjon håndteres om gangen.",
-        "cs": "Zařadí přímé volající do fronty během jiného FT QSO. Vždy se obsluhuje pouze jedna stanice.",
+        "it": "Mette in coda le stazioni che ti chiamano direttamente (in ordine di arrivo). Manual TX: nulla viene trasmesso da solo; il doppio clic su un chiamante risponde. Auto: il chiamante successivo riceve risposta dopo il QSO in corso; un solo QSO alla volta.",
+        "fr": "Met en file les stations qui vous appellent directement (premier arrivé, premier servi). Manual TX : rien n'est émis tout seul ; un double-clic sur un appelant répond. Auto : l'appelant suivant reçoit une réponse après le QSO en cours ; un seul QSO à la fois.",
+        "de": "Stellt Stationen, die Sie direkt anrufen, in die Queue (wer zuerst kam). Manual TX: Nichts wird von selbst gesendet; Doppelklick auf einen Anrufer antwortet. Auto: Der nächste Anrufer wird nach dem laufenden QSO beantwortet; immer nur ein QSO.",
+        "no": "Setter stasjoner som kaller deg direkte i køen (først til mølla). Manual TX: ingenting sendes av seg selv; dobbeltklikk på en anroper svarer. Auto: neste anroper besvares etter pågående QSO; bare ett QSO om gangen.",
+        "cs": "Zařadí stanice, které vás přímo volají, do fronty (kdo přišel první). Manual TX: nic se nevysílá samo; dvojklik na volajícího odpoví. Auto: další volající dostane odpověď po probíhajícím QSO; vždy jen jedno QSO.",
     },
     "ft8_session_stats_tooltip": {
         "it": "Mostra i QSO FT4/FT8 completati nella sessione e i chiamanti in attesa.",
