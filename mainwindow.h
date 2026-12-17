@@ -732,6 +732,7 @@ private slots:
     /// Sends JS8 text now (operator) or from the queue (automatic); false if busy.
     bool js8Transmit(const QString &text, const QString &to, bool automatic, int txHz = 0, int autoClass = 0,
                      bool needsAutoReply = false);
+    bool js8QsoRunning(qint64 nowUtcMs) const;   // B 17.12.: one station in To, last exchange at most 3 min ago
     bool js8PendingAutoTxPermitted() const;   // R-U-P016: the armed automatic JS8 message is still allowed
     void dropJs8PendingAutoTxIfNotPermitted(const QString &reason);
     void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0, int autoClass = 3);

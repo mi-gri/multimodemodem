@@ -1235,6 +1235,26 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     return started;
 }
 
+// B 17.12.2026: a QSY plan entry waits for a running JS8 QSO also between its messages: one station (not a @group) in To
+// and the last exchange with it (heard from it or own transmission end) at most 3 minutes ago. Without that limit a
+// forgotten To field would hold the plan for ever.
+bool MainWindow::js8QsoRunning(qint64 nowUtcMs) const
+{
+    if (ui == nullptr || ui->cmbMode == nullptr || !Js8Mode::isMode(ui->cmbMode->currentText()) || m_editJs8To == nullptr)
+        return false;
+    const QString partner = m_editJs8To->text().trimmed().toUpper();
+    if (partner.isEmpty() || partner.startsWith(QLatin1Char('@'))) return false;
+    constexpr qint64 kQsoGapMs = 3 * 60 * 1000;
+    qint64 last = 0;
+    const auto heard = m_js8Heard.constFind(partner);
+    if (heard != m_js8Heard.constEnd() && heard->utc.isValid()) last = heard->utc.toMSecsSinceEpoch();
+    if (m_js8TxStartUtcMs > 0) {
+        const qint64 periodMs = qint64(Js8Mode::parameters(currentJs8Submode()).periodSeconds) * 1000;
+        last = qMax(last, m_js8TxStartUtcMs + qMax(qint64{1}, qint64(m_js8TxFrameTexts.size())) * periodMs);
+    }
+    return last > 0 && nowUtcMs - last <= kQsoGapMs;
+}
+
 // R-U-P016: the same rule as js8Tick() applies when the slot of an automatic message starts and whenever the stage
 // changes (stage menu, Auto off, QSY plan start or entry) while it is armed.
 bool MainWindow::js8PendingAutoTxPermitted() const

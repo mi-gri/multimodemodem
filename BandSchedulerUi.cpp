@@ -397,6 +397,7 @@ bool MainWindow::canApplyScheduledQsyNow() const
     if (m_ftSession.qsoActive) {
         return false;
     }
+    if (js8QsoRunning(QDateTime::currentMSecsSinceEpoch())) return false;   // B 17.12.: JS8 QSO between its messages
     return true;
 }
 
