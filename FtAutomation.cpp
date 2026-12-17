@@ -266,6 +266,14 @@ void MainWindow::applyTxStageFromUser(int stage)
         if (!m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(true);
         else { m_autoStagePaused = false; m_ft8OperatorStopLatched = false; }
         appendLog(uiText("tx_stage_selected_log", "TX stage selected: %1.").arg(txStageText(mode, stage)));
+        if (WsprMode::isMode(mode)) {
+            if (m_settings.schedulerEnabled) m_schedulerArmedByOperator = true;
+            // WSPR Auto 1 = the beacon (B 16.12.): choosing it ticks the beacon box (which plans the next period).
+            if (stage == 1 && m_chkWsprTx != nullptr && !m_chkWsprTx->isChecked()) {
+                updateWsprTxAvailability();
+                if (m_chkWsprTx->isEnabled()) m_chkWsprTx->setChecked(true);
+            }
+        }
     }
     syncTxStageUi();
 }
@@ -300,6 +308,15 @@ void MainWindow::syncTxStageUi()
         m_lblTxStageReason->setVisible(showReason);
     }
     if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed);
+    // WSPR: Manual TX switches the beacon off (unless a QSY plan entry the operator armed runs it).
+    if (WsprMode::isMode(mode) && stage == 0 && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() &&
+        !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator)) {
+        QTimer::singleShot(0, this, [this]() {
+            if (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() && currentTxStage() == 0 &&
+                !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator))
+                m_chkWsprTx->setChecked(false);   // stops the beacon
+        });
+    }
 }
 
 void MainWindow::holdFtQsoForOperator(const QString &why)
@@ -336,6 +353,7 @@ void MainWindow::setAutoTxAllowedFromUi(bool on)
         return;
     }
     m_settings.autoTxAllowed = on;
+    if (!on) m_schedulerArmedByOperator = false;
     if (!on && m_ft8AutoModeEnabled) {
         m_txStageReason = uiText("tx_stage_reason_settings", "Auto TX off in Settings");
         setAutoModeEnabledFromUi(false);
@@ -432,7 +450,10 @@ bool MainWindow::autoTxPermitted(bool wsprBeacon) const
     // Only exception: the WSPR beacon of a plan entry the user marked for TX,
     // on that entry's band.  And never on a band without TX permission or
     // without a known frequency (Settings > Bands).
-    if (!m_ft8AutoModeEnabled) return false;
+    // TX design 16.12.: a WSPR beacon of a QSY plan entry marked for TX needs Auto TX allowed and the plan switched on
+    // (or WSPR Auto 1 chosen) by the operator in this session - never by itself after a start.
+    const bool planBeacon = wsprBeacon && m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty();
+    if (planBeacon ? !(m_settings.autoTxAllowed && m_schedulerArmedByOperator) : !m_ft8AutoModeEnabled) return false;
     if (m_settings.schedulerEnabled &&
         (!wsprBeacon || m_schedulerWsprTxBand.isEmpty() || currentTxBand() != m_schedulerWsprTxBand)) {
         return false;
@@ -1647,16 +1668,15 @@ void MainWindow::handleFt8AutoCqToggled(bool enabled)
 
 void MainWindow::updateFt8AutoModeVisibility()
 {
-    const bool visible = m_ft8AutoModeEnabled;
+    const bool visible = m_settings.autoTxAllowed;
 
-    // JS8: the automation group is usable only with Auto mode; the operator's
-    // choices inside stay saved and apply again when Auto mode is enabled.
+    // JS8: the automation options are usable with Auto TX allowed; what is sent follows the stage top right.
     if (m_grpJs8Auto != nullptr) {
         for (QWidget *child : m_grpJs8Auto->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
             if (child != m_lblJs8AutoModeOff) child->setEnabled(visible);
     }
     if (m_lblJs8AutoModeOff != nullptr) m_lblJs8AutoModeOff->setVisible(!visible);
-    if (!visible) m_js8TxQueue.clear();
+    if (!m_ft8AutoModeEnabled) m_js8TxQueue.clear();
 
     if (m_chkFt8CqRepeat != nullptr) {
         m_chkFt8CqRepeat->setVisible(false);   // model only; the stage selector drives it

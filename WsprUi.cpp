@@ -160,10 +160,21 @@ void MainWindow::setupWsprPage()
     connect(m_spinWsprTxPercent, QOverload<int>::of(&QSpinBox::valueChanged), this, persist);
     connect(m_spinWsprTxHz, QOverload<int>::of(&QSpinBox::valueChanged), this, persist);
     connect(m_cmbWsprPower, QOverload<int>::of(&QComboBox::currentIndexChanged), this, persist);
+    // An operator click on the box: pressed comes before toggled (mouse and keyboard).
+    connect(m_chkWsprTx, &QCheckBox::pressed, this, [this]() { m_wsprBoxUserAction = true; });
+    connect(m_chkWsprTx, &QCheckBox::clicked, this, [this]() { m_wsprBoxUserAction = false; });
     connect(m_chkWsprTx, &QCheckBox::toggled, this, [this](bool on) {
         if (!on) {
             wsprStopBeacon(QStringLiteral("beacon switched off"), true);
+            if (m_wsprBoxUserAction && currentTxStage() > 0) applyTxStageFromUser(0);   // the box is WSPR Auto 1
             return;
+        }
+        // Ticking the box by hand chooses WSPR Auto 1 (operator action); a program sync never does.
+        if (m_wsprBoxUserAction && currentTxStage() == 0 && m_settings.autoTxAllowed) {
+            m_wsprBoxUserAction = false;
+            const QSignalBlocker block(m_chkWsprTx);
+            applyTxStageFromUser(1);   // ticks the box again (blocked here) - plan the beacon below
+            m_chkWsprTx->setChecked(true);
         }
         QString error;
         if (!autoTxPermitted(true) || wsprTxMessages(&error).isEmpty()) {
@@ -339,7 +350,8 @@ void MainWindow::updateWsprTxAvailability()
     if (m_chkWsprTx == nullptr) return;
     QString error;
     const QStringList messages = wsprTxMessages(&error);
-    const bool possible = m_ft8AutoModeEnabled && !messages.isEmpty();
+    // TX design 16.12.: the box is usable with Auto TX allowed; ticking it chooses WSPR Auto 1 (the beacon).
+    const bool possible = m_settings.autoTxAllowed && !messages.isEmpty();
     if (!possible && m_chkWsprTx->isChecked()) m_chkWsprTx->setChecked(false);   // stops the beacon
     m_chkWsprTx->setEnabled(possible);
     if (m_lblWsprTxStatus == nullptr) return;
@@ -356,8 +368,8 @@ void MainWindow::updateWsprTxAvailability()
     }
     if (stationProblem) {
         m_lblWsprTxStatus->setText(error);
-    } else if (!m_ft8AutoModeEnabled) {
-        m_lblWsprTxStatus->setText(uiText("wspr_tx_needs_auto", "Beacon TX is automatic operation: enable Auto mode in Settings first."));
+    } else if (!m_settings.autoTxAllowed) {
+        m_lblWsprTxStatus->setText(uiText("wspr_tx_needs_auto_tx", "Beacon TX is automatic operation: allow Auto TX in Settings first; then tick the box or choose WSPR Auto 1."));
     } else if (messages.isEmpty()) {
         m_lblWsprTxStatus->setText(error);
     } else if (!m_chkWsprTx->isChecked()) {

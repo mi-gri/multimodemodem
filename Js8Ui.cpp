@@ -420,7 +420,7 @@ void MainWindow::setupJs8Page()
     autoGrid->setContentsMargins(8, 8, 8, 8);
     int arow = 0;
     // Replies, heartbeat/CQ timers and relays only with Auto mode (Settings).
-    m_lblJs8AutoModeOff = new QLabel(uiText("js8_auto_mode_off", "Auto mode is off: switch it on with the Auto button (top right)."), autoGroup);
+    m_lblJs8AutoModeOff = new QLabel(uiText("js8_auto_tx_not_allowed", "Automatic JS8 transmissions need \"Allow Auto TX\" in Settings; then choose Auto 1-3 top right."), autoGroup);
     m_lblJs8AutoModeOff->setWordWrap(true);
     M3Ui::setSemanticRole(m_lblJs8AutoModeOff, QStringLiteral("negative"));
     autoGrid->addWidget(m_lblJs8AutoModeOff, arow++, 0, 1, 4);
@@ -854,7 +854,9 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     ctx.myGrid = stationLocator().trimmed().toUpper();
     ctx.info = m_editJs8Info != nullptr ? Js8Message::normalizeText(m_editJs8Info->text()) : QString();
     ctx.status = m_editJs8StatusText != nullptr ? Js8Message::normalizeText(m_editJs8StatusText->text()) : QString();
-    ctx.autoReply = autoTxPermitted() && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked() && !m_js8WatchdogTripped;
+    // TX design 16.12. (P U-P015 point 1): stage 2 answers heartbeats, stage 3 also directed queries, relay, ACK, CQ.
+    const int js8Stage = js8AutoStage();
+    ctx.autoReply = js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked() && !m_js8WatchdogTripped;
     if (ctx.autoReply && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
         const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
@@ -867,7 +869,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
             }
         }
     }
-    ctx.heartbeatAck = m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked();
+    ctx.heartbeatAck = js8Stage >= 2 && m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked();
     ctx.relay = m_chkJs8Relay != nullptr && m_chkJs8Relay->isChecked();
     ctx.heardRecentFirst = js8RecentCalls();
     ctx.heardReport = [this](const QString &call) -> QString {
@@ -894,7 +896,8 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     if (action.storedId > 0) js8UpdateInboxButton();
     if (action.reply.isEmpty()) return;
 
-    const bool automatic = autoTxPermitted() && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked();
+    const bool hbReply = action.lowPriority;   // heartbeat acknowledgement / broadcast answer
+    const bool automatic = hbReply ? js8Stage >= 2 : (js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked());
     if (automatic && !m_js8WatchdogTripped) {
         const bool broadcast = action.allCall || action.lowPriority;
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
@@ -917,7 +920,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         // answers to directed queries to the TX offset.
         js8Enqueue(action.reply, action.lowPriority,
                    QStringLiteral("reply to %1%2").arg(command.from, command.command),
-                   action.lowPriority ? js8FreeHeartbeatOffset() : 0);
+                   action.lowPriority ? js8FreeHeartbeatOffset() : 0, hbReply ? 2 : 3);
     } else if (action.toMe && !action.allCall && m_editJs8Tx != nullptr && m_editJs8Tx->text().trimmed().isEmpty()) {
         m_editJs8Tx->setText(action.reply);
         if (m_lblJs8TxStatus != nullptr)
@@ -1229,7 +1232,13 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     return started;
 }
 
-void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz)
+int MainWindow::js8AutoStage() const
+{
+    if (ui == nullptr || ui->cmbMode == nullptr || !Js8Mode::isMode(ui->cmbMode->currentText()) || !autoTxPermitted()) return 0;
+    return currentTxStage();
+}
+
+void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz, int autoClass)
 {
     const QString clean = Js8Message::normalizeText(text);
     if (clean.isEmpty()) return;
@@ -1245,6 +1254,7 @@ void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString
     item.reason = reason;
     item.txHz = txHz;
     item.queuedMs = QDateTime::currentMSecsSinceEpoch();
+    item.autoClass = qBound(1, autoClass, 3);
     // Replies go before heartbeats, CQs and acknowledgements.
     int pos = m_js8TxQueue.size();
     if (!lowPriority) {
@@ -1308,10 +1318,11 @@ void MainWindow::js8Tick()
     const qint64 now = nowUtc.toMSecsSinceEpoch();
     // Without Auto mode (Settings), and while the QSY plan runs, no automatic
     // JS8 transmission at all (a plan switch to JS8 sent an overdue heartbeat).
-    const bool autoMode = autoTxPermitted();
-    const int hbMinutes = autoMode && m_cmbJs8HbInterval != nullptr ? m_cmbJs8HbInterval->currentData().toInt() : 0;
-    const int cqMinutes = autoMode && m_cmbJs8CqInterval != nullptr ? m_cmbJs8CqInterval->currentData().toInt() : 0;
-    const bool autoReply = autoMode && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked();
+    // TX design 16.12.: stage 1 HB beacon, stage 2 + replies to HB, stage 3 + all other automatic transmissions (CQ ...).
+    const int js8Stage = js8AutoStage();
+    const int hbMinutes = js8Stage >= 1 && m_cmbJs8HbInterval != nullptr ? m_cmbJs8HbInterval->currentData().toInt() : 0;
+    const int cqMinutes = js8Stage >= 3 && m_cmbJs8CqInterval != nullptr ? m_cmbJs8CqInterval->currentData().toInt() : 0;
+    const bool autoReply = js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked();
 
     // Idle watchdog: no unattended transmissions for ever.
     const int watchdogMin = m_spinJs8Watchdog != nullptr ? m_spinJs8Watchdog->value() : 0;
@@ -1333,11 +1344,11 @@ void MainWindow::js8Tick()
         m_js8NextHeartbeatMs = now + qint64(hbMinutes) * 60000;
         if (!inQso)
             js8Enqueue(stationCallsign() + QStringLiteral(": ") + Js8Message::heartbeatText(stationLocator()), true,
-                       QStringLiteral("heartbeat"), js8FreeHeartbeatOffset());
+                       QStringLiteral("heartbeat"), js8FreeHeartbeatOffset(), 1);
     }
     if (cqMinutes > 0 && m_js8NextCqMs > 0 && now >= m_js8NextCqMs) {
         m_js8NextCqMs = now + qint64(cqMinutes) * 60000;
-        if (!inQso) js8Enqueue(Js8Message::cqText(stationLocator()), true, QStringLiteral("CQ"));
+        if (!inQso) js8Enqueue(Js8Message::cqText(stationLocator()), true, QStringLiteral("CQ"), 0, 3);
     }
 
     // Drop stale queued items (older than five minutes), then send the next.
@@ -1345,8 +1356,8 @@ void MainWindow::js8Tick()
         if (now - m_js8TxQueue.at(i).queuedMs > 5 * 60000) m_js8TxQueue.removeAt(i);
     if (m_js8TxQueue.isEmpty() || m_txRunning || m_nativeWeakSignalTxPending || m_txPreparationPending) return;
     const Js8QueuedTx next = m_js8TxQueue.first();
-    // Replies need AUTO; repeats were enabled explicitly by the operator.
-    if (!autoMode || (!next.lowPriority && !autoReply)) {
+    // Checked again right before TX: the stage may have dropped since the item was queued.
+    if (js8Stage < next.autoClass || (next.autoClass >= 3 && !next.lowPriority && !autoReply)) {
         m_js8TxQueue.removeFirst();
         return;
     }

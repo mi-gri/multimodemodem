@@ -240,6 +240,11 @@ void MainWindow::setupBandSchedulerTab()
     connect(m_chkBandSchedulerEnabled, &QCheckBox::toggled, this, [this](bool checked) {
         setBandSchedulerEnabledForMode(activeSchedulerModeGroup(), checked);
     });
+    // Operator click (never a programmatic sync): the plan's marked WSPR beacons may run in this session.
+    connect(m_chkBandSchedulerEnabled, &QCheckBox::clicked, this, [this](bool checked) {
+        m_schedulerArmedByOperator = checked && m_settings.autoTxAllowed;
+        if (checked) schedulerWsprTxTryArm();
+    });
     connect(m_btnBandSchedulerSettings, &QPushButton::clicked, this, &MainWindow::showBandSchedulerDialog);
 
     const QString modeName = (ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QString();

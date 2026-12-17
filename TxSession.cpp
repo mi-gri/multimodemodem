@@ -2373,6 +2373,7 @@ void MainWindow::stopAllTransmissions()
 {
     ++m_txRequestGeneration;
     ++m_ftCqResumeGen;
+    m_schedulerArmedByOperator = false;   // QSY plan beacons need the operator again
     SessionDiagnostics::instance().record("tx.stop_all", {{"stage", currentTxStage()}, {"tx_running", m_txRunning},
                                                          {"native_pending", m_nativeWeakSignalTxPending}});
     if (m_pttTestTimer.isActive()) {

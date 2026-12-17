@@ -731,7 +731,8 @@ private slots:
     Js8Mode::Submode currentJs8Submode() const;
     /// Sends JS8 text now (operator) or from the queue (automatic); false if busy.
     bool js8Transmit(const QString &text, const QString &to, bool automatic, int txHz = 0);
-    void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0);
+    void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0, int autoClass = 3);
+    int js8AutoStage() const;   // TX stage for JS8 automation (0 unless JS8, Auto TX permitted and a stage chosen)
     void js8Tick();
     void js8ProcessCommand(const Js8Command &command);
     void js8OperatorActivity();
@@ -2535,6 +2536,7 @@ private:
         QString reason;
         int txHz = 0;
         qint64 queuedMs = 0;
+        int autoClass = 3;   // TX design 16.12.: JS8 stage needed (1 HB beacon, 2 reply to HB, 3 everything else)
     };
     QVector<Js8QueuedTx> m_js8TxQueue;
     QString m_js8LastTxText;
@@ -2577,6 +2579,8 @@ private:
     QString m_txStageReason;                    // why the stage went back to Manual TX
     int m_txStageOther = 0;                     // stage of JS8 / WSPR (FT uses m_autoPlanner)
     QString m_txStageLastMode;                  // mode of the last real mode change
+    bool m_schedulerArmedByOperator = false;    // QSY plan WSPR beacons: plan switched on / WSPR Auto 1 chosen this session
+    bool m_wsprBoxUserAction = false;           // the beacon box is being clicked by the operator
     bool m_ftQsoHeldForOperator = false;        // TX design rule 4: after CAT loss / unclear PTT only an operator gesture continues
     bool m_ftQsoHoldLogged = false;
     void holdFtQsoForOperator(const QString &why);   // drops armed/deferred FT plans, keeps the QSO
