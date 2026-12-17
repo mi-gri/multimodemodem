@@ -1573,19 +1573,36 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
     // TX design 16.12. rule 4 (P U-P015 point 2): after a CAT loss or an unconfirmed PTT OFF the running QSO is kept but
     // nothing is sent by itself - no repeat, no reply, no deferred start - until the operator acts on it (double-click
     // on the partner's message or a Tx row). Reconnect, decodes or the confirmed OFF alone release nothing.
+    const QString heldPartner = m_ftSession.dxCall.trimmed().toUpper();
     if (m_ftQsoHeldForOperator) {
         if (!allowManualLatePartial) {
             if (!m_ftQsoHoldLogged) {
                 m_ftQsoHoldLogged = true;
                 appendLog(uiText("ft_qso_hold_refused_log", "FT: nothing sent by itself after the CAT/PTT problem; continue with a double-click on the last message of %1.")
-                              .arg(m_ftSession.dxCall.trimmed().isEmpty() ? QStringLiteral("--") : m_ftSession.dxCall.trimmed()));
+                              .arg(heldPartner.isEmpty() ? QStringLiteral("--") : heldPartner));
             }
             m_ftTxOriginHint.clear();
             return;
         }
-        m_ftQsoHeldForOperator = false;   // operator gesture: this QSO goes on through the normal checks
-        m_ftQsoHoldLogged = false;
-        appendLog(uiText("ft_qso_hold_released_log", "FT: QSO continued by the operator."));
+        // R-U-P016 3: the hold ends only with a send action that is accepted below, for the held QSO and with the
+        // PTT release confirmed; a refused action keeps it.
+        if (m_ftSplitRestoreFailed || m_directPttReleaseFailed || m_catCommand->faulted()) {
+            appendLog(uiText("ft_qso_hold_ptt_refused_log", "FT TX refused: PTT OFF of the radio is not confirmed yet; the QSO with %1 stays held.")
+                          .arg(heldPartner.isEmpty() ? QStringLiteral("--") : heldPartner), M3::LogLevel::Safety);
+            m_ftTxOriginHint.clear();
+            return;
+        }
+        bool forPartner = false;
+        for (QString token : message.trimmed().toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            token.remove(QLatin1Char('<')).remove(QLatin1Char('>'));
+            if (!heldPartner.isEmpty() && token == heldPartner) { forPartner = true; break; }
+        }
+        if (!m_ftSession.qsoActive || !forPartner) {
+            appendLog(uiText("ft_qso_hold_other_refused_log", "FT TX refused: the QSO with %1 is held; continue it with a double-click on its last message, or end it with Stop.")
+                          .arg(heldPartner.isEmpty() ? QStringLiteral("--") : heldPartner));
+            m_ftTxOriginHint.clear();
+            return;
+        }
     }
     if (message.trimmed().toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts).contains(QStringLiteral("DXCALL"))) {
         // The placeholder of an empty DX field (after Clear DX or a band change) is never transmitted.
@@ -1598,13 +1615,19 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
         stopFt8Sequencer(txBandRefusalReason());
         return;
     }
-    if (allowManualLatePartial) m_ft8TxStartFailureCount = 0;
     const QString txMessage = applyReverseDoubleMessage(message.trimmed().toUpper());
     const QString txTag = tag.trimmed().isEmpty() ? QStringLiteral("TX") : tag.trimmed().toUpper();
     if (txMessage.isEmpty()) {
         appendLog("FT8 sequencer: empty message not scheduled.");
         m_ftTxOriginHint.clear();
         return;
+    }
+    if (allowManualLatePartial) m_ft8TxStartFailureCount = 0;
+    if (m_ftQsoHeldForOperator) {   // accepted operator action for the held QSO: it goes on through the normal checks
+        m_ftQsoHeldForOperator = false;
+        m_ftQsoHoldLogged = false;
+        appendLog(uiText("ft_qso_hold_released_log", "FT: QSO continued by the operator."));
+        SessionDiagnostics::instance().record("ft.qso_hold_released", {{"partner", heldPartner}});
     }
     {
         // Why does this transmission happen? One line per transmission, same wording in the log,

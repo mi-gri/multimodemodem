@@ -71,6 +71,7 @@ public:
 
     void configure(const Config &config);
     void configureFromSettings(const AppSettings &settings);
+    static bool pttEnabledFromSettings(const AppSettings &settings);   // PTT keyed through this controller
     Config config() const { return m_config; }
 
     bool isConnected() const;
@@ -156,8 +157,10 @@ private:
     // U-030: release recovery after a failed PTT OFF: retry OFF, else close the handle (no PTT command), reopen and send
     // OFF first; repeat until confirmed. Never keys.
     bool setPttImpl(bool enabled);
+    void releasePttPendingFromLastSession();
     void closeHandleWithoutPtt();
     void pttRecoveryTick();
+    void completePttRecovery();
     QTimer *m_pttRecoveryTimer = nullptr;
     int m_pttRecoveryAttempt = 0;
     bool m_pttRecoveryActive = false;

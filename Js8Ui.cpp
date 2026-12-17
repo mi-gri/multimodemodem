@@ -1171,7 +1171,8 @@ void MainWindow::js8Send(const QString &text, const QString &to)
     js8Transmit(text, to, false);
 }
 
-bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automatic, int txHz)
+bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automatic, int txHz, int autoClass,
+                             bool needsAutoReply)
 {
     if (ui != nullptr && ui->cmbMode != nullptr && !Js8Mode::isMode(ui->cmbMode->currentText())) {
         if (automatic) return false;
@@ -1210,6 +1211,8 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     }
     m_js8PendingFrames = frames;
     m_js8PendingText = Js8Message::preview(frames, submode).trimmed();
+    m_js8PendingAutoClass = automatic ? qBound(1, autoClass, 3) : 0;
+    m_js8PendingNeedsAutoReply = automatic && needsAutoReply;
     m_js8TxProgressTimer.stop();
     m_lblJs8TxStatus->setTextFormat(Qt::AutoText);
     m_js8PendingTxHz = txHz;
@@ -1230,6 +1233,32 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     const bool started = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
     if (!started && automatic) m_js8PendingFrames.clear();
     return started;
+}
+
+// R-U-P016: the same rule as js8Tick() applies when the slot of an automatic message starts and whenever the stage
+// changes (stage menu, Auto off, QSY plan start or entry) while it is armed.
+bool MainWindow::js8PendingAutoTxPermitted() const
+{
+    if (m_js8PendingAutoClass <= 0) return true;   // the operator's own send
+    if (m_js8WatchdogTripped) return false;
+    const int stage = js8AutoStage();
+    const bool autoReply = stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked();
+    return stage >= m_js8PendingAutoClass && !(m_js8PendingNeedsAutoReply && !autoReply);
+}
+
+void MainWindow::dropJs8PendingAutoTxIfNotPermitted(const QString &reason)
+{
+    if (m_js8PendingAutoClass <= 0 || !m_nativeWeakSignalTxPending || !Js8Mode::isMode(m_nativeWeakSignalTxMode)) return;
+    if (js8PendingAutoTxPermitted()) return;
+    SessionDiagnostics::instance().record("js8.auto_tx_dropped", {{"reason", reason}, {"class", m_js8PendingAutoClass},
+                                                                   {"stage", js8AutoStage()}});
+    cancelNativeWeakSignalPeriodTx(reason);
+    m_js8PendingFrames.clear();
+    m_js8PendingAutoClass = 0;
+    m_js8PendingNeedsAutoReply = false;
+    const QString text = uiText("js8_auto_tx_dropped", "Automatic JS8 transmission not sent: the TX stage no longer allows it.");
+    if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(text);
+    appendLog(text);
 }
 
 int MainWindow::js8AutoStage() const
@@ -1361,7 +1390,8 @@ void MainWindow::js8Tick()
         m_js8TxQueue.removeFirst();
         return;
     }
-    if (js8Transmit(next.text, QString(), true, next.txHz)) m_js8TxQueue.removeFirst();
+    if (js8Transmit(next.text, QString(), true, next.txHz, next.autoClass, next.autoClass >= 3 && !next.lowPriority))
+        m_js8TxQueue.removeFirst();
 }
 
 void MainWindow::js8UpdateBandUi()

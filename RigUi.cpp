@@ -208,6 +208,11 @@ void MainWindow::invokeRigConfigureFromSettings()
     if (m_rigController == nullptr) {
         return;
     }
+    // R-U-P014: a PTT OFF left unconfirmed by the last session blocks TX from the start (not only once the CAT worker
+    // reports it); the worker releases first and reports the confirmation.
+    if (m_settings.pttReleasePending && HamlibController::pttEnabledFromSettings(m_settings) &&
+        (m_lblPttUnconfirmed == nullptr || m_lblPttUnconfirmed->isHidden()))
+        handlePttReleaseUnconfirmed(QStringLiteral("saved from the last session"));
     const AppSettings settingsCopy = m_settings;
     QMetaObject::invokeMethod(m_rigController, [controller = m_rigController, settingsCopy]() {
         controller->configureFromSettings(settingsCopy);

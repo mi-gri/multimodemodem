@@ -279,6 +279,7 @@ void MainWindow::applyTxStageFromUser(int stage)
 
 void MainWindow::syncTxStageUi()
 {
+    dropJs8PendingAutoTxIfNotPermitted(QStringLiteral("TX stage changed"));   // R-U-P016: stage menu, plan start/entry
     if (m_cmbTxStage == nullptr || ui == nullptr || ui->cmbMode == nullptr) return;
     const QString mode = ui->cmbMode->currentText();
     const QVector<int> stages = txStagesForMode(mode);
@@ -437,6 +438,7 @@ void MainWindow::setAutoModeEnabledFromUi(bool on)
     appendLog(on ? QStringLiteral("Auto TX switched on (stage selected by the operator).")
                  : QStringLiteral("Auto TX off (Manual TX); Auto QSO is off."));
     if (!on) endAutomaticFtActivity();
+    if (!on) dropJs8PendingAutoTxIfNotPermitted(QStringLiteral("Auto TX off"));
     m_settings.save();
     syncAutoModeUi();
 }

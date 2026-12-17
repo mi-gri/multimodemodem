@@ -392,6 +392,8 @@ bool MainWindow::canApplyScheduledQsyNow() const
         m_ft8PendingTxArmed || m_pendingFt8PttKeyed) {
         return false;
     }
+    // R-U-P016: an armed JS8/Q65/MSK144 slot counts as TX (the WSPR beacon plans its periods itself).
+    if (m_nativeWeakSignalTxPending && !WsprMode::isMode(m_nativeWeakSignalTxMode)) return false;
     if (m_ftSession.qsoActive) {
         return false;
     }

@@ -1313,6 +1313,11 @@ void MainWindow::handleNativeWeakSignalPeriodTxDue()
         cancelNativeWeakSignalPeriodTx(QStringLiteral("mode or runtime state changed"));
         return;
     }
+    // R-U-P016: an armed automatic JS8 message keys only if its stage still allows it.
+    if (Js8Mode::isMode(activeMode)) {
+        dropJs8PendingAutoTxIfNotPermitted(QStringLiteral("stage at the slot start"));
+        if (!m_nativeWeakSignalTxPending) return;
+    }
 
     const qint64 nowMs = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
     const qint64 remainingMs = m_nativeWeakSignalTxBoundaryUtcMs - nowMs;

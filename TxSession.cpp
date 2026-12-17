@@ -459,7 +459,9 @@ void MainWindow::unkeyPttAfterTx()
     const bool pttViaRigController = (pttMethod == QStringLiteral("cat_hamlib")) ||
                                      ((pttMethod == QStringLiteral("serial_rts") || pttMethod == QStringLiteral("serial_dtr")) &&
                                       m_settings.hamlibCatEnabled && pttUsesCatPort);
-    const bool releaseViaRigController = pttViaRigController || m_pttKeyedViaRigController;
+    // R-U-P014: a release still pending from the last session belongs to the CAT worker; only its confirmation unblocks.
+    const bool releaseViaRigController = pttViaRigController || m_pttKeyedViaRigController ||
+        (m_settings.pttReleasePending && HamlibController::pttEnabledFromSettings(m_settings));
 
     const bool directReleased = releaseDirectPtt();
     if (!directReleased)
@@ -2390,12 +2392,18 @@ void MainWindow::stopAllTransmissions()
     if (m_nativeWeakSignalTxPending) {
         cancelNativeWeakSignalPeriodTx(QStringLiteral("operator Stop"));
         m_js8PendingFrames.clear();
+        m_js8PendingAutoClass = 0;
+        m_js8PendingNeedsAutoReply = false;
     }
     const bool ftMode = ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
     const bool ftPending = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_pendingFt8PttPrearmed || m_pendingFt8PttKeyed ||
                            m_ftTxWorkerRunning || m_ftSession.cqRepeatActive;
     if (ftMode || ftPending) stopFt8Shell();
-    if (m_cwKeyReleaseFailed || m_cwSerialActive || m_txPreparationPending || m_txRunning ||
+    // R-U-P016 4: an unconfirmed PTT release (serial or CAT) or a split left prepared is retried by Stop in every mode,
+    // also when nothing is transmitting.
+    const bool releasePending = m_directPttReleaseFailed || m_ftSplitRestoreFailed || m_catCommand->faulted() ||
+                                m_ftSplitPreparedForTx;
+    if (m_cwKeyReleaseFailed || m_cwSerialActive || m_txPreparationPending || m_txRunning || releasePending ||
         (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning())) {
         stopImageTx();
     }

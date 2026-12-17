@@ -730,7 +730,10 @@ private slots:
     void updateJs8WaterfallMarkers();
     Js8Mode::Submode currentJs8Submode() const;
     /// Sends JS8 text now (operator) or from the queue (automatic); false if busy.
-    bool js8Transmit(const QString &text, const QString &to, bool automatic, int txHz = 0);
+    bool js8Transmit(const QString &text, const QString &to, bool automatic, int txHz = 0, int autoClass = 0,
+                     bool needsAutoReply = false);
+    bool js8PendingAutoTxPermitted() const;   // R-U-P016: the armed automatic JS8 message is still allowed
+    void dropJs8PendingAutoTxIfNotPermitted(const QString &reason);
     void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0, int autoClass = 3);
     int js8AutoStage() const;   // TX stage for JS8 automation (0 unless JS8, Auto TX permitted and a stage chosen)
     void js8Tick();
@@ -2492,6 +2495,10 @@ private:
     void updateJs8TxProgress();
     QString m_js8PendingText;
     int m_js8PendingTxHz = 0;             // 0 = TX offset of the spin box
+    // R-U-P016: send class of the pending JS8 message, kept until PTT (0 = operator's own send; 1 HB beacon, 2 reply
+    // to HB, 3 other automatic); needsAutoReply: a stage-3 reply that also needs the Auto reply box.
+    int m_js8PendingAutoClass = 0;
+    bool m_js8PendingNeedsAutoReply = false;
     struct ModeBandWidgets
     {
         QComboBox *band = nullptr;

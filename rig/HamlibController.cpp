@@ -470,6 +470,8 @@ void HamlibController::configure(const Config &config)
         } else {
             setStatus(QStringLiteral("HRD CAT ready for PTT"));
         }
+        // R-U-P014: HRD has no start-OFF in connectRig(); release a PTT left unconfirmed by the last session now.
+        releasePttPendingFromLastSession();
         return;
     }
 
@@ -482,21 +484,29 @@ void HamlibController::configure(const Config &config)
 
     if (m_config.catEnabled) {
         connectRig();
+    } else {
+        // R-U-P014: PTT-only cold start after an unconfirmed OFF: open the port and release now, not at the first ON.
+        releasePttPendingFromLastSession();
     }
     if (txRouteChanged && !needReconnect && m_rig != nullptr) applyTxModeOnce();
+}
+
+bool HamlibController::pttEnabledFromSettings(const AppSettings &settings)
+{
+    const QString settingsPttMethod = settings.pttMethod.trimmed().toLower();
+    const QString settingsPttPort = settings.pttPortName.trimmed();
+    const bool pttUsesCatPort = settingsPttPort.isEmpty() ||
+                                settingsPttPort.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) == 0 ||
+                                M3Serial::samePort(settingsPttPort, settings.hamlibSerialPath);
+    return settings.hamlibPttEnabled ||
+           ((settingsPttMethod == QStringLiteral("serial_rts") || settingsPttMethod == QStringLiteral("serial_dtr")) && pttUsesCatPort);
 }
 
 void HamlibController::configureFromSettings(const AppSettings &settings)
 {
     Config cfg;
     cfg.catEnabled = settings.hamlibCatEnabled;
-    const QString settingsPttMethod = settings.pttMethod.trimmed().toLower();
-    const QString settingsPttPort = settings.pttPortName.trimmed();
-    const bool pttUsesCatPort = settingsPttPort.isEmpty() ||
-                                settingsPttPort.compare(QStringLiteral("CAT"), Qt::CaseInsensitive) == 0 ||
-                                M3Serial::samePort(settingsPttPort, settings.hamlibSerialPath);
-    cfg.pttEnabled = settings.hamlibPttEnabled ||
-                     ((settingsPttMethod == QStringLiteral("serial_rts") || settingsPttMethod == QStringLiteral("serial_dtr")) && pttUsesCatPort);
+    cfg.pttEnabled = pttEnabledFromSettings(settings);
     cfg.rigModel = settings.hamlibRigModel;
     cfg.rigPath = settings.hamlibRigPath;
     cfg.baudRate = settings.hamlibBaudRate;
@@ -772,19 +782,8 @@ bool HamlibController::connectRig()
 
     // U-030: the last session ended with an unconfirmed PTT OFF: release first, before anything else is sent.
     if (m_config.releasePttOnConnect && m_config.pttEnabled && !m_config.readOnlyTest) {
-        m_config.releasePttOnConnect = false;
-        m_lastPtt = true;   // treat as possibly transmitting until the OFF is confirmed
-        if (setPttImpl(false)) {
-            m_pttOffConfirmed = true;
-            SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", true}});
-            emit pttReleaseRecovered(true);
-        } else {
-            SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", false}});
-            m_pttRecoveryActive = true; m_pttRecoveryAttempt = 0; m_pttOffConfirmed = false;
-            emit pttReleaseUnconfirmed(QStringLiteral("PTT OFF at CAT connect failed"));
-            m_pttRecoveryTimer->start();
-            return true;
-        }
+        releasePttPendingFromLastSession();
+        if (m_pttRecoveryActive) return true;
     }
 
     if (m_config.catEnabled) {
@@ -1830,6 +1829,12 @@ void HamlibController::applyPendingQsy()
 bool HamlibController::setPtt(bool enabled)
 {
     const bool ok = setPttImpl(enabled);
+    if (!enabled && ok && m_pttRecoveryActive && m_config.pttEnabled && !m_config.readOnlyTest) {
+        // R-U-P016 4: an OFF confirmed outside the retry timer (Stop) ends the recovery at once.
+        SessionDiagnostics::instance().record("cat.ptt.recovery", {{"attempt", m_pttRecoveryAttempt}, {"reopened", false}, {"ok", true}, {"by", "request"}});
+        completePttRecovery();
+        return ok;
+    }
     if (!enabled && !ok && !m_config.readOnlyTest && m_config.pttEnabled && !m_pttRecoveryActive) {
         // U-030: the rig may still transmit. Say so at once and keep trying to release it (also over a reopened port).
         m_pttRecoveryActive = true;
@@ -1842,11 +1847,42 @@ bool HamlibController::setPtt(bool enabled)
     return ok;
 }
 
+// U-030/R-U-P014: the last session ended with an unconfirmed PTT OFF. Send OFF as the first PTT command (the
+// backend connects for it); without a confirmation the release keeps being retried and every ON stays refused.
+void HamlibController::releasePttPendingFromLastSession()
+{
+    if (!m_config.releasePttOnConnect || !m_config.pttEnabled || m_config.readOnlyTest) return;
+    m_config.releasePttOnConnect = false;
+    if (m_pttRecoveryActive) return;   // already retrying the release
+    m_lastPtt = true;   // treat as possibly transmitting until the OFF is confirmed
+    if (setPttImpl(false)) {
+        m_pttOffConfirmed = true;
+        SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", true}});
+        emit pttReleaseRecovered(true);
+        return;
+    }
+    SessionDiagnostics::instance().record("cat.ptt.release_on_connect", {{"ok", false}});
+    m_pttRecoveryActive = true; m_pttRecoveryAttempt = 0; m_pttOffConfirmed = false;
+    emit pttReleaseUnconfirmed(QStringLiteral("PTT OFF at CAT connect failed"));
+    m_pttRecoveryTimer->start();
+}
+
 bool HamlibController::setPttImpl(bool enabled)
 {
     updateHamlibDiagnostics();
     SessionDiagnostics::instance().record("cat.setPtt",{{"enabled",enabled}});
     const CatIoTrace ioTrace(enabled ? "setPttOn" : "setPttOff");
+    // R-U-P014: no ON while a needed OFF is unconfirmed, on every CAT PTT backend (Hamlib and HRD). A release still
+    // pending from the last session is sent first; the ON that triggered it is not sent (a new operator action keys).
+    if (enabled && m_config.pttEnabled && !m_config.readOnlyTest) {
+        const bool releasePending = m_config.releasePttOnConnect;
+        if (releasePending) releasePttPendingFromLastSession();
+        if (releasePending || m_pttRecoveryActive) {
+            SessionDiagnostics::instance().record("cat.ptt.on_blocked", {{"release_pending", releasePending}, {"recovery", m_pttRecoveryActive}});
+            emitError(QStringLiteral("PTT ON refused: PTT OFF of the radio is not confirmed yet."));
+            return false;
+        }
+    }
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
         return setHrdPtt(enabled);
     }
@@ -1870,6 +1906,7 @@ bool HamlibController::setPttImpl(bool enabled)
     if (m_rig == nullptr) {
         return false;
     }
+    if (enabled && (m_pttRecoveryActive || m_config.releasePttOnConnect)) return false;   // re-check after a late connect
 
     // The radio mode on TX is checked once at connect (applyTxModeOnce), never at the PTT edge.
 
@@ -2676,6 +2713,12 @@ void HamlibController::pttRecoveryTick()
     }
     SessionDiagnostics::instance().record("cat.ptt.recovery", {{"attempt", m_pttRecoveryAttempt}, {"reopened", reopened}, {"ok", ok}});
     if (!ok) { m_pttRecoveryTimer->start(); return; }
+    completePttRecovery();
+}
+
+void HamlibController::completePttRecovery()
+{
+    m_pttRecoveryTimer->stop();
     m_pttRecoveryActive = false;
     m_pttOffConfirmed = true;
     if (m_lastPtt) {
