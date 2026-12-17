@@ -90,7 +90,7 @@ void MainWindow::buildAutomodesDialog()
     m_automodesStatus = new QLabel(overview);
     m_automodesStatus->setWordWrap(true);
     ov->addWidget(m_automodesStatus);
-    auto *gates = new QLabel(uiText("automodes_gates", "These rules always apply, whatever the stage: nothing is sent after a program start until you switch Auto mode on; STOP, a mode change and a band change pause the automation until you select the stage again; no automatic transmission without a known frequency on a band with TX permission; blocked stations, excluded countries/continents, a-priori (AP) decodes and implausible callsigns are never answered; the SWR protection stops a transmission."), overview);
+    auto *gates = new QLabel(uiText("automodes_gates", "These rules always apply: after a program start and after every pause (STOP, mode or band change, CAT loss, idle) the TX stage top right stands on Manual TX until you choose an Auto stage again; Manual TX completes a running QSO but starts nothing new; no automatic transmission without a known frequency on a band with TX permission; blocked stations, excluded countries/continents, a-priori (AP) decodes and implausible callsigns are never answered; the SWR protection stops a transmission."), overview);
     gates->setWordWrap(true);
     ov->addWidget(gates);
     auto *queueButton = new QPushButton(uiText("automodes_queue", "FT queue ..."), overview);

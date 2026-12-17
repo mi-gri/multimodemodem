@@ -2579,5 +2579,21 @@ void MainWindow::updateTxActiveIndicator()
     const bool txActive = m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning());
     if (m_txAudioConfirmed && !txActive) m_txAudioConfirmed = false;
     const bool transmitting = m_lastRigPttOn || m_txAudioConfirmed;
-    M3ButtonFeedback::setLatched(ui->btnTxTone, transmitting, uiText("tx_active_tooltip", "Transmitting"));
+    // TX design 16.12.: the frequency display turns red while the station transmits (the transport button is Stop).
+    if (m_lcdRigReadoutFrequency != nullptr && m_lcdRigReadoutFrequency->property("transmitting").toBool() != transmitting) {
+        static QPalette normal;
+        static bool haveNormal = false;
+        if (!haveNormal) { normal = m_lcdRigReadoutFrequency->palette(); haveNormal = true; }
+        if (transmitting) {
+            QPalette red = normal;
+            const QColor tx(0xE5, 0x39, 0x35);
+            for (QPalette::ColorRole role : {QPalette::WindowText, QPalette::Light, QPalette::Dark, QPalette::Text})
+                red.setColor(role, tx);
+            m_lcdRigReadoutFrequency->setPalette(red);
+        } else {
+            m_lcdRigReadoutFrequency->setPalette(normal);
+        }
+        m_lcdRigReadoutFrequency->setProperty("transmitting", transmitting);
+        m_lcdRigReadoutFrequency->update();
+    }
 }

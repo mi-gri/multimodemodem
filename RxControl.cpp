@@ -391,6 +391,18 @@ void MainWindow::updateMainStateButton()
     if (ui->btnStartRx == nullptr) {
         return;
     }
+    // U-033: RX on = green (light and dark themes; red stays reserved for transmitting), RX off = neutral.
+    {
+        const bool rxOn = (m_rxRunning || m_rxStartPending) && !m_offlineAnalysisActive;
+        if (ui->btnStartRx->property("rxOn").toBool() != rxOn || ui->btnStartRx->styleSheet().isEmpty()) {
+            ui->btnStartRx->setProperty("rxOn", rxOn);
+            ui->btnStartRx->setStyleSheet(QStringLiteral(
+                "QPushButton#btnStartRx[rxOn=\"true\"] { background-color: #2E7D32; color: #FFFFFF; font-weight: bold; border: 1px solid #1B5E20; }"
+                "QPushButton#btnStartRx[rxOn=\"false\"] { font-weight: normal; }"));
+            ui->btnStartRx->setToolTip(rxOn ? uiText("rx_on_tooltip", "RX is on: click to stop reception.")
+                                            : uiText("rx_off_tooltip", "RX is off: click to start reception."));
+        }
+    }
 
     if (m_txRunning || m_txPreparationPending) {
         // P-31: the button stays RX while transmitting (TX is the red button beside it); a click ends the
