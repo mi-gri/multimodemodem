@@ -1001,7 +1001,11 @@ void MainWindow::setupFt8Page()
         m_tableFt8TxMessages->setItem(i, 1, label);
         m_tableFt8TxMessages->setItem(i, 2, message);
     }
-    m_tableFt8TxMessages->setToolTip(uiText("ft_tx_arrow_tooltip", "The arrow marks the standard message currently selected or armed by the FT auto-sequencer."));
+    m_tableFt8TxMessages->setToolTip(uiText("ft_tx_rows_tooltip", "Double-click a row: send this message in the next TX slot. To change a text select the row and type (or F2). The arrow marks the message selected or armed by the sequencer."));
+    // TX design 16.12. (P U-P015 point 4): double-click is the send gesture; selection by click, arrow keys, rebuild or
+    // language change never sends. Editing therefore starts by typing or F2, not by a double-click.
+    m_tableFt8TxMessages->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+    connect(m_tableFt8TxMessages, &QTableWidget::cellDoubleClicked, this, [this](int row, int) { sendFt8TxRowFromUser(row); });
     // As WSJT-X/JTDX: Tx1 locator ... Tx5 73, Tx6 CQ at the bottom. Only the view moves the CQ row: every row index in
     // the code (selection, arrow, sequencer, plans) stays the message index of FtStandardMessageSet.
     m_tableFt8TxMessages->verticalHeader()->moveSection(m_tableFt8TxMessages->verticalHeader()->visualIndex(FtStandardMessageSet::Tx1Cq),

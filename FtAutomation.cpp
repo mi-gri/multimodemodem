@@ -302,6 +302,32 @@ void MainWindow::syncTxStageUi()
     if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed);
 }
 
+void MainWindow::holdFtQsoForOperator(const QString &why)
+{
+    if (!m_ftSession.qsoActive || m_ftQsoHeldForOperator) return;
+    m_ftQsoHeldForOperator = true;
+    m_ftQsoHoldLogged = false;
+    SessionDiagnostics::instance().record("ft.qso_hold", {{"partner", m_ftSession.dxCall}, {"reason", why}});
+    // Withdraw what would start by itself; a running transmission is ended by its own path (PTT recovery, STOP).
+    m_hasDeferredFt8TxPlan = false;
+    m_deferredFt8TxPlan = FtTxPlan();
+    if (!m_txRunning && (m_ft8PendingTxArmed || m_pendingFt8PttPrearmed)) stopImageTx();
+}
+
+void MainWindow::sendFt8TxRowFromUser(int row)
+{
+    if (m_tableFt8TxMessages == nullptr || row < 0 || row >= m_tableFt8TxMessages->rowCount() || ui == nullptr ||
+        ui->cmbMode == nullptr || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText()) || m_offlineAnalysisActive) return;
+    if (m_ft8PendingTxArmed || m_txRunning || m_txPreparationPending) {
+        appendLog(uiText("ft_tx_row_busy_log", "FT: a transmission is already armed or running; Stop first to send another message."));
+        return;
+    }
+    m_tableFt8TxMessages->selectRow(row);
+    setFt8ActiveTxRow(row);
+    SessionDiagnostics::instance().record("ft.tx_row_doubleclick", {{"row", row}});
+    startFt8TxShell();
+}
+
 void MainWindow::setAutoTxAllowedFromUi(bool on)
 {
     if (on == m_settings.autoTxAllowed) { syncAutoModeUi(); return; }
@@ -346,6 +372,14 @@ void MainWindow::endAutomaticFtActivity()
     const bool pending = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_pendingFt8PttKeyed || m_txPreparationPending;
     if (m_pendingFt8TxPlan.tune || (txActive && m_ftSession.lastTxPlan.tune)) return;   // Tune is the operator's
     if (!m_ftSession.qsoActive && !m_ftSession.cqRepeatActive && !pending && !txActive) return;
+    // TX design rule 3: Manual TX (stage 0) completes a running QSO, however it started; only a CQ series ends.
+    if (m_ftSession.qsoActive) {
+        appendLog(uiText("ft_manual_qso_continues_log", "Manual TX: the running QSO with %1 is completed; no new automatic calls.")
+                      .arg(m_ftSession.dxCall.trimmed().toUpper()));
+        if (m_chkFt8CqRepeat != nullptr && m_chkFt8CqRepeat->isChecked()) m_chkFt8CqRepeat->setChecked(false);
+        m_ftCqResumeAfterQso = false;
+        return;
+    }
     const QString dx = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed().toUpper() : QString();
     appendLog(uiText("ft_auto_off_end_log", "Auto mode off: the automatic transmit sequence ends (%1).")
                   .arg(dx.isEmpty() ? QStringLiteral("CQ") : dx));

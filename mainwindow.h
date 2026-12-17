@@ -2577,6 +2577,10 @@ private:
     QString m_txStageReason;                    // why the stage went back to Manual TX
     int m_txStageOther = 0;                     // stage of JS8 / WSPR (FT uses m_autoPlanner)
     QString m_txStageLastMode;                  // mode of the last real mode change
+    bool m_ftQsoHeldForOperator = false;        // TX design rule 4: after CAT loss / unclear PTT only an operator gesture continues
+    bool m_ftQsoHoldLogged = false;
+    void holdFtQsoForOperator(const QString &why);   // drops armed/deferred FT plans, keeps the QSO
+    void sendFt8TxRowFromUser(int row);         // double-click on Tx1..Tx6: send this message (operator gesture)
     QAction *m_actAutoMode = nullptr;
     QHash<QString, QAction *> m_menuActions;
     void rebuildMenuBar();

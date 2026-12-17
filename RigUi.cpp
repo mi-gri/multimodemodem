@@ -962,9 +962,11 @@ void MainWindow::handleCatLinkLost(const QString &reason)
     // U-029 (operator decision 14.12., P-41 b): a running QSO is kept and continues when CAT answers again; only new
     // automatic calls stop. Without CAT nothing is sent (no known dial).
     const QString partner = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed() : QString();
-    if (!partner.isEmpty())
-        appendLog(uiText("cat_link_lost_qso_kept_log", "The running QSO with %1 is kept: m³ sends nothing without CAT and continues it when CAT answers again. Auto makes no new calls.")
+    if (!partner.isEmpty()) {
+        holdFtQsoForOperator(QStringLiteral("cat_lost"));
+        appendLog(uiText("cat_link_lost_qso_held_log", "The running QSO with %1 is kept, but m³ sends nothing by itself any more. When CAT answers again, continue it with a double-click on the last message of %1.")
                       .arg(partner), M3::LogLevel::Error);
+    }
     QApplication::alert(this);   // taskbar attention while the window is in the background
     updateRigControlStatusUi();
 }
@@ -993,6 +995,7 @@ void MainWindow::handlePttReleaseUnconfirmed(const QString &reason)
     appendLog(uiText("ptt_release_unconfirmed_log", "PTT OFF was not confirmed: the radio may still be transmitting. Check PTT at the radio. m³ keeps trying to release it (also after the CAT port comes back); TX stays blocked."),
               M3::LogLevel::Safety);
     m_ftSplitRestoreFailed = true;   // TX blocked until the release is confirmed
+    holdFtQsoForOperator(QStringLiteral("ptt_unconfirmed"));
     if (m_ft8AutoModeEnabled && !m_autoStagePaused) pauseAutoStage(uiText("ptt_release_unconfirmed_reason", "PTT release not confirmed"), true);
     if (!m_settings.pttReleasePending) { m_settings.pttReleasePending = true; m_settings.save(); }
     QApplication::alert(this);
@@ -1009,6 +1012,8 @@ void MainWindow::handlePttReleaseRecovered(bool splitRestored)
         m_ftSplitPreparedForTx = false;
         m_ftSplitPreparedShiftHz = 0;
         appendLog(uiText("ptt_release_recovered_log", "PTT OFF confirmed by the radio; TX is possible again (Auto stays paused)."), M3::LogLevel::Safety);
+        if (m_ftSession.qsoActive && m_ftQsoHeldForOperator)   // U-031: say how the QSO goes on
+            appendLog(uiText("ptt_release_recovered_qso_log", "Continue the QSO with %1 with a double-click on its last message.").arg(m_ftSession.dxCall.trimmed()));
     } else {
         appendLog(uiText("ptt_release_recovered_split_log", "PTT OFF confirmed by the radio, but the split frequency could not be restored; TX stays blocked. Check the dial and press Stop."),
                   M3::LogLevel::Safety);
@@ -1027,10 +1032,8 @@ void MainWindow::handleCatLinkRestored()
 {
     if (m_lblCatLinkLost != nullptr) m_lblCatLinkLost->hide();
     const QString partner = m_ftSession.qsoActive ? m_ftSession.dxCall.trimmed() : QString();
-    if (!partner.isEmpty())   // U-029: the running QSO goes on (operator decision 14.12.)
-        appendLog(m_autoPausedByCatLoss
-                      ? uiText("cat_link_restored_qso_auto_log", "CAT connection restored. The running QSO with %1 continues; Auto stays paused for new calls: select the stage again to continue.").arg(partner)
-                      : uiText("cat_link_restored_qso_log", "CAT connection restored. The running QSO with %1 continues.").arg(partner));
+    if (!partner.isEmpty() && m_ftQsoHeldForOperator)   // TX design rule 4 (replaces P-41 b of 14.12.)
+        appendLog(uiText("cat_link_restored_qso_held_log", "CAT connection restored. Continue the QSO with %1 with a double-click on its last message; Auto stays on Manual TX.").arg(partner));
     else
         appendLog(m_autoPausedByCatLoss
                       ? uiText("cat_link_restored_auto_log", "CAT connection restored. Auto stays paused: select the stage again to continue.")

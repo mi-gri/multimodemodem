@@ -1069,6 +1069,8 @@ void MainWindow::finishFt8ResponseWait(quint64 retryGeneration, qint64 replySlot
 
 void MainWindow::stopFt8Sequencer(const QString &reason)
 {
+    m_ftQsoHeldForOperator = false;   // the held QSO is over
+    m_ftQsoHoldLogged = false;
     ++m_ftCqResumeGen;
     dropDoubleMessage(true);   // a double message that was not sent: the second station goes back to the queue
     dropReverseDoubleMessage(true);   // a planned RR73 to a paused QSO that was not sent: that QSO stays paused
@@ -1568,6 +1570,23 @@ void MainWindow::scheduleFt8SequencerMessage(const QString &message,
 {
     if (m_ft8OperatorStopLatched || m_shutdownInProgress || m_runtimeShutdownComplete ||
         !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) return;
+    // TX design 16.12. rule 4 (P U-P015 point 2): after a CAT loss or an unconfirmed PTT OFF the running QSO is kept but
+    // nothing is sent by itself - no repeat, no reply, no deferred start - until the operator acts on it (double-click
+    // on the partner's message or a Tx row). Reconnect, decodes or the confirmed OFF alone release nothing.
+    if (m_ftQsoHeldForOperator) {
+        if (!allowManualLatePartial) {
+            if (!m_ftQsoHoldLogged) {
+                m_ftQsoHoldLogged = true;
+                appendLog(uiText("ft_qso_hold_refused_log", "FT: nothing sent by itself after the CAT/PTT problem; continue with a double-click on the last message of %1.")
+                              .arg(m_ftSession.dxCall.trimmed().isEmpty() ? QStringLiteral("--") : m_ftSession.dxCall.trimmed()));
+            }
+            m_ftTxOriginHint.clear();
+            return;
+        }
+        m_ftQsoHeldForOperator = false;   // operator gesture: this QSO goes on through the normal checks
+        m_ftQsoHoldLogged = false;
+        appendLog(uiText("ft_qso_hold_released_log", "FT: QSO continued by the operator."));
+    }
     if (message.trimmed().toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts).contains(QStringLiteral("DXCALL"))) {
         // The placeholder of an empty DX field (after Clear DX or a band change) is never transmitted.
         appendLog(uiText("ft_tx_placeholder_refused", "FT TX refused: no DX call set (\"%1\"). Choose a station or select the CQ (Tx6).").arg(message.trimmed().toUpper()));
