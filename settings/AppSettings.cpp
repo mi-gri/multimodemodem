@@ -383,7 +383,9 @@ void AppSettings::load(const QString &path)
     schedulerQsyEnabledModes.removeAll(QString());
     schedulerQsyEnabledModes.removeDuplicates();
     schedulerQsyPlanJson = settings.value("Scheduler/qsyPlanJson", schedulerQsyPlanJson).toString().trimmed();
-    schedulerEnabled = settings.value("Scheduler/enabled", !schedulerQsyEnabledModes.isEmpty()).toBool();
+    // B 17.12.: a QSY plan never starts by itself after a program start (and so no plan beacon); the operator switches
+    // it on. The stored value is ignored like the Auto stage.
+    schedulerEnabled = false;
 
     weatherFaxLpm = settings.value("WeatherFax/lpm", weatherFaxLpm).toInt();
     // Marker frequencies are intentionally session-only in v50.

@@ -874,6 +874,7 @@ QWidget *AppSettingsDialog::buildSettingsPage(InitialPage page)
                                                   m_schedulerTranslator,
                                                   this);
         m_schedulerPage->setPreferredBands(m_initialSettings.preferredBands);
+        m_schedulerPage->setWsprBeaconAllowed(m_chkFtAutoMode != nullptr ? m_chkFtAutoMode->isChecked() : m_initialSettings.autoTxAllowed);
         hideEmbeddedIntroLabels(m_schedulerPage);
         return embedDialogPage(m_schedulerPage);
     case InitialPage::SoundCardCalibration:
@@ -1035,6 +1036,7 @@ QWidget *AppSettingsDialog::makeFtDecoderPage()
     m_chkFtAutoMode->setChecked(m_initialSettings.autoTxAllowed);
     m_chkFtAutoMode->setToolTip(L(QStringLiteral("Shows the TX stage selector top right (Manual TX or Auto 1 ...). After every start and after every pause it stands on Manual TX: automatic transmissions begin only when you select an Auto stage. Switching this on shows a legal and safety notice once.")));
     connect(m_chkFtAutoMode, &QCheckBox::toggled, this, [this](bool checked) {
+        if (m_schedulerPage != nullptr) m_schedulerPage->setWsprBeaconAllowed(checked);
         if (!checked) return;
         if (!AutoModeNotice::confirm(this, [this](const QString &source) { return L(source); })) {
             const QSignalBlocker block(m_chkFtAutoMode);

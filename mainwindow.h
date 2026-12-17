@@ -2581,6 +2581,8 @@ private:
     QString m_txStageLastMode;                  // mode of the last real mode change
     bool m_schedulerArmedByOperator = false;    // QSY plan WSPR beacons: plan switched on / WSPR Auto 1 chosen this session
     bool m_wsprBoxUserAction = false;           // the beacon box is being clicked by the operator
+    bool m_schedulerBoxUserAction = false;      // the QSY plan box is being clicked by the operator
+    qint64 m_schedulerKeepWsprBeaconUntilMs = 0; // B 17.12.: operator's WSPR beacon goes on into the next WSPR entry
     bool m_ftQsoHeldForOperator = false;        // TX design rule 4: after CAT loss / unclear PTT only an operator gesture continues
     bool m_ftQsoHoldLogged = false;
     void holdFtQsoForOperator(const QString &why);   // drops armed/deferred FT plans, keeps the QSO

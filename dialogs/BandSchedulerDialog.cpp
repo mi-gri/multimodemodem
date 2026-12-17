@@ -306,7 +306,7 @@ ScheduledQsyEntry BandSchedulerDialog::editorEntry() const
     e.mode = normalizedMode(m_modeCombo->currentText());
     e.band = m_bandCombo->currentText().trimmed();
     e.useFtStandard = m_chkFtStandard->isChecked();
-    e.wsprTx = m_chkWsprTx->isEnabled() && m_chkWsprTx->isChecked();
+    e.wsprTx = m_chkWsprTx->isVisible() && m_chkWsprTx->isChecked();   // kept while Auto TX is not allowed (then it does not send)
     e.frequencyHz = m_freqMHz->value() * 1000000.0;
     if (e.useFtStandard) {
         const double standard = standardFtFrequencyHz(e.mode, e.band);
@@ -334,13 +334,21 @@ void BandSchedulerDialog::setEditorEntry(const ScheduledQsyEntry &entry)
     updateEditorStandardFrequency();
 }
 
+void BandSchedulerDialog::setWsprBeaconAllowed(bool allowed)
+{
+    m_wsprBeaconAllowed = allowed;
+    updateEditorStandardFrequency();
+}
+
 void BandSchedulerDialog::updateEditorStandardFrequency()
 {
     const QString mode = normalizedMode(m_modeCombo->currentText());
     const bool isFt = !M3StandardFrequencies::listModeForName(mode).isEmpty();
     const bool wspr = mode.compare(QLatin1String("WSPR"), Qt::CaseInsensitive) == 0;
-    m_chkWsprTx->setEnabled(wspr);
+    m_chkWsprTx->setEnabled(wspr && m_wsprBeaconAllowed);
     m_chkWsprTx->setVisible(wspr);
+    m_chkWsprTx->setToolTip(m_wsprBeaconAllowed ? QString()
+        : L(QStringLiteral("scheduler_wspr_tx_needs_auto_tx"), QStringLiteral("Only with \"Allow Auto TX\" in Settings (Auto mode page).")));
     if (!wspr) m_chkWsprTx->setChecked(false);
     m_chkFtStandard->setEnabled(isFt);
     if (!isFt) {

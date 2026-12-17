@@ -237,13 +237,13 @@ void MainWindow::setupBandSchedulerTab()
 
     ui->modeTabLayout->addWidget(m_tabBandScheduler, 0);
 
+    // B 17.12.: switching the plan on is the operator's permission for its marked WSPR beacons - only with Auto TX
+    // allowed before. pressed comes before toggled (mouse and keyboard); a programmatic sync never arms.
+    connect(m_chkBandSchedulerEnabled, &QCheckBox::pressed, this, [this]() { m_schedulerBoxUserAction = true; });
     connect(m_chkBandSchedulerEnabled, &QCheckBox::toggled, this, [this](bool checked) {
+        m_schedulerArmedByOperator = checked && m_schedulerBoxUserAction && m_settings.autoTxAllowed;
+        m_schedulerBoxUserAction = false;
         setBandSchedulerEnabledForMode(activeSchedulerModeGroup(), checked);
-    });
-    // Operator click (never a programmatic sync): the plan's marked WSPR beacons may run in this session.
-    connect(m_chkBandSchedulerEnabled, &QCheckBox::clicked, this, [this](bool checked) {
-        m_schedulerArmedByOperator = checked && m_settings.autoTxAllowed;
-        if (checked) schedulerWsprTxTryArm();
     });
     connect(m_btnBandSchedulerSettings, &QPushButton::clicked, this, &MainWindow::showBandSchedulerDialog);
 
@@ -350,8 +350,14 @@ void MainWindow::setBandSchedulerEnabledForMode(const QString &, bool enabled)
     updateBandSchedulerTabForMode(ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString());
     appendLog(enabled ? uiText("scheduler_log_enabled", "QSY plan enabled.")
                       : uiText("scheduler_log_disabled", "QSY plan disabled."));
-    if (enabled && m_ft8AutoModeEnabled)
-        appendLog(uiText("scheduler_log_auto_tx_paused", "QSY plan on: automatic transmissions (JS8 heartbeat/CQ/replies, FT Auto QSO, WSPR beacon) are paused; manual TX stays possible."));
+    if (!enabled) m_schedulerArmedByOperator = false;
+    // B 17.12.: starting the plan puts the TX stage to Manual TX; a stage chosen during the plan holds until the next
+    // plan entry.
+    if (enabled && currentTxStage() > 0) {
+        m_txStageReason = uiText("tx_stage_reason_plan", "QSY plan");
+        setAutoModeEnabledFromUi(false);
+    }
+    syncTxStageUi();
     if (enabled && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked())
         wsprStopBeacon(QStringLiteral("QSY plan on"));
     if (!enabled) schedulerWsprTxEnd(QStringLiteral("QSY plan off"));
@@ -418,6 +424,17 @@ void MainWindow::requestScheduledQsy(const ScheduledQsyEntry &entry, const QStri
 void MainWindow::applyScheduledQsy(const ScheduledQsyEntry &entry)
 {
     const QString targetMode = entry.mode.trimmed();
+    // B 17.12.: a stage the operator chose during the plan holds until the next entry; then Manual TX again - except a
+    // WSPR beacon the operator runs (WSPR Auto 1) that goes on into the next WSPR entry.
+    const QString nowMode = ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString();
+    const bool keepWsprBeacon = WsprMode::isMode(nowMode) && WsprMode::isMode(targetMode) && currentTxStage() == 1 &&
+                                m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() && m_schedulerWsprTxBand.isEmpty();
+    m_schedulerKeepWsprBeaconUntilMs = keepWsprBeacon ? QDateTime::currentMSecsSinceEpoch() + 20000 : 0;
+    if (currentTxStage() > 0 && !keepWsprBeacon) {
+        m_txStageReason = uiText("tx_stage_reason_plan_entry", "next QSY plan entry");
+        setAutoModeEnabledFromUi(false);
+        syncTxStageUi();
+    }
     // The beacon permission belongs to one entry: it ends with the next one.
     schedulerWsprTxEnd(QStringLiteral("QSY plan: next entry"));
     if (ui != nullptr && ui->cmbMode != nullptr && !targetMode.isEmpty() &&

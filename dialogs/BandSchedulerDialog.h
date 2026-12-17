@@ -67,6 +67,8 @@ public:
     static QStringList defaultBands();
     /// Puts the preferred bands (Settings > Bands) on top of the band list.
     void setPreferredBands(const QStringList &preferred);
+    /// B 17.12.: "Send WSPR beacon" can be switched only with Auto TX allowed in Settings.
+    void setWsprBeaconAllowed(bool allowed);
     /// Entries of @p entries that send (wsprTx), for confirmations.
     static QList<ScheduledQsyEntry> transmittingEntries(const QList<ScheduledQsyEntry> &entries);
 
@@ -94,6 +96,7 @@ private:
     QComboBox *m_bandCombo = nullptr;
     QCheckBox *m_chkFtStandard = nullptr;
     QCheckBox *m_chkWsprTx = nullptr;
+    bool m_wsprBeaconAllowed = false;
     QDoubleSpinBox *m_freqMHz = nullptr;
     QLabel *m_hint = nullptr;
     QPushButton *m_addButton = nullptr;

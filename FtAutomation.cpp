@@ -267,7 +267,6 @@ void MainWindow::applyTxStageFromUser(int stage)
         else { m_autoStagePaused = false; m_ft8OperatorStopLatched = false; }
         appendLog(uiText("tx_stage_selected_log", "TX stage selected: %1.").arg(txStageText(mode, stage)));
         if (WsprMode::isMode(mode)) {
-            if (m_settings.schedulerEnabled) m_schedulerArmedByOperator = true;
             // WSPR Auto 1 = the beacon (B 16.12.): choosing it ticks the beacon box (which plans the next period).
             if (stage == 1 && m_chkWsprTx != nullptr && !m_chkWsprTx->isChecked()) {
                 updateWsprTxAvailability();
@@ -452,10 +451,13 @@ bool MainWindow::autoTxPermitted(bool wsprBeacon) const
     // without a known frequency (Settings > Bands).
     // TX design 16.12.: a WSPR beacon of a QSY plan entry marked for TX needs Auto TX allowed and the plan switched on
     // (or WSPR Auto 1 chosen) by the operator in this session - never by itself after a start.
-    const bool planBeacon = wsprBeacon && m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty();
-    if (planBeacon ? !(m_settings.autoTxAllowed && m_schedulerArmedByOperator) : !m_ft8AutoModeEnabled) return false;
-    if (m_settings.schedulerEnabled &&
-        (!wsprBeacon || m_schedulerWsprTxBand.isEmpty() || currentTxBand() != m_schedulerWsprTxBand)) {
+    // B 17.12.: during a QSY plan an Auto stage the operator chose is valid until the next plan entry (the plan sets
+    // Manual TX at its start and at every entry); the plan's own beacons need the plan switched on with Auto TX allowed.
+    const bool planBeacon = wsprBeacon && m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() &&
+                            !(m_ft8AutoModeEnabled && currentTxStage() == 1);
+    if (planBeacon) {
+        if (!(m_settings.autoTxAllowed && m_schedulerArmedByOperator) || currentTxBand() != m_schedulerWsprTxBand) return false;
+    } else if (!m_ft8AutoModeEnabled) {
         return false;
     }
     if (!txBandPermitted(true)) {

@@ -282,7 +282,8 @@ void MainWindow::abortTxForBandChange(const QString &from, const QString &to)
     ++m_ftCqResumeGen;
     m_txBandOverride.clear();
     m_autoTxBlockLoggedKey.clear();
-    pauseAutoStage(uiText("auto_pause_band_change", "band change"));   // new situation: the operator selects the Auto stage again
+    const bool keepWspr = m_schedulerKeepWsprBeaconUntilMs > QDateTime::currentMSecsSinceEpoch();
+    if (!keepWspr) pauseAutoStage(uiText("auto_pause_band_change", "band change"));   // new situation: the operator selects the Auto stage again
     const bool ftActive = m_ftTxWorkerRunning || m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan ||
                           m_pendingFt8PttKeyed || m_ftSession.qsoActive || m_ftSession.cqRepeatActive;
     const bool wsprOn = m_chkWsprTx != nullptr && m_chkWsprTx->isChecked();
@@ -294,7 +295,7 @@ void MainWindow::abortTxForBandChange(const QString &from, const QString &to)
     appendLog(uiText("tx_band_change_abort_log", "Band change %1 → %2 during TX: transmission stopped, nothing continues on the new band.")
                   .arg(fromText, toText));
     SessionDiagnostics::instance().record("tx.band.change_abort", {{"from", from}, {"to", to}});
-    if (wsprOn) wsprStopBeacon(QStringLiteral("band change"), false);
+    if (wsprOn && !keepWspr) wsprStopBeacon(QStringLiteral("band change"), false);
     if (!m_js8TxQueue.isEmpty()) m_js8TxQueue.clear();
     if (m_nativeWeakSignalTxPending) cancelNativeWeakSignalPeriodTx(QStringLiteral("band change"));
     if (ftActive) {
