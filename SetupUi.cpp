@@ -736,8 +736,8 @@ void MainWindow::setupCustomWidgets()
     txLayout->addWidget(m_lblSstvTxInfo, 5, 0);
     txLayout->addWidget(m_editSstvTxReport, 5, 1, 1, 2);
     txLayout->addWidget(m_progressTx, 6, 0, 1, 3);
-    txLayout->addWidget(m_btnStartImageTx, 7, 0, 1, 2);
-    txLayout->addWidget(m_btnStopImageTx, 7, 2);
+    txLayout->addWidget(m_btnStartImageTx, 7, 0, 1, 3);
+    m_btnStopImageTx->hide();   // B 18.12.: one Stop for all modes (transport "■ Stop")
     txLayout->setColumnStretch(1, 1);
 
     ui->modeTabLayout->addWidget(m_grpTxImage);

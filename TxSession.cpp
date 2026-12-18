@@ -1027,8 +1027,7 @@ void MainWindow::updateTxControlState()
     m_btnStartImageTx->setVisible(!textMode && !rxOnlyTextMode);
     m_btnStartImageTx->setText(sstvMode ? uiText("button.sendSstv", "Send SSTV") : uiText("button.startImageTx", "Start image TX"));
     m_btnStartImageTx->setEnabled(!textMode && !rxOnlyTextMode && canStartTx);
-    m_btnStopImageTx->setVisible(!textMode && !rxOnlyTextMode);
-    m_btnStopImageTx->setEnabled(!textMode && !rxOnlyTextMode && txBusy);
+    m_btnStopImageTx->setVisible(false);   // B 18.12.: the transport "■ Stop" is the only Stop, also for images
     if (ui->btnTxTone != nullptr) {
         // TX design 16.12.: "Stop" for every mode, always usable (also with an armed slot, an unconfirmed PTT/CW KEY
         // or a PTT test); it never starts anything.
