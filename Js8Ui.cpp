@@ -397,11 +397,10 @@ void MainWindow::setupJs8Page()
     m_chkJs8TxFollowsRx->setChecked(settings.value(QStringLiteral("JS8/txFollowsRx"), true).toBool());
     setupGrid->addWidget(m_chkJs8TxFollowsRx, srow++, 0, 1, 4);
 
-    // RX is the button in the fixed header; STOP here also ends JS8's own
-    // queued and automatic transmissions.
+    // U-034 / B 18.12.: one Stop for all modes. The transport "■ Stop" ends JS8's running, armed and queued
+    // transmissions; RX is the RX button's job. The page button stays hidden (MSK144/Q65 alike).
     m_btnJs8Stop = new QPushButton(QStringLiteral("STOP"), group);
-    m_btnJs8Stop->setToolTip(uiText("js8_stop_tooltip", "Cancels the running and waiting JS8 transmissions, also automatic ones, and then stops RX."));
-    grid->addWidget(m_btnJs8Stop, row++, 0, 1, 4);
+    m_btnJs8Stop->hide();
     auto *clear = new QPushButton(uiText("clear_messages", "Clear messages"), group);
     grid->addWidget(clear, row++, 0, 1, 4);
 
