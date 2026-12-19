@@ -1211,10 +1211,12 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     m_js8PendingFrames = frames;
     m_js8PendingText = Js8Message::preview(frames, submode).trimmed();
     m_js8PendingAutoClass = automatic ? qBound(1, autoClass, 3) : 0;
-    m_js8PendingTo = to.trimmed().toUpper();
-    if (m_js8PendingTo.isEmpty()) {   // automatic replies carry the addressee in the text
-        for (const QString &word : text.toUpper().split(QRegularExpression(QStringLiteral("[\\s:]+")), Qt::SkipEmptyParts))
-            if (word != myCall && Js8Message::isPlausibleAmateurCall(word)) { m_js8PendingTo = word; break; }
+    // P re-check 36ceced: the addressee that is actually encoded (a target typed into the text, "DL1ABC ..." or
+    // "@ALLCALL ...", overrides the To field); no directed frame = no single addressee.
+    m_js8PendingTo.clear();
+    for (const Js8Message::Frame &f : frames) {
+        const Js8Message::Unpacked u = Js8Message::unpack(f.frame, f.bits, submode);
+        if (u.directed && !u.to.trimmed().isEmpty()) { m_js8PendingTo = u.to.trimmed().toUpper(); break; }
     }
     m_js8PendingNeedsAutoReply = automatic && needsAutoReply;
     m_js8TxProgressTimer.stop();
