@@ -2063,6 +2063,8 @@ void MainWindow::handleTxStopped()
     if (ftModeAtStop) traceFtAutomation("tx.audio",naturalFinish ? "finished" : "stopped");
     if (m_js8TxEnd == Js8TxEnd::OnAir && m_js8TxProgressTimer.isActive()) {
         m_js8TxEnd = naturalFinish ? Js8TxEnd::Complete : Js8TxEnd::Stopped;   // the audio path says how it ended
+        m_js8LastTxEndUtcMs = QDateTime::currentMSecsSinceEpoch();   // the real end (Stop: now, not the planned slots)
+        m_js8LastTxTo = m_js8PendingTo;
         m_js8TxEndElapsedMs = m_js8TxClock.isValid() ? m_js8TxClockOffsetMs + m_js8TxClock.elapsed() : QDateTime::currentMSecsSinceEpoch() - m_js8TxStartUtcMs;
         updateJs8TxProgress();
     }

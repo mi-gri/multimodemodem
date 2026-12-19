@@ -1211,6 +1211,11 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     m_js8PendingFrames = frames;
     m_js8PendingText = Js8Message::preview(frames, submode).trimmed();
     m_js8PendingAutoClass = automatic ? qBound(1, autoClass, 3) : 0;
+    m_js8PendingTo = to.trimmed().toUpper();
+    if (m_js8PendingTo.isEmpty()) {   // automatic replies carry the addressee in the text
+        for (const QString &word : text.toUpper().split(QRegularExpression(QStringLiteral("[\\s:]+")), Qt::SkipEmptyParts))
+            if (word != myCall && Js8Message::isPlausibleAmateurCall(word)) { m_js8PendingTo = word; break; }
+    }
     m_js8PendingNeedsAutoReply = automatic && needsAutoReply;
     m_js8TxProgressTimer.stop();
     m_lblJs8TxStatus->setTextFormat(Qt::AutoText);
@@ -1247,10 +1252,8 @@ bool MainWindow::js8QsoRunning(qint64 nowUtcMs) const
     qint64 last = 0;
     const auto heard = m_js8Heard.constFind(partner);
     if (heard != m_js8Heard.constEnd() && heard->utc.isValid()) last = heard->utc.toMSecsSinceEpoch();
-    if (m_js8TxStartUtcMs > 0) {
-        const qint64 periodMs = qint64(Js8Mode::parameters(currentJs8Submode()).periodSeconds) * 1000;
-        last = qMax(last, m_js8TxStartUtcMs + qMax(qint64{1}, qint64(m_js8TxFrameTexts.size())) * periodMs);
-    }
+    // Own transmission: its real end, and only if it went to this station (P re-check 19.12.).
+    if (m_js8LastTxEndUtcMs > 0 && m_js8LastTxTo == partner) last = qMax(last, m_js8LastTxEndUtcMs);
     return last > 0 && nowUtcMs - last <= kQsoGapMs;
 }
 

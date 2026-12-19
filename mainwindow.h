@@ -2500,6 +2500,11 @@ private:
     // R-U-P016: send class of the pending JS8 message, kept until PTT (0 = operator's own send; 1 HB beacon, 2 reply
     // to HB, 3 other automatic); needsAutoReply: a stage-3 reply that also needs the Auto reply box.
     int m_js8PendingAutoClass = 0;
+    // P re-check 19.12. (QSY plan wait): addressee of the pending JS8 message, then end and addressee of the last JS8
+    // transmission that was actually on air (cut short by Stop: its real end; a start that failed at once: none).
+    QString m_js8PendingTo;
+    QString m_js8LastTxTo;
+    qint64 m_js8LastTxEndUtcMs = 0;
     bool m_js8PendingNeedsAutoReply = false;
     struct ModeBandWidgets
     {
