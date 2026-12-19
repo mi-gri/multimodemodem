@@ -866,6 +866,22 @@ void MainWindow::autoStageCqSeriesUnanswered()
     });
 }
 
+// P U-P018: a second click lifts the FT STOP lock only after 800 ms and only while nothing transmits, is armed or waits
+// for a release (PTT OFF unconfirmed, split prepared, CW KEY, PTT test).
+bool MainWindow::ftStopLatchMayRelease() const
+{
+    if (!m_ft8OperatorStopLatched || m_ft8StopLatchedSinceMs <= 0 ||
+        QDateTime::currentMSecsSinceEpoch() - m_ft8StopLatchedSinceMs <= 800) return false;
+    const bool txActive = m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning ||
+                          (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning()) || m_ft8PendingTxArmed ||
+                          m_pendingFt8PttPrearmed || m_pendingFt8PttKeyed || m_hasDeferredFt8TxPlan ||
+                          m_nativeWeakSignalTxPending || m_pttTestTimer.isActive() || m_lastRigPttOn || m_cwSerialActive;
+    const bool releasePending = m_directPttReleaseFailed || m_ftSplitRestoreFailed || m_ftSplitPreparedForTx ||
+                                m_cwKeyReleaseFailed || m_settings.pttReleasePending ||
+                                (m_catCommand != nullptr && (m_catCommand->faulted() || m_catCommand->busy()));
+    return !txActive && !releasePending;
+}
+
 void MainWindow::releaseFtStopLatch()
 {
     m_ft8OperatorStopLatched = false;

@@ -2984,10 +2984,11 @@ void MainWindow::setupUiConnections()
     // U-034 (B 17.12.): one Stop for all modes. In FT4/FT8 it also carries the STOP lock: a second click on the red
     // Stop lifts it (not within the first 800 ms, so a hasty double-click never undoes a STOP). Nothing is sent by that
     // click; with Auto mode on, the paused stage still has to be selected again.
+    // P U-P018: the lock is lifted only in a safe idle state; otherwise the click is a full Stop (retries a pending PTT
+    // release, ends a PTT test) and the lock stays.
     connect(ui->btnTxTone, &QPushButton::clicked, this, [this]() {
         const bool ftMode = ui != nullptr && ui->cmbMode != nullptr && Ft8Mode::isFamilyMode(ui->cmbMode->currentText());
-        if (ftMode && m_ft8OperatorStopLatched && m_ft8StopLatchedSinceMs > 0 &&
-            QDateTime::currentMSecsSinceEpoch() - m_ft8StopLatchedSinceMs > 800) {
+        if (ftMode && ftStopLatchMayRelease()) {
             releaseFtStopLatch();
             return;
         }
@@ -3619,12 +3620,11 @@ void MainWindow::setupUiConnections()
         M3ButtonFeedback::markStop(stop);
     if (m_btnFt8Stop != nullptr) {   // hidden since U-034; kept for its callers, same path as the transport Stop
         connect(m_btnFt8Stop, &QPushButton::clicked, this, [this]() {
-            if (m_ft8OperatorStopLatched && m_ft8StopLatchedSinceMs > 0 &&
-                QDateTime::currentMSecsSinceEpoch() - m_ft8StopLatchedSinceMs > 800) {
+            if (ftStopLatchMayRelease()) {
                 releaseFtStopLatch();
                 return;
             }
-            stopFt8Shell();
+            txToneTest();   // P U-P018: the same full Stop as the transport button
         });
     }
     if (m_btnFt8ClearDx != nullptr) {

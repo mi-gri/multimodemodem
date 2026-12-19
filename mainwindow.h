@@ -907,6 +907,7 @@ private slots:
     void autoStageCqSeriesUnanswered();
     void updateAutoStageStatus();
     void releaseFtStopLatch();   // U-034: second click on the red Stop (FT)
+    bool ftStopLatchMayRelease() const;   // P U-P018: only in a safe idle state
     void updateStopLatchIndicator();
     bool isWaitedStation(const QString &call) const;
     bool waitingForStation() const;
