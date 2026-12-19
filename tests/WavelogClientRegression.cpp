@@ -99,6 +99,9 @@ int main(int argc, char **argv)
     check(WavelogClient::endpoint("log.example.com", "radio").toString() == "https://log.example.com/api/radio",
           "endpoint defaults to https");
     check(WavelogClient::isInsecureUrl("http://log.example.com/index.php"), "public http refused");
+    check(!WavelogClient::isSupportedUrl("file:///etc/passwd") && !WavelogClient::isSupportedUrl("ftp://log.example.com") &&
+          WavelogClient::isSupportedUrl("https://log.example.com") && WavelogClient::isSupportedUrl("http://192.168.1.20") &&
+          WavelogClient::isSupportedUrl("log.example.com"), "only http and https URLs are used (audit 19.12.)");
     check(WavelogClient::isInsecureUrl("http://93.184.216.34/index.php"), "public IP over http refused");
     check(!WavelogClient::isInsecureUrl("https://log.example.com/index.php") && !WavelogClient::isInsecureUrl("log.example.com"),
           "https allowed");

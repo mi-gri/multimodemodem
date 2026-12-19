@@ -119,6 +119,13 @@ QUrl WavelogClient::endpoint(const QString &baseUrl, const QString &path)
     return QUrl(base + QStringLiteral("/api/") + path);
 }
 
+// Audit 19.12. (3): only http and https (no file://, ftp:// ...).
+bool WavelogClient::isSupportedUrl(const QString &baseUrl)
+{
+    const QString scheme = endpoint(baseUrl, QString()).scheme().toLower();
+    return scheme == QStringLiteral("https") || scheme == QStringLiteral("http");
+}
+
 bool WavelogClient::isInsecureUrl(const QString &baseUrl)
 {
     const QUrl url = endpoint(baseUrl, QString());
@@ -272,7 +279,7 @@ void WavelogClient::uploadQso(const Config &config, const QString &callsign, con
 
 void WavelogClient::postQso(const Config &config, const QString &callsign, const QString &adifRecord, int attempt, bool retries)
 {
-    if (!config.allowInsecureHttp && isInsecureUrl(config.url)) {
+    if (!isSupportedUrl(config.url) || (!config.allowInsecureHttp && isInsecureUrl(config.url))) {
         emit qsoUploaded(callsign, false, insecureUrlMessage(), false, adifRecord, false);
         return;
     }
@@ -302,7 +309,7 @@ void WavelogClient::postQso(const Config &config, const QString &callsign, const
 
 void WavelogClient::fetchStations(const Config &config)
 {
-    if (!config.allowInsecureHttp && isInsecureUrl(config.url)) {
+    if (!isSupportedUrl(config.url) || (!config.allowInsecureHttp && isInsecureUrl(config.url))) {
         emit stationsFetched(false, {}, insecureUrlMessage());
         return;
     }
@@ -338,7 +345,7 @@ void WavelogClient::fetchStations(const Config &config)
 void WavelogClient::sendRadio(const Config &config, const QString &radio, qint64 frequencyHz,
                               const QString &mode, double watts)
 {
-    if (!config.allowInsecureHttp && isInsecureUrl(config.url)) {
+    if (!isSupportedUrl(config.url) || (!config.allowInsecureHttp && isInsecureUrl(config.url))) {
         emit radioSent(false, insecureUrlMessage());
         return;
     }

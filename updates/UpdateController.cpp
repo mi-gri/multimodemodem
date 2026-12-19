@@ -73,7 +73,9 @@ int compareRelease(const QJsonObject &a, const QJsonObject &b) {
 }
 
 bool assetUrl(const QUrl& url) {
+    // Audit 19.12. (4): default HTTPS port only, no ".." path segments.
     return url.scheme() == "https" && url.host() == "github.com" && url.userInfo().isEmpty() &&
+           (url.port() == -1 || url.port() == 443) && !url.path().contains(QStringLiteral("..")) &&
            url.path().startsWith("/mi-gri/multimodemodem/releases/download/", Qt::CaseInsensitive);
 }
 }
@@ -426,6 +428,13 @@ bool UpdateController::launch(const QString& path, const QByteArray& sha) {
     const QString appDir = QCoreApplication::applicationDirPath();
     QString target = QDir(appDir + "/..").absolutePath();
     if (m_managed) {
+        // Audit 19.12. (2): the installer is started only if it still has the verified checksum (the confirmation
+        // dialog lies between the download check and the start).
+        {
+            QFile installer(path);
+            QCryptographicHash again(QCryptographicHash::Sha256);
+            if (!installer.open(QIODevice::ReadOnly) || !again.addData(&installer) || again.result().toHex() != sha) return false;
+        }
 #ifdef Q_OS_WIN
         return QProcess::startDetached(path, {"/DIR=" + QDir::toNativeSeparators(target)});
 #elif defined(Q_OS_MACOS)

@@ -59,6 +59,7 @@ public:
     static QUrl endpoint(const QString &baseUrl, const QString &path);
     /// Plain http to a host outside this computer / the local network would
     /// send the API key unencrypted; such URLs are refused.
+    static bool isSupportedUrl(const QString &baseUrl);
     static bool isInsecureUrl(const QString &baseUrl);
     static QString replyTooLargeMessage(qint64 limitBytes);
     static QByteArray qsoPayload(const Config &config, const QString &adifRecord);

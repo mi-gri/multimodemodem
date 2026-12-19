@@ -46,6 +46,7 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicatio
  check(readGzipLog(first,true).contains("periodic-flush"),"idle periodic flush exposes recent events without explicit barrier");
  std::vector<std::thread> writers;for(int t=0;t<6;++t)writers.emplace_back([&,t]{for(int i=0;i<500;++i)log.record("concurrent",{{"producer",t},{"item",i}});});for(auto &t:writers)t.join();
  log.record("secrets",{{"password","SECRET_A"},{"nested",QJsonObject{{"token","SECRET_B"},{"message","Authorization: Bearer SECRET_C password=SECRET_D"}}}});
+ log.record("secrets-2",{{"error","Error transferring https://log.example/index.php/api/station_info/SECRET_E - server replied: Not Found"},{"text","secret=SECRET_F key=SECRET_G"}});
  check(log.flush(),"explicit flush barrier");
  check(first.endsWith(".jsonl.gz"),"standard gzip filename");
  const auto live=readGzipLog(first,true);check(live.contains("SECRET_")==false&&live.contains("[redacted]"),"flushed live gzip is readable and redacted before shutdown");

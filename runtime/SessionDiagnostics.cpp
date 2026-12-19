@@ -29,7 +29,10 @@
 namespace {
 QByteArray line(QJsonObject fields) { return QJsonDocument(fields).toJson(QJsonDocument::Compact) + '\n'; }
 QString redact(QString text) {
-    static const QRegularExpression re(QStringLiteral("((?:password|passwd|token|api[_-]?key|authorization)[\\\"'\\s]*[:=][\\\"'\\s]*)([^\\s&\\\"',}]+)"), QRegularExpression::CaseInsensitiveOption);
+    // Audit 19.12. (1): also "secret", a bare "key=", and the Wavelog API key in the URL path (/api/station_info/<key>).
+    static const QRegularExpression wavelogKey(QStringLiteral("(/api/station_info/)[^/\\s?\"'#]+"), QRegularExpression::CaseInsensitiveOption);
+    text.replace(wavelogKey, QStringLiteral("\\1[redacted]"));
+    static const QRegularExpression re(QStringLiteral("((?:password|passwd|secret|token|api[_-]?key|\\bkey|authorization)[\\\"'\\s]*[:=][\\\"'\\s]*)([^\\s&\\\"',}]+)"), QRegularExpression::CaseInsensitiveOption);
     text.replace(re, QStringLiteral("\\1[redacted]"));
     static const QRegularExpression bearer(QStringLiteral("Bearer\\s+[^\\s\\\"']+"), QRegularExpression::CaseInsensitiveOption);
     text.replace(bearer,QStringLiteral("Bearer [redacted]"));
