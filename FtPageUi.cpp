@@ -9,6 +9,7 @@
 #include "runtime/SessionDiagnostics.h"
 #include "modems/ft8/FtDiagnostics.h"
 #include "widgets/CqSpots.h"
+#include "widgets/ElidedLabel.h"
 #include "modems/ft8/FtDecodeFilter.h"
 #include "modems/ft8/FtDecodeColours.h"
 #include "widgets/DecodeTableClipboard.h"
@@ -669,7 +670,7 @@ void MainWindow::setupFt8Page()
         m_cmbFt8TxStrategy->setParent(positionRow);
         positionLayout->addWidget(positionLabel);
         positionLayout->addWidget(m_cmbFt8TxStrategy, 1);
-        audioGrid->addWidget(positionRow, 1, 0, 1, 4);
+        audioGrid->addWidget(positionRow, 0, 4);   // U-034: RX, TX and TX position in one row
     }
 
     // Auto QSO sits directly below Auto log; the caller queue gets its own
@@ -713,14 +714,16 @@ void MainWindow::setupFt8Page()
         m_cmbAutoStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
         m_cmbAutoStage->setMinimumWidth(widest + m_cmbAutoStage->iconSize().width() + 64);
     }
-    controlGrid->addWidget(m_cmbAutoStage, 0, 0, 1, 2);
     m_cmbAutoStage->hide();   // TX design 16.12.: the stage is chosen top right; this combo stays the FT stage model
     // The list of stages is wider than the combo in the panel: make the pop-up as wide as its longest entry.
     m_cmbAutoStage->view()->setMinimumWidth(m_cmbAutoStage->view()->sizeHintForColumn(0) + 36);
-    m_lblAutoStageStatus = new QLabel(controlGroup);
-    m_lblAutoStageStatus->setWordWrap(true);
+    // U-034 (P-44 point 3): the queue area is one narrow row: Queue (n), Add call, then the status in one line
+    // (shortened to the width left, the full text as tooltip).
+    m_lblAutoStageStatus = new ElidedLabel(controlGroup);
+    m_lblAutoStageStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_lblAutoStageStatus->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     M3Ui::setSemanticRole(m_lblAutoStageStatus, QStringLiteral("muted"));
-    controlGrid->addWidget(m_lblAutoStageStatus, 0, 2, 1, 3);
+    controlGrid->addWidget(m_lblAutoStageStatus, 0, 2);
     m_spinAutoAlternate = new QSpinBox(controlGroup);
     m_spinAutoAlternate->setRange(1, 20);
     m_spinAutoAlternate->setValue(qBound(1, m_settings.ftAutoAlternateCount, 20));
@@ -763,7 +766,7 @@ void MainWindow::setupFt8Page()
         m_settings.save();
     });
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
-    controlGrid->addWidget(m_btnFt8CallerList, 1, 2, 1, 3);
+    controlGrid->addWidget(m_btnFt8CallerList, 0, 0);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
@@ -777,7 +780,7 @@ void MainWindow::setupFt8Page()
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();
-    controlGrid->addWidget(m_btnFtCqAdd, 1, 0, 1, 2);
+    controlGrid->addWidget(m_btnFtCqAdd, 0, 1);
     connect(m_btnFtCqAdd, &QPushButton::clicked, this, &MainWindow::addSelectedFtCqsToWorkList);
     m_ftCqWorkListTimer.setInterval(1000);
     connect(&m_ftCqWorkListTimer, &QTimer::timeout, this, [this]{
@@ -794,15 +797,15 @@ void MainWindow::setupFt8Page()
     updateFt8SessionQueueUi();
     updateFt8AutoModeVisibility();
 
-    for (int c = 0; c < 5; ++c) controlGrid->setColumnStretch(c, 1);
+    controlGrid->setColumnStretch(2, 1);   // the status takes what is left
     controlGroup->setObjectName(QStringLiteral("ftOperatorControls"));
 
     {
         auto *controlRow = new QWidget(m_ft8DisplayPage);
         auto *controlRowLayout = new QHBoxLayout(controlRow);
         controlRowLayout->setContentsMargins(0, 0, 0, 0);
-        controlRowLayout->addWidget(controlGroup, 3);
-        controlRowLayout->addWidget(audioGroup, 2);
+        controlRowLayout->addWidget(controlGroup, 5);
+        controlRowLayout->addWidget(audioGroup, 6);
         mainLayout->addWidget(controlRow);
     }
 
@@ -934,6 +937,7 @@ void MainWindow::setupFt8Page()
         audioGrid->addWidget(m_spinFt8TxFreq, 0, 3);
         audioGrid->setColumnStretch(1, 1);
         audioGrid->setColumnStretch(3, 1);
+        audioGrid->setColumnStretch(4, 2);
     }
 
     QGroupBox *txGroup = new QGroupBox(m_pageFt8Settings);

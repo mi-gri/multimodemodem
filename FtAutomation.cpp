@@ -879,7 +879,7 @@ void MainWindow::updateAutoStageStatus()
     if (m_lblAutoStageStatus == nullptr) return;
     QString text;
     if (!m_ft8AutoModeEnabled) {
-        text = uiText("ft_auto_status_off", "Auto mode is off; switch it on with the Auto button.");
+        text = uiText("ft_auto_status_off", "Manual TX: the queue sends nothing by itself; double-click a station to answer.");
     } else if (m_autoStagePaused || m_ft8OperatorStopLatched) {
         text = uiText("ft_auto_status_paused", "Auto paused (STOP, mode or band change): select the stage again to continue.");
     } else if (m_autoPlanner.phase() == M3::FtAutoPlanner::Phase::None) {
