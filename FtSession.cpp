@@ -346,9 +346,19 @@ void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QStri
         m_tableFt8Rx->setUpdatesEnabled(false);
         m_tableFt8Rx->setSortingEnabled(false);
     }
+    // U-003 / P-28: where a slow batch spends its time (rows, table end, overlays, report, performance, log).
+    qint64 phaseNs[6] = {};
+    qint64 phaseMark = uiBatchTimer.nsecsElapsed();
+    const auto phaseEnd = [&](int i) { const qint64 now = uiBatchTimer.nsecsElapsed(); phaseNs[i] += now - phaseMark; phaseMark = now; };
+    qint64 worstRowNs = 0;
+    QString worstRow;
     for (const Ft8RxDecoder::Decode &decode : displayBatch) {
+        const qint64 rowStart = uiBatchTimer.nsecsElapsed();
         handleFt8DecodeReady(decode);
+        const qint64 rowNs = uiBatchTimer.nsecsElapsed() - rowStart;
+        if (rowNs > worstRowNs) { worstRowNs = rowNs; worstRow = decode.message; }
     }
+    phaseEnd(0);
     if (m_tableFt8Rx != nullptr) {
         m_tableFt8Rx->setSortingEnabled(sortingEnabled);
         m_tableFt8Rx->setUpdatesEnabled(true);
@@ -358,20 +368,30 @@ void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QStri
         }
     }
     m_ft8UiBatchApplying = false;
+    phaseEnd(1);
 
     updateFt8WaterfallOverlays();
+    phaseEnd(2);
     updateFt8SignalReportUi();
+    phaseEnd(3);
     updateFt8DecodePerformanceUi();
+    phaseEnd(4);
     if (!m_ft8DeferredDecodeLogs.isEmpty()) {
         appendLog(m_ft8DeferredDecodeLogs.join(QLatin1Char('\n')));
         m_ft8DeferredDecodeLogs.clear();
     }
+    phaseEnd(5);
     const double uiBatchMs = static_cast<double>(uiBatchTimer.nsecsElapsed()) / 1000000.0;
     M3Runtime::SystemResourceManager::instance().observeGuiFrame(uiBatchMs);
     if (uiBatchMs > 25.0) {
         appendLog(QStringLiteral("FT UI batch: %1 row(s) presented in %2 ms")
                       .arg(displayBatch.size())
                       .arg(uiBatchMs, 0, 'f', 1), M3::LogLevel::Detail);
+        const auto ms = [](qint64 ns) { return qRound64(double(ns) / 100000.0) / 10.0; };
+        SessionDiagnostics::instance().record("ft.ui.batch", {{"rows", int(displayBatch.size())}, {"total_ms", ms(qint64(uiBatchMs * 1e6))},
+            {"rows_ms", ms(phaseNs[0])}, {"table_end_ms", ms(phaseNs[1])}, {"overlays_ms", ms(phaseNs[2])},
+            {"report_ms", ms(phaseNs[3])}, {"perf_ms", ms(phaseNs[4])}, {"log_ms", ms(phaseNs[5])},
+            {"worst_row_ms", ms(worstRowNs)}, {"worst_row", worstRow.left(40)}});
     }
 
     const QVector<Ft8RxDecoder::Decode> sequencerBatch = m_ft8PendingSequencerBatch;
