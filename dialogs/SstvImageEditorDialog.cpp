@@ -111,7 +111,18 @@ public:
         QByteArray data;
         QDataStream out(&data, QIODevice::WriteOnly);
         out.setVersion(QDataStream::Qt_5_12);
-        out << quint32(0x53535456) << quint32(2) << m_background << m_frameEnabled << m_suppressedFields << quint32(m_overlays.size());
+        // U-003 / P-46: every undo step and the project serialise the document; the background is encoded (PNG) once
+        // per image, not at every edit (QImage::cacheKey changes when the image does). Same bytes as before.
+        if (m_backgroundStreamKey != m_background.cacheKey()) {
+            m_backgroundStream.clear();
+            QDataStream bg(&m_backgroundStream, QIODevice::WriteOnly);
+            bg.setVersion(QDataStream::Qt_5_12);
+            bg << m_background;
+            m_backgroundStreamKey = m_background.cacheKey();
+        }
+        out << quint32(0x53535456) << quint32(2);
+        out.writeRawData(m_backgroundStream.constData(), int(m_backgroundStream.size()));
+        out << m_frameEnabled << m_suppressedFields << quint32(m_overlays.size());
         for (const auto &o : m_overlays)
             out << int(o.type) << o.text << o.image << o.pos << o.font << o.color << o.qsoField << o.qsoKey;
         return data;
@@ -192,7 +203,12 @@ public:
             return;
         }
 
-        m_background = image.convertToFormat(QImage::Format_RGB32);
+        // U-003 / P-46: a camera photo (19.12.: 4003 x 2254) made every edit seconds long, because each undo step and
+        // the project store the background as PNG. SSTV sends at most 800 x 616: the card is kept at the editor's card
+        // size (960 x 744 box, aspect kept), which loses nothing on air.
+        const QImage fitted = image.width() > 960 || image.height() > 744
+            ? image.scaled(QSize(960, 744), Qt::KeepAspectRatio, Qt::SmoothTransformation) : image;
+        m_background = fitted.convertToFormat(QImage::Format_RGB32);
         m_overlays.clear();
         m_suppressedFields.clear();
         m_selectedIndex = -1;
@@ -539,6 +555,8 @@ private:
     QVector<QByteArray> m_history;
     int m_historyIndex=-1;
     QImage m_background;
+    mutable QByteArray m_backgroundStream;   // m_background as QDataStream bytes (cached, see document())
+    mutable qint64 m_backgroundStreamKey = -1;
     QVector<Overlay> m_overlays;
     int m_selectedIndex = -1;
     bool m_frameEnabled = true;
