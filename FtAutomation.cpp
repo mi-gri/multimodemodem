@@ -301,6 +301,20 @@ void MainWindow::syncTxStageUi()
     m_cmbTxStage->setProperty("autoActive", stage > 0);
     m_cmbTxStage->style()->unpolish(m_cmbTxStage);
     m_cmbTxStage->style()->polish(m_cmbTxStage);
+    {   // the bold Auto text must fit the closed field (it was cut: "Auto 2: CQ")
+        QFont bold = m_cmbTxStage->font(); bold.setBold(true);
+        const QFontMetrics fm(bold);
+        int widest = 0;
+        for (int i = 0; i < m_cmbTxStage->count(); ++i) widest = qMax(widest, fm.horizontalAdvance(m_cmbTxStage->itemText(i)));
+        m_cmbTxStage->setMinimumWidth(qMin(widest + 48, 420));
+        m_cmbTxStage->updateGeometry();
+        // the open list: normal font, all entries visible (the last one was cut)
+        QFont normal = m_cmbTxStage->font(); normal.setBold(false);
+        m_cmbTxStage->view()->setFont(normal);
+        const int rows = m_cmbTxStage->count();
+        const int rowH = rows > 0 ? qMax(m_cmbTxStage->view()->sizeHintForRow(0), QFontMetrics(normal).height() + 6) : 0;
+        m_cmbTxStage->view()->setMinimumHeight(rows * rowH + 2 * m_cmbTxStage->view()->frameWidth() + 2);
+    }
     m_cmbTxStage->setToolTip(uiText("tx_stage_tooltip", "TX stage: Manual TX sends only on your action; an Auto stage lets m³ transmit by itself in this mode. After a start and after a pause (STOP, mode or band change, CAT loss, idle) it stands on Manual TX; choose the stage again to continue."));
     if (m_lblTxStageReason != nullptr) {
         const bool showReason = stage == 0 && !m_txStageReason.isEmpty();

@@ -296,9 +296,20 @@ void MainWindow::rebuildMenuBar()
     m_cmbTxStage = new QComboBox(m_txStageCorner);
     m_cmbTxStage->setObjectName(QStringLiteral("txStage"));
     m_cmbTxStage->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    // B 20.12.: with an Auto stage the open list took over the field's dark text and bold font (unreadable on a dark
+    // theme), and the list opened centred on the current entry at the top of the screen (cut off, scroll arrows).
+    // The list now drops below the field (combobox-popup: 0) in the normal colours.
     m_cmbTxStage->setStyleSheet(QStringLiteral(
-        "QComboBox#txStage { padding: 2px 8px; border-radius: 4px; }"
+        "QComboBox#txStage { padding: 2px 8px; border-radius: 4px; combobox-popup: 0; }"
         "QComboBox#txStage[autoActive=\"true\"] { background-color: #F28C00; color: #1A1A1A; font-weight: bold; }"));
+    m_cmbTxStage->setMaxVisibleItems(8);
+    // The list draws with its own delegate, palette and font (the combo's delegate took the field's colours).
+    m_cmbTxStage->setItemDelegate(new QStyledItemDelegate(m_cmbTxStage));
+    m_cmbTxStage->view()->setStyleSheet(QStringLiteral(
+        "QAbstractItemView { background-color: palette(base); color: palette(text); font-weight: normal;"
+        " selection-background-color: palette(highlight); selection-color: palette(highlighted-text); }"));
+    if (QWidget *frame = m_cmbTxStage->view()->parentWidget())
+        frame->setStyleSheet(QStringLiteral("background-color: palette(base); border: 1px solid palette(mid);"));
     // activated: only an operator choice selects a stage (programmatic index changes never do).
     connect(m_cmbTxStage, QOverload<int>::of(&QComboBox::activated), this,
             [this](int idx) { applyTxStageFromUser(m_cmbTxStage->itemData(idx).toInt()); });
