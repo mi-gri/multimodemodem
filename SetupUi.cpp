@@ -2061,7 +2061,7 @@ void MainWindow::setupHelpTooltips()
     setHelpText(ui->btnTestPtt, "Pulse the configured RTS PTT serial line for a short hardware test from Settings/diagnostics.");
     setHelpText(m_grpTxImage, uiText("tooltip.image_tx_group", "Load a PNG/JPEG/BMP image, preview it adapted to WEFAX or SSTV, then transmit it as generated audio."));
     setHelpText(m_btnLoadTxImage, "Load a still image for TX. Supported formats depend on Qt image plugins, typically PNG, JPEG/JPG and BMP.");
-    setHelpText(m_btnStartImageTx, "Transmit the loaded image using the active mode settings. Waterfall shows the generated TX audio; the image overlay shows transmitted rows.");
+    // U-035: the send button's tooltip (help or the reason it is disabled) is set in updateTxControlState().
     setHelpText(m_btnStopImageTx, "Abort the active image transmission and release RTS PTT.");
     setHelpText(m_progressTx, "Image transmission progress. The shaded area on the preview shows pixels/lines already transmitted.");
 

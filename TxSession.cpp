@@ -993,10 +993,9 @@ void MainWindow::updateTxControlState()
     const bool hasQ65Message = q65Mode && m_tableQ65TxMessages != nullptr && m_tableQ65TxMessages->rowCount() > 0;
     const bool hasJs8Message = js8Mode && !m_js8PendingFrames.isEmpty();
     const bool hasSource = textMode ? (hasRttyText || hasBpskText || hasMfskText || hasCwText || hasHellText || hasMskMessage || hasQ65Message || hasJs8Message) : hasImage;
-    const bool rxBusy = m_rxRunning || (m_audioEngine != nullptr && m_audioEngine->isRunning());
     const bool canStartTx = textMode
                                 ? (hasSource && !txBusy && !m_nativeWeakSignalTxPending && !m_offlineAnalysisActive)
-                                : (hasSource && !txBusy && !rxBusy && !m_offlineAnalysisActive);
+                                : (hasSource && !txBusy && !m_offlineAnalysisActive);   // U-035: RX no longer blocks
 
     if (m_grpTxImage != nullptr) {
         // Keep the image-TX panel visually compact; the surrounding Mode tab
@@ -1027,6 +1026,16 @@ void MainWindow::updateTxControlState()
     m_btnStartImageTx->setVisible(!textMode && !rxOnlyTextMode);
     m_btnStartImageTx->setText(sstvMode ? uiText("button.sendSstv", "Send SSTV") : uiText("button.startImageTx", "Start image TX"));
     m_btnStartImageTx->setEnabled(!textMode && !rxOnlyTextMode && canStartTx);
+    {   // U-035: a disabled send button says why (the help text otherwise)
+        QString why;
+        if (m_offlineAnalysisActive) why = uiText("image_tx_blocked_wav", "Not available: WAV analysis is running.");
+        else if (txBusy) why = uiText("image_tx_blocked_busy", "Not available: a transmission is running or being prepared; Stop ends it.");
+        else if (!hasImage) why = uiText("image_tx_blocked_noimage", "Not available: load an image first (SSTV: or use the editor).");
+        const QString tip = why.isEmpty()
+            ? uiText("image_tx_help", "Transmits the loaded image with the active mode settings. A running RX pauses for the transmission and starts again afterwards; Stop ends it.")
+            : why;
+        if (m_btnStartImageTx->toolTip() != tip) { m_btnStartImageTx->setToolTip(tip); m_btnStartImageTx->setStatusTip(tip); }
+    }
     m_btnStopImageTx->setVisible(false);   // B 18.12.: the transport "■ Stop" is the only Stop, also for images
     if (ui->btnTxTone != nullptr) {
         // TX design 16.12.: "Stop" for every mode, always usable (also with an armed slot, an unconfirmed PTT/CW KEY
@@ -1275,13 +1284,6 @@ void MainWindow::startImageTx()
     const bool liveRxRunning = m_rxStartPending || m_rxRunning ||
                                (m_audioEngine != nullptr && m_audioEngine->isRunning());
 
-    if (liveRxRunning && !textMode) {
-        appendLog("TX blocked: stop RX before image/video transmission.", M3::LogLevel::Error);
-        QMessageBox::information(this,
-                                 M3I18n::text(QStringLiteral("TX blocked")),
-                                 M3I18n::text(QStringLiteral("Stop RX before starting WEFAX/SSTV image TX. Text modes can pause and resume RX automatically.")));
-        return;
-    }
 
     if (rttyMode) {
         resetRttyTxScopeState();
@@ -1375,7 +1377,8 @@ void MainWindow::startImageTx()
     }
 
     m_currentTxIsTextMode = textMode;
-    m_returnToRxAfterTx = textMode;
+    // U-035 (B 19.12.): image TX pauses a running RX itself and starts it again afterwards, like the other modes.
+    m_returnToRxAfterTx = textMode || liveRxRunning;
     m_txFinishedNaturally = false;
 
     const bool fastResumeCwRttyTx = liveRxRunning && (rttyMode || cwMode);
@@ -1562,7 +1565,7 @@ void MainWindow::startImageTx()
         m_preserveTextTerminalOnNextRx = true;
         m_txPreparationPending = true;
         updateTxControlState();
-        appendLog("Pausing RX for text TX.");
+        appendLog(textMode ? QStringLiteral("Pausing RX for text TX.") : QStringLiteral("Pausing RX for image TX."));
         requestAudioInputStop(std::move(continueTransmit));
     } else {
         continueTransmit();
@@ -1972,7 +1975,7 @@ void MainWindow::stopImageTx()
         return;
     }
 
-    m_returnToRxAfterTx = m_currentTxIsTextMode;
+    m_returnToRxAfterTx = m_currentTxIsTextMode || m_returnToRxAfterTx;   // image TX: RX again if it ran before
     m_txFinishedNaturally = false;
 
     if (m_ftTxWorkerRunning && m_ftTxWorker != nullptr) {
