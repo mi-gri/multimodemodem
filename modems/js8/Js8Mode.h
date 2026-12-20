@@ -21,6 +21,12 @@ public:
     // Values match Varicode::SubmodeType of JS8Call.
     enum class Submode { Normal = 0, Fast = 1, Turbo = 2, Slow = 4 };
 
+    // Heartbeat range of JS8Call (findFreeFreqOffset(500, 1000, 50)): heartbeats go out below 1000 Hz; the waterfall
+    // marks the upper edge (P-48).
+    static constexpr int kHeartbeatLowHz = 500;
+    static constexpr int kHeartbeatHighHz = 1000;
+    static constexpr int kHeartbeatStepHz = 50;
+
     struct Parameters
     {
         Submode submode;

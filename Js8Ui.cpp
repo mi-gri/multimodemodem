@@ -680,6 +680,14 @@ void MainWindow::updateJs8WaterfallMarkers()
     tx.width = 2;
     tx.dashed = true;
     markers.append(tx);
+    // P-48 (B 20.12.): upper edge of the heartbeat range, dashed and muted; heartbeats run below it as in JS8Call.
+    FrequencyMarker hb;
+    hb.frequencyHz = Js8Mode::kHeartbeatHighHz;
+    hb.label = QStringLiteral("HB");
+    hb.color = QColor(170, 180, 190);
+    hb.width = 1;
+    hb.dashed = true;
+    markers.append(hb);
     m_waterfallWidget->setMarkers(markers);
     m_waterfallWidget->setTextOverlays({});
 }
@@ -1345,7 +1353,7 @@ int MainWindow::js8FreeHeartbeatOffset() const
     const Js8Mode::Submode submode = currentJs8Submode();
     const double bw = Js8Mode::parameters(submode).bandwidthHz();
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    for (int f = 500; f + bw <= 1000.0; f += 50) {
+    for (int f = Js8Mode::kHeartbeatLowHz; f + bw <= double(Js8Mode::kHeartbeatHighHz); f += Js8Mode::kHeartbeatStepHz) {
         bool busy = false;
         for (const Js8Activity &a : m_js8Activity) {
             if (!a.utc.isValid() || a.utc.secsTo(now) > 120) continue;
