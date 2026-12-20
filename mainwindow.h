@@ -2444,7 +2444,11 @@ private:
         QString from;
         bool complete = false;
         Js8Mode::Submode submode = Js8Mode::Submode::Normal;
+        int rxLineId = 0;        // B 20.12.: the RX-window line of the running message (0 = none yet)
+        bool rxRelevant = false; // the running message is for me / my QSO partner / @ALLCALL / my RX offset
     };
+    int m_js8RxLineSerial = 0;
+    void js8ShowRxLine(Js8Activity &activity, const QString &line, const QColor &colour, bool finished);
     struct Js8Heard
     {
         QString call;

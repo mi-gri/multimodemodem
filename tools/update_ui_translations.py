@@ -687,6 +687,10 @@ for _lang, _phrases in _QSO_UDP_EXACT.items():
     COMMON_EXACT.setdefault(_lang, {}).update(_phrases)
 
 
+# JS8 protocol words stay as they go on air, in every language (a stale "snr=" stood for SNR?, B 20.12.).
+JS8_PROTOCOL_WORDS = {"SNR?", "SNR=", "SNR", "GRID?", "INFO?", "STATUS?", "HEARING?", "QUERY MSGS", "AGN?", "HW CPY?"}
+
+
 def translate_value(lang: str, english: str) -> str:
     if lang == "en":
         return english
@@ -2409,6 +2413,9 @@ def main() -> int:
                 continue
             if lang == "en":
                 # English is the canonical source, never a stale cached value.
+                data[k] = english
+                continue
+            if english in JS8_PROTOCOL_WORDS:
                 data[k] = english
                 continue
             exact = KEY_EXACT.get(lang, {}).get(k)

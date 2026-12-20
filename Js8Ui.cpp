@@ -16,6 +16,8 @@
 #include <QMenu>
 #include <QTimeZone>
 #include <QRegularExpression>
+#include <QTextBlock>
+#include <QTextDocument>
 #include <QToolButton>
 #include <QApplication>
 #include <QCheckBox>
@@ -111,6 +113,9 @@ void MainWindow::setupJs8DisplayPage()
     m_tableJs8Band->setColumnWidth(3, 30);
     m_tableJs8Band->horizontalHeaderItem(3)->setToolTip(uiText("js8_speed_column_tooltip", "Speed: A Normal, B Fast, C Turbo, E Slow"));
     m_tableJs8Band->setWordWrap(false);
+    // B 20.12.: the text of an offset runs on (frame after frame); the newest part is at the end. Cut at the left, so
+    // the new frames are seen at once (they were cut off at the right and only visible in the tooltip).
+    m_tableJs8Band->setTextElideMode(Qt::ElideLeft);
     applyDecodeTableVisualSettings(m_tableJs8Band);
     bandLayout->addWidget(bandCaption);
     bandLayout->addWidget(m_tableJs8Band, 1);
@@ -182,9 +187,24 @@ void MainWindow::setupJs8DisplayPage()
     m_btnJs8Cmd->setPopupMode(QToolButton::InstantPopup);
     m_btnJs8Cmd->setToolTip(uiText("js8_cmd_menu_tip", "Directed queries to the station in To (not possible to groups or @ALLCALL)."));
     auto *cmdMenu = new QMenu(m_btnJs8Cmd);
-    for (const char *cmd : {"SNR?", "GRID?", "INFO?", "STATUS?", "HEARING?", "QUERY MSGS", "AGN?", "HW CPY?"}) {
+    // B 20.12.: "SNR=" here sends the report (SNR -04) to the station in To; the query SNR? has its own button.
+    // The entries are JS8 protocol words: never translated (German showed "snr=" for SNR?, "Locator" for GRID?).
+    QAction *snrReport = cmdMenu->addAction(QStringLiteral("SNR="));   // B 20.12.: "=" sends the value, "?" asks
+    snrReport->setProperty("i18nSkipSelf", true);
+    connect(snrReport, &QAction::triggered, this, [this]() {
+        const QString report = js8ExpandMacro(QStringLiteral("SNR {RST}"));
+        if (report.isEmpty()) {
+            if (m_lblJs8TxStatus != nullptr)
+                m_lblJs8TxStatus->setText(uiText("js8_no_report", "No SNR report for the station in To yet: select a heard station or enter the report in the QSO form."));
+            return;
+        }
+        js8SendStationCommand(report);
+    });
+    for (const char *cmd : {"GRID?", "INFO?", "STATUS?", "HEARING?", "QUERY MSGS", "AGN?", "HW CPY?"}) {
         const QString c = QString::fromLatin1(cmd);
-        connect(cmdMenu->addAction(c), &QAction::triggered, this, [this, c]() { js8SendStationCommand(c); });
+        QAction *action = cmdMenu->addAction(c);
+        action->setProperty("i18nSkipSelf", true);
+        connect(action, &QAction::triggered, this, [this, c]() { js8SendStationCommand(c); });
     }
     m_btnJs8Cmd->setMenu(cmdMenu);
     m_btnJs8Inbox = new QPushButton(uiText("js8_inbox", "Inbox"), m_js8DisplayPage);
@@ -695,6 +715,34 @@ void MainWindow::updateJs8WaterfallMarkers()
     m_waterfallWidget->setTextOverlays({});
 }
 
+// One RX-window line per running message: replaced as frames come in (found by its block user state, so the line
+// limit of the window cannot make it point at another line); a new line when the message starts or was finished.
+void MainWindow::js8ShowRxLine(Js8Activity &activity, const QString &line, const QColor &colour, bool finished)
+{
+    if (m_txtJs8Rx == nullptr) return;
+    QTextDocument *doc = m_txtJs8Rx->document();
+    QTextBlock block;
+    if (activity.rxLineId > 0) {
+        int scanned = 0;
+        for (QTextBlock b = doc->lastBlock(); b.isValid() && scanned < 200; b = b.previous(), ++scanned)
+            if (b.userState() == activity.rxLineId) { block = b; break; }
+    }
+    QTextCharFormat format;
+    if (colour.isValid()) format.setForeground(colour);
+    if (block.isValid()) {
+        QTextCursor cursor(doc);
+        cursor.setPosition(block.position());
+        cursor.setPosition(block.position() + block.length() - 1, QTextCursor::KeepAnchor);
+        cursor.insertText(line, format);
+    } else {
+        js8AppendRx(line, colour);
+        activity.rxLineId = ++m_js8RxLineSerial;
+        doc->lastBlock().setUserState(activity.rxLineId);
+    }
+    if (finished) activity.rxLineId = 0;
+    m_txtJs8Rx->verticalScrollBar()->setValue(m_txtJs8Rx->verticalScrollBar()->maximum());
+}
+
 void MainWindow::js8AppendRx(const QString &line, const QColor &colour)
 {
     if (m_txtJs8Rx == nullptr) return;
@@ -774,15 +822,33 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
         index = m_js8Activity.size() - 1;
     }
     Js8Activity &a = m_js8Activity[index];
+    // B 20.12.: a frame missed inside a message (more than one slot since the last frame on this offset) is marked
+    // " […] "; a message joined without its start frame begins with "[…] ".
+    const qint64 framePeriodMs = qint64(Js8Mode::parameters(decode.submode).periodSeconds) * 1000;
+    const bool continuing = !(a.complete || decode.first) && !a.current.isEmpty();
+    QString gapMark;
+    if (continuing && a.utc.isValid() && decode.utc.isValid() && a.utc.msecsTo(decode.utc) > framePeriodMs * 3 / 2)
+        gapMark = QStringLiteral(" [\u2026] ");
+    else if (!decode.first && (a.complete || a.current.isEmpty()))
+        gapMark = QStringLiteral("[\u2026] ");
     if (a.complete || decode.first) {
         if (!a.text.isEmpty() && !a.text.endsWith(QLatin1Char(' '))) a.text += QLatin1Char(' ');
         a.from.clear();
         a.current.clear();
+        a.rxLineId = 0;   // a new message: a new RX-window line
     }
     a.offsetHz = decode.frequencyHz;
     a.utc = decode.utc;
     a.snrDb = decode.snrDb;
     a.submode = decode.submode;
+    if (!gapMark.isEmpty()) {
+        if (gapMark.startsWith(QLatin1Char(' '))) {   // no double space before the mark
+            while (a.text.endsWith(QLatin1Char(' '))) a.text.chop(1);
+            while (a.current.endsWith(QLatin1Char(' '))) a.current.chop(1);
+        } else if (!a.text.isEmpty() && !a.text.endsWith(QLatin1Char(' '))) a.text += QLatin1Char(' ');
+        a.text += gapMark;
+        a.current += gapMark;
+    }
     a.text += decode.text;
     a.current += decode.text;
     if (a.text.size() > kJs8MaxTextChars) a.text = a.text.right(kJs8MaxTextChars);
@@ -817,18 +883,32 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
     // data frames that follow do not.
     const bool toMe = !myCall.isEmpty() && (decode.to == myCall || a.current.contains(myCall));
     const bool allCall = a.current.contains(QStringLiteral("@ALLCALL"));
-    if (decode.last && (atRx || toMe || allCall)) {
+    // B 20.12.: frames of my QSO partner (the station in To) count too, also when the header frame was missed; and
+    // every frame shows at once in the RX window (one line per message, updated frame by frame, ✓ when complete) -
+    // before, a message to me appeared only after its last frame, or never when a frame was missed.
+    const QString partner = m_editJs8To != nullptr ? m_editJs8To->text().trimmed().toUpper() : QString();
+    bool partnerOffset = false;
+    if (!partner.isEmpty() && !partner.startsWith(QLatin1Char('@'))) {
+        const auto heard = m_js8Heard.constFind(partner);
+        partnerOffset = (heard != m_js8Heard.constEnd() && std::fabs(heard->offsetHz - decode.frequencyHz) <= tolerance &&
+                         heard->utc.isValid() && decode.utc.isValid() && std::llabs(heard->utc.msecsTo(decode.utc)) <= 10 * 60000) ||
+                        a.from == partner;
+    }
+    if (decode.first) a.rxRelevant = false;
+    a.rxRelevant = a.rxRelevant || atRx || toMe || allCall || partnerOffset;
+    if (a.rxRelevant) {
         const QString line = QStringLiteral("%1  %2 dB  %3 Hz  %4")
                                  .arg(decode.utc.toUTC().time().toString(QStringLiteral("HH:mm:ss")))
                                  .arg(decode.snrDb)
                                  .arg(qRound(decode.frequencyHz))
-                                 .arg(a.current.trimmed());
-        js8AppendRx(line, toMe ? QColor(255, 120, 60) : QColor());
-        if (toMe) {
+                                 .arg(a.current.trimmed() + (decode.last ? QStringLiteral(" \u2713") : QString()));
+        js8ShowRxLine(a, line, toMe || partnerOffset ? QColor(255, 120, 60) : QColor(), decode.last);
+        if (decode.last && (toMe || partnerOffset)) {
             appendLog(QStringLiteral("JS8 to %1: %2").arg(myCall, a.current.trimmed()));
             QApplication::alert(this);
         }
     }
+    if (decode.last) a.rxRelevant = false;
 
     for (const Js8Command &command : m_js8Commands.add(decode)) js8ProcessCommand(command);
 
