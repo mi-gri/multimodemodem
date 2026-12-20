@@ -1193,6 +1193,18 @@ void MainWindow::js8SyncSendButton()
     }
 }
 
+// The addressee actually used: an @group typed at the start of the text overrides the To field.
+static void js8SplitTarget(const QString &text, const QString &to, QString *target, QString *body)
+{
+    *target = to.trimmed().toUpper();
+    *body = text.trimmed().toUpper();
+    if (body->startsWith(QLatin1Char('@'))) {
+        const int sp = body->indexOf(QLatin1Char(' '));
+        *target = body->left(sp < 0 ? body->size() : sp);
+        *body = sp < 0 ? QString() : body->mid(sp + 1).trimmed();
+    }
+}
+
 bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
 {
     const bool pending = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
@@ -1202,6 +1214,14 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
         return true;
     }
     if (text == m_js8EditorSentText) return true;   // nothing changed
+    {   // P 20.12. (U-P019): the same group check as for the first Send; on refusal the waiting message stays as it is.
+        QString target, body;
+        js8SplitTarget(text, to, &target, &body);
+        if (target.startsWith(QLatin1Char('@')) && js8IsStationOnlyCommand(body)) {
+            m_lblJs8TxStatus->setText(uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
+            return true;
+        }
+    }
     const QString myCall = stationCallsign().trimmed().toUpper();
     const Js8Mode::Submode submode = currentJs8Submode();
     const auto frames = Js8Message::buildFrames(myCall, stationLocator(), to, text, submode, true);
@@ -1364,13 +1384,8 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     if (!automatic) {
         // Queries answered automatically (INFO? GRID? ...) go to one station,
         // never to a group or @ALLCALL (the whole band would answer).
-        QString target = to.trimmed().toUpper();
-        QString body = text.trimmed().toUpper();
-        if (body.startsWith(QLatin1Char('@'))) {
-            const int sp = body.indexOf(QLatin1Char(' '));
-            target = body.left(sp < 0 ? body.size() : sp);
-            body = sp < 0 ? QString() : body.mid(sp + 1).trimmed();
-        }
+        QString target, body;
+        js8SplitTarget(text, to, &target, &body);
         if (target.startsWith(QLatin1Char('@')) && js8IsStationOnlyCommand(body)) {
             m_lblJs8TxStatus->setText(uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
             return false;
