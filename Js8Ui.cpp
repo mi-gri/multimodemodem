@@ -954,11 +954,13 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     // TX design 16.12. (P U-P015 point 1): stage 2 answers heartbeats, stage 3 also directed queries, relay, ACK, CQ.
     const int js8Stage = js8AutoStage();
     ctx.autoReply = js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked() && !m_js8WatchdogTripped;
-    if (ctx.autoReply && !command.from.isEmpty()) {
+    ctx.heartbeatAck = js8Stage >= 2 && m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked() && !m_js8WatchdogTripped;
+    if ((ctx.autoReply || ctx.heartbeatAck) && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
         const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
         if (!blockReason.isEmpty()) {
             ctx.autoReply = false;
+            ctx.heartbeatAck = false;
             static QString lastBlocked;
             if (lastBlocked != command.from) {
                 lastBlocked = command.from;
@@ -966,7 +968,6 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
             }
         }
     }
-    ctx.heartbeatAck = js8Stage >= 2 && m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked();
     ctx.relay = m_chkJs8Relay != nullptr && m_chkJs8Relay->isChecked();
     ctx.heardRecentFirst = js8RecentCalls();
     ctx.heardReport = [this](const QString &call) -> QString {

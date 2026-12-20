@@ -140,7 +140,9 @@ Js8ReplyAction processImpl(const Js8Command &c, const Js8ReplyContext &ctx, cons
     } else if (cmd == QStringLiteral(" AGN?") && !allCall) {
         if (!ctx.lastTx.trimmed().isEmpty()) action.reply = Js8Message::rstrip(ctx.lastTx);
     } else if (heartbeat) {
-        if (!ctx.autoReply || !ctx.heartbeatAck) return action;
+        // B 20.12. (P-49): heartbeats are answered from stage 2 on; heartbeatAck carries the stage, watchdog and
+        // block list (autoReply is stage 3 only).
+        if (!ctx.heartbeatAck) return action;
         QString extra;
         if (ctx.inbox != nullptr) {
             const int id = ctx.inbox->nextStoredIdFor(c.from);
