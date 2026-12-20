@@ -1128,6 +1128,12 @@ QVector<LogbookEntry> AdifLogbook::filteredRecords(const LogbookSearchCriteria &
     const QString band = criteria.band.trimmed().toUpper();
     const QString mode = criteria.mode.trimmed().toUpper();
     const QString grid = criteria.grid.trimmed().toUpper();
+    const bool fromSet = !criteria.fromDateUtc.isNull() && criteria.fromDateUtc.isValid();
+    const bool toSet = !criteria.toDateUtc.isNull() && criteria.toDateUtc.isValid();
+    // No criterion (the logbook window opening): every record, shared, without building search strings per QSO.
+    if (any.isEmpty() && call.isEmpty() && rstSent.isEmpty() && rstReceived.isEmpty() && band.isEmpty() &&
+        mode.isEmpty() && grid.isEmpty() && !fromSet && !toSet)
+        return m_records;
 
     QVector<LogbookEntry> result;
     for (const LogbookEntry &entry : m_records) {
