@@ -680,9 +680,12 @@ void MainWindow::updateJs8WaterfallMarkers()
     tx.width = 2;
     tx.dashed = true;
     markers.append(tx);
-    // P-48 (B 20.12.): upper edge of the heartbeat range, dashed and muted; heartbeats run below it as in JS8Call.
+    // P-48 (B 20.12.): the heartbeat range 500..1000 Hz as a bracket (dashed edges, joined, "HB" on the join), muted;
+    // heartbeats run inside it as in JS8Call.
     FrequencyMarker hb;
-    hb.frequencyHz = Js8Mode::kHeartbeatHighHz;
+    hb.frequencyHz = Js8Mode::kHeartbeatLowHz;
+    hb.bandwidthHz = Js8Mode::kHeartbeatHighHz - Js8Mode::kHeartbeatLowHz;
+    hb.bracket = true;
     hb.label = QStringLiteral("HB");
     hb.color = QColor(170, 180, 190);
     hb.width = 1;

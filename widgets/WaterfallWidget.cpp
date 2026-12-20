@@ -974,6 +974,27 @@ void WaterfallWidget::drawMarkers(QPainter &painter)
         const int labelHeight = fm.height() + (labelPaddingY * 2);
         int visibleLabelIndex = 0;
         for (const FrequencyMarker &marker : m_markers) {
+            if (marker.bracket && marker.bandwidthHz > 0.0) {
+                const double lowHz = marker.frequencyHz, highHz = marker.frequencyHz + marker.bandwidthHz;
+                if (highHz < m_minHz || lowHz > m_maxHz) continue;
+                const int plotRight = qMax(0, width() - rightScaleBandWidth() - 1);
+                const int y1 = frequencyToY(qBound(m_minHz, lowHz, m_maxHz));
+                const int y2 = frequencyToY(qBound(m_minHz, highHz, m_maxHz));
+                QPen pen(marker.color); pen.setWidth(qMax(1, marker.width)); pen.setStyle(Qt::DashLine);
+                painter.setPen(pen);
+                painter.drawLine(0, y1, plotRight, y1);
+                painter.drawLine(0, y2, plotRight, y2);
+                const int joinX = qMax(0, plotRight - 14);
+                QPen join = pen; join.setStyle(Qt::SolidLine); painter.setPen(join);
+                painter.drawLine(joinX, y1, joinX, y2);
+                if (!marker.label.trimmed().isEmpty()) {
+                    const int textWidth = fm.horizontalAdvance(marker.label);
+                    const QRect labelRect(qMax(2, joinX - textWidth - labelPaddingX * 2 - 4), (y1 + y2) / 2 - labelHeight / 2,
+                                          textWidth + labelPaddingX * 2, labelHeight);
+                    drawMarkerLabel(painter, labelRect, labelPaddingX, labelPaddingY, marker.color, marker.label);
+                }
+                continue;
+            }
             if (marker.frequencyHz < m_minHz || marker.frequencyHz > m_maxHz) {
                 continue;
             }
@@ -1028,6 +1049,26 @@ void WaterfallWidget::drawMarkers(QPainter &painter)
             markerPen.setStyle(Qt::DashLine);
         }
         const int plotBottom = qMax(0, height() - bottomScaleBandHeight() - 1);
+        if (marker.bracket && bw > 0.0) {
+            // P-48: two dashed edges joined near the top, the label centred on the join; no tint.
+            const int x1 = frequencyToX(lowHz);
+            const int x2 = qMax(x1 + 2, frequencyToX(highHz));
+            QPen edge = markerPen; edge.setStyle(Qt::DashLine);
+            painter.setPen(edge);
+            painter.drawLine(x1, 0, x1, plotBottom);
+            painter.drawLine(x2, 0, x2, plotBottom);
+            const int joinY = qMin(plotBottom, labelHeight / 2 + 3);
+            QPen join = markerPen; join.setStyle(Qt::SolidLine);
+            painter.setPen(join);
+            painter.drawLine(x1, joinY, x2, joinY);
+            if (!marker.label.trimmed().isEmpty()) {
+                const int textWidth = fm.horizontalAdvance(marker.label);
+                const int w = textWidth + labelPaddingX * 2;
+                const QRect labelRect(qBound(2, (x1 + x2) / 2 - w / 2, qMax(2, width() - w - 2)), qMax(1, joinY - labelHeight / 2), w, labelHeight);
+                drawMarkerLabel(painter, labelRect, labelPaddingX, labelPaddingY, marker.color, marker.label);
+            }
+            continue;
+        }
         if (bw > 0.0) {
             // The band the signal occupies: a light tint between two edge
             // lines, so the signals in it stay visible, and a solid bar on the

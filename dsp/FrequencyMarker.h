@@ -28,6 +28,9 @@ struct FrequencyMarker
      */
     double bandwidthHz = 0.0;
     bool centred = false;
+    // A range drawn as a bracket (P-48): edge lines at frequencyHz and frequencyHz + bandwidthHz, joined by a line near
+    // the top of the plot, the label centred on that join; no tint.
+    bool bracket = false;
 };
 
 Q_DECLARE_METATYPE(FrequencyMarker)
