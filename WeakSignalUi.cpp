@@ -1223,6 +1223,7 @@ void MainWindow::scheduleNativeWeakSignalPeriodTx()
                     cancelNativeWeakSignalPeriodTx(error);
                     return;
                 }
+                if (auto *js8 = dynamic_cast<Js8Transmitter *>(waveform.get())) m_js8Live = js8->liveState();
                 m_nativeWeakSignalPreparedModulator = std::move(waveform);
                 m_txPreparedImage = m_nativeWeakSignalPreparedModulator->previewImage();
             });
@@ -1292,6 +1293,7 @@ void MainWindow::cancelNativeWeakSignalPeriodTx(const QString &reason)
     m_nativeWeakSignalTxMode.clear();
     m_nativeWeakSignalTxBoundaryUtcMs = 0;
     m_nativeWeakSignalPreparedModulator.reset();
+    if (!m_txRunning) m_js8Live.reset();
     if (wasPending) {
         appendLog(M3I18n::text(QStringLiteral("%1 TX schedule cancelled."))
                       .arg(mode.isEmpty() ? QStringLiteral("Weak-signal") : mode));

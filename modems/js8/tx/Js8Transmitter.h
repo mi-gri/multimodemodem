@@ -10,6 +10,8 @@
 #include <QString>
 #include <QVector>
 #include <functional>
+#include <memory>
+#include <mutex>
 
 /**
  * @brief JS8 waveform for one or more frames in consecutive periods.
@@ -22,6 +24,27 @@
 class Js8Transmitter final : public TxModulator
 {
 public:
+    /**
+     * Shared between the audio thread (playback) and the GUI (B 20.12.: frames not sent yet can be corrected or added
+     * while the message is on air). The GUI keeps it after the transmitter went to the audio engine.
+     */
+    struct LiveState
+    {
+        mutable std::mutex mutex;
+        QVector<float> samples;
+        int position = 0;                     // next sample to play
+        QVector<Js8Message::Frame> frames;
+        /// Frames whose audio starts at or before position + leadSamples are fixed.
+        int fixedFrames(int leadSamples) const;
+        /// Replaces the frames from the first changeable one on (frames before it must be unchanged); false if the
+        /// change came too late or touches a frame already fixed.
+        bool replaceFrames(const QVector<Js8Message::Frame> &newFrames, int leadSamples, QString *why = nullptr);
+        int sampleRate = 48000;
+        Js8Mode::Submode submode = Js8Mode::Submode::Normal;
+        double txFrequencyHz = 1500.0;
+        int frameStartSample(int frame) const;
+    };
+
     Js8Transmitter(const QVector<Js8Message::Frame> &frames,
                    Js8Mode::Submode submode,
                    int sampleRate,
@@ -48,6 +71,12 @@ public:
     int frameCount() const { return m_frames.size(); }
     /// Seconds from the first boundary to the end of the last frame.
     double durationSeconds() const;
+    std::shared_ptr<LiveState> liveState() const { return m_live; }
+    /// Writes the audio of frames [from, end) into samples (sized for all frames); false on an invalid frame.
+    static bool synthesize(QVector<float> &samples, const QVector<Js8Message::Frame> &frames, int from,
+                           Js8Mode::Submode submode, int sampleRate, double txFrequencyHz,
+                           const std::function<bool()> &cancelled, QString *error);
+    static int totalSamples(int frameCount, Js8Mode::Submode submode, int sampleRate);
 
 private:
     void buildWaveform(const std::function<bool()> &cancelled);
@@ -56,8 +85,7 @@ private:
     Js8Mode::Submode m_submode;
     int m_sampleRate;
     double m_txFrequencyHz;
-    QVector<float> m_samples;
-    int m_position = 0;
+    std::shared_ptr<LiveState> m_live = std::make_shared<LiveState>();
     int m_leadingSamples = 0;
     bool m_ok = false;
     QString m_error;

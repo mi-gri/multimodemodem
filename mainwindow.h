@@ -49,6 +49,7 @@
 #include "modems/js8/Js8CommandBuffer.h"
 #include "modems/js8/Js8Inbox.h"
 #include "modems/js8/Js8Message.h"
+#include "modems/js8/tx/Js8Transmitter.h"
 #include "settings/AppSettings.h"
 #include "logbook/AdifLogbook.h"
 #include "widgets/FaxImageWidget.h"
@@ -2505,6 +2506,13 @@ private:
     // R-U-P016: send class of the pending JS8 message, kept until PTT (0 = operator's own send; 1 HB beacon, 2 reply
     // to HB, 3 other automatic); needsAutoReply: a stage-3 reply that also needs the Auto reply box.
     int m_js8PendingAutoClass = 0;
+    // B 20.12.: the operator's JS8 message can be corrected or extended while it waits or is on air: frames not yet
+    // started are rebuilt from the edited text (shared with the transmitter in the audio path).
+    std::shared_ptr<Js8Transmitter::LiveState> m_js8Live;
+    QString m_js8PendingSendTo;     // To of the pending operator message (a change of To is a new message)
+    QString m_js8EditorSentText;    // editor text of the pending message (cleared from the editor when it is sent)
+    bool js8UpdatePendingMessage(const QString &text, const QString &to);
+    void js8SyncSendButton();
     // P re-check 19.12. (QSY plan wait): addressee of the pending JS8 message, then end and addressee of the last JS8
     // transmission that was actually on air (cut short by Stop: its real end; a start that failed at once: none).
     QString m_js8PendingTo;

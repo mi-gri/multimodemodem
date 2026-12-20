@@ -445,20 +445,27 @@ void MainWindow::setupJs8Page()
     autoGrid->addWidget(m_lblJs8AutoModeOff, arow++, 0, 1, 4);
     m_chkJs8Auto = new QCheckBox(uiText("js8_auto_short", "AUTO: answer queries"), autoGroup);
     m_chkJs8Auto->setToolTip(uiText("js8_auto_tooltip", "Answers SNR?, GRID?, INFO?, STATUS?, HEARING?, AGN?, QUERY MSGS and acknowledges MSG without asking, as JS8Call's AUTO. Off: a reply is only prepared in the message field."));
-    m_chkJs8Auto->setChecked(settings.value(QStringLiteral("JS8/auto"), false).toBool());
-    autoGrid->addWidget(m_chkJs8Auto, arow++, 0, 1, 4);
+    // B 20.12.: the TX stage alone decides (Auto 2: heartbeats acknowledged, Auto 3: queries answered); the two
+    // boxes were a second switch for the same thing. Kept as objects, always on and not shown.
+    m_chkJs8Auto->setChecked(true);
+    m_chkJs8Auto->hide();
     m_chkJs8HbAck = new QCheckBox(uiText("js8_hb_ack_short", "Acknowledge heartbeats"), autoGroup);
-    m_chkJs8HbAck->setChecked(settings.value(QStringLiteral("JS8/heartbeatAck"), false).toBool());
+    m_chkJs8HbAck->setChecked(true);
+    m_chkJs8HbAck->hide();
     m_chkJs8HbAck->setToolTip(uiText("js8_hb_ack_tooltip", "With AUTO, answer heartbeats with HEARTBEAT SNR (at most once per station in 15 minutes)."));
-    autoGrid->addWidget(m_chkJs8HbAck, arow++, 0, 1, 4);
     m_chkJs8Relay = new QCheckBox(uiText("js8_relay_short", "Relay and store messages"), autoGroup);
     m_chkJs8Relay->setChecked(settings.value(QStringLiteral("JS8/relay"), false).toBool());
     m_chkJs8Relay->setToolTip(uiText("js8_relay_tooltip", "Forward relay messages (CALL>CALL text) and keep MSG TO: messages for other stations until they fetch them."));
     autoGrid->addWidget(m_chkJs8Relay, arow++, 0, 1, 4);
 
     m_cmbJs8HbInterval = new QComboBox(autoGroup);
-    fillIntervalCombo(m_cmbJs8HbInterval, {0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}, uiText("js8_off", "Off"));
-    m_cmbJs8HbInterval->setCurrentIndex(qMax(0, m_cmbJs8HbInterval->findData(settings.value(QStringLiteral("JS8/heartbeatMinutes"), 0).toInt())));
+    // B 20.12.: no "Off" - Auto 1 is the heartbeat beacon; no beacon = Manual TX. An old "Off" becomes 15 min.
+    fillIntervalCombo(m_cmbJs8HbInterval, {5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}, uiText("js8_off", "Off"));
+    {
+        const int saved = settings.value(QStringLiteral("JS8/heartbeatMinutes"), 15).toInt();
+        const int idx = m_cmbJs8HbInterval->findData(saved > 0 ? saved : 15);
+        m_cmbJs8HbInterval->setCurrentIndex(idx >= 0 ? idx : m_cmbJs8HbInterval->findData(15));
+    }
     m_cmbJs8HbInterval->setToolTip(uiText("js8_hb_interval_tooltip", "Repeats a heartbeat on a free offset between 500 and 1000 Hz. Paused while a station is selected."));
     m_cmbJs8CqInterval = new QComboBox(autoGroup);
     fillIntervalCombo(m_cmbJs8CqInterval, {0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60}, uiText("js8_off", "Off"));
@@ -1159,11 +1166,86 @@ void MainWindow::js8SendFromEditor()
     if (text.trimmed().isEmpty()) return;
     const QString to = js8SendTarget();
     if (to.isEmpty()) return;   // invalid target: message shown, nothing sent
+    // B 20.12.: while the operator's message waits or is on air, Send updates it (frames not yet sent).
+    if (js8UpdatePendingMessage(text, to)) return;
     js8Send(text, to);
-    if (!m_js8PendingFrames.isEmpty()) {
-        m_editJs8Tx->clear();
+    if (!m_js8PendingFrames.isEmpty() && (m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending)) {
+        // The text stays in the editor to be corrected or extended until it is sent.
+        m_js8EditorSentText = text;
+        m_js8PendingSendTo = to;
         if (to.startsWith(QLatin1Char('@'))) js8RememberGroup(to);
     }
+    js8SyncSendButton();
+}
+
+void MainWindow::js8SyncSendButton()
+{
+    if (m_btnJs8Send == nullptr) return;
+    const bool editable = !m_js8EditorSentText.isEmpty() && m_js8PendingAutoClass == 0 &&
+                          (m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending);
+    const QString label = editable ? uiText("js8_send_update", "Update") : uiText("js8_send", "Send");
+    if (m_btnJs8Send->text() != label) {
+        m_btnJs8Send->setText(label);
+        m_btnJs8Send->setToolTip(editable
+            ? uiText("js8_send_update_tooltip", "The message is waiting or on air: correct or extend the text and press Update. Frames already sent stay; the rest is sent as edited.")
+            : uiText("js8_send_tooltip", "Transmit the message from the next period on (one frame per period)."));
+    }
+}
+
+bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
+{
+    const bool pending = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
+    if (!pending || m_js8EditorSentText.isEmpty() || m_js8PendingAutoClass != 0) return false;
+    if (to != m_js8PendingSendTo) {
+        m_lblJs8TxStatus->setText(uiText("js8_update_other_to", "The message on air goes to %1; stop it first to send to another station.").arg(m_js8PendingSendTo));
+        return true;
+    }
+    if (text == m_js8EditorSentText) return true;   // nothing changed
+    const QString myCall = stationCallsign().trimmed().toUpper();
+    const Js8Mode::Submode submode = currentJs8Submode();
+    const auto frames = Js8Message::buildFrames(myCall, stationLocator(), to, text, submode, true);
+    if (frames.isEmpty()) {
+        m_lblJs8TxStatus->setText(uiText("js8_cannot_encode", "This text cannot be sent in JS8."));
+        return true;
+    }
+    if (!m_js8Live) {
+        // Still being prepared (armed, no waveform yet): prepare the edited message instead.
+        if (m_txRunning) return true;
+        cancelNativeWeakSignalPeriodTx(QStringLiteral("operator update"));
+        js8Transmit(text, to, false);
+        m_js8EditorSentText = text;
+        js8SyncSendButton();
+        return true;
+    }
+    // Frames that start within 1.5 s (or have started) are fixed. While armed, the slot start counts from now.
+    const int rate = m_js8Live->sampleRate;
+    qint64 leadMs = 1500;
+    if (m_nativeWeakSignalTxPending && !m_txRunning && m_nativeWeakSignalTxBoundaryUtcMs > 0)
+        leadMs -= qMax(qint64{0}, m_nativeWeakSignalTxBoundaryUtcMs - QDateTime::currentMSecsSinceEpoch());
+    QString why;
+    if (!m_js8Live->replaceFrames(frames, int(leadMs * rate / 1000), &why)) {
+        m_lblJs8TxStatus->setText(why == QStringLiteral("late")
+            ? uiText("js8_update_late", "Too late for the next frame; press Update again.")
+            : uiText("js8_update_sent", "The part already sent cannot be changed; only the text not sent yet can be corrected or extended."));
+        return true;
+    }
+    m_js8PendingFrames = frames;
+    m_js8PendingText = Js8Message::preview(frames, submode).trimmed();
+    m_js8PendingTo.clear();
+    for (const Js8Message::Frame &f : frames) {
+        const Js8Message::Unpacked u = Js8Message::unpack(f.frame, f.bits, submode);
+        if (u.directed && !u.to.trimmed().isEmpty()) { m_js8PendingTo = u.to.trimmed().toUpper(); break; }
+    }
+    if (m_txRunning) {
+        m_js8TxFrameTexts.clear();
+        for (const Js8Message::Frame &f : std::as_const(frames)) m_js8TxFrameTexts << Js8Message::unpack(f.frame, f.bits, submode).text;
+    }
+    m_js8EditorSentText = text;
+    SessionDiagnostics::instance().record("js8.tx.update", {{"frames", int(frames.size())}, {"on_air", m_txRunning}});
+    const QString done = uiText("js8_update_done", "JS8 message updated: %1 frame(s).").arg(frames.size());
+    appendLog(done);
+    if (!m_txRunning) m_lblJs8TxStatus->setText(done + QStringLiteral(" \u2013 ") + m_js8PendingText);
+    return true;
 }
 
 // The target of free text: a callsign or an @group; an empty field means the

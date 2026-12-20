@@ -25,6 +25,10 @@ Js8Transmitter::Js8Transmitter(const QVector<Js8Message::Frame> &frames, Js8Mode
       m_txFrequencyHz(txFrequencyHz)
 {
     m_text = Js8Message::preview(m_frames, m_submode);
+    m_live->sampleRate = m_sampleRate;
+    m_live->submode = m_submode;
+    m_live->txFrequencyHz = m_txFrequencyHz;
+    m_live->frames = m_frames;
     buildWaveform(cancelled);
 }
 
@@ -55,10 +59,50 @@ double Js8Transmitter::durationSeconds() const
     return (m_frames.size() - 1) * p.periodSeconds + p.startSeconds() + p.durationSeconds();
 }
 
+int Js8Transmitter::totalSamples(int frameCount, Js8Mode::Submode submode, int sampleRate)
+{
+    if (frameCount <= 0) return 0;
+    const Js8Mode::Parameters p = Js8Mode::parameters(submode);
+    const double seconds = (frameCount - 1) * p.periodSeconds + p.startSeconds() + p.durationSeconds();
+    return int(std::ceil(seconds * sampleRate)) + sampleRate / 50;
+}
+
+bool Js8Transmitter::synthesize(QVector<float> &samples, const QVector<Js8Message::Frame> &frames, int from,
+                                Js8Mode::Submode submode, int sampleRate, double txFrequencyHz,
+                                const std::function<bool()> &cancelled, QString *error)
+{
+    const Js8Mode::Parameters p = Js8Mode::parameters(submode);
+    const double samplesPerSymbol = double(p.nsps) * sampleRate / 12000.0;
+    const int total = samples.size();
+    const int ramp = qMax(1, int(0.004 * sampleRate));   // 4 ms edges
+    const double baud = p.baud();
+    for (int f = from; f < frames.size(); ++f) {
+        if (cancelled && cancelled()) { if (error) *error = QStringLiteral("Cancelled"); return false; }
+        const QVector<int> t = tones(frames.at(f), submode);
+        if (t.size() != Js8Mode::kSymbols) {
+            if (error) *error = QStringLiteral("Invalid JS8 frame \"%1\".").arg(frames.at(f).frame);
+            return false;
+        }
+        const double start = (double(f) * p.periodSeconds + p.startSeconds()) * sampleRate;
+        const int first = int(std::lround(start));
+        const int count = int(std::lround(Js8Mode::kSymbols * samplesPerSymbol));
+        double phase = 0.0;
+        for (int n = 0; n < count && first + n < total; ++n) {
+            const int sym = qMin(Js8Mode::kSymbols - 1, int(n / samplesPerSymbol));
+            const double freq = txFrequencyHz + t[sym] * baud;
+            phase += kTwoPi * freq / sampleRate;
+            if (phase > kTwoPi) phase -= kTwoPi;
+            double gain = 1.0;
+            const int edge = qMin(n + 1, count - n);
+            if (edge < ramp) gain = 0.5 - 0.5 * std::cos(kJs8Pi * edge / ramp);
+            samples[first + n] = float(0.95 * gain * std::sin(phase));
+        }
+    }
+    return true;
+}
+
 void Js8Transmitter::buildWaveform(const std::function<bool()> &cancelled)
 {
-    m_samples.clear();
-    m_position = 0;
     m_ok = false;
     if (m_frames.isEmpty()) { m_error = QStringLiteral("Empty JS8 message."); return; }
     const Js8Mode::Parameters p = Js8Mode::parameters(m_submode);
@@ -67,36 +111,62 @@ void Js8Transmitter::buildWaveform(const std::function<bool()> &cancelled)
         m_error = QStringLiteral("JS8 TX frequency outside the audio passband; TX was inhibited.");
         return;
     }
-
-    const double samplesPerSymbol = double(p.nsps) * m_sampleRate / 12000.0;
-    const int total = int(std::ceil(durationSeconds() * m_sampleRate)) + m_sampleRate / 50;
-    m_samples.fill(0.0f, total);
-    const int ramp = qMax(1, int(0.004 * m_sampleRate));   // 4 ms edges
-    const double baud = p.baud();
-    for (int f = 0; f < m_frames.size(); ++f) {
-        if (cancelled && cancelled()) { m_error = QStringLiteral("Cancelled"); m_samples.clear(); return; }
-        const QVector<int> t = tones(m_frames.at(f), m_submode);
-        if (t.size() != Js8Mode::kSymbols) {
-            m_error = QStringLiteral("Invalid JS8 frame \"%1\".").arg(m_frames.at(f).frame);
-            m_samples.clear();
-            return;
-        }
-        const double start = (double(f) * p.periodSeconds + p.startSeconds()) * m_sampleRate;
-        const int first = int(std::lround(start));
-        const int count = int(std::lround(Js8Mode::kSymbols * samplesPerSymbol));
-        double phase = 0.0;
-        for (int n = 0; n < count && first + n < total; ++n) {
-            const int sym = qMin(Js8Mode::kSymbols - 1, int(n / samplesPerSymbol));
-            const double freq = m_txFrequencyHz + t[sym] * baud;
-            phase += kTwoPi * freq / m_sampleRate;
-            if (phase > kTwoPi) phase -= kTwoPi;
-            double gain = 1.0;
-            const int edge = qMin(n + 1, count - n);
-            if (edge < ramp) gain = 0.5 - 0.5 * std::cos(kJs8Pi * edge / ramp);
-            m_samples[first + n] = float(0.95 * gain * std::sin(phase));
-        }
-    }
+    QVector<float> samples(totalSamples(m_frames.size(), m_submode, m_sampleRate), 0.0f);
+    if (!synthesize(samples, m_frames, 0, m_submode, m_sampleRate, m_txFrequencyHz, cancelled, &m_error)) return;
+    const std::lock_guard<std::mutex> lock(m_live->mutex);
+    m_live->samples = std::move(samples);
+    m_live->position = 0;
     m_ok = true;
+}
+
+int Js8Transmitter::LiveState::frameStartSample(int frame) const
+{
+    const Js8Mode::Parameters p = Js8Mode::parameters(submode);
+    return int(std::lround((double(frame) * p.periodSeconds + p.startSeconds()) * sampleRate));
+}
+
+int Js8Transmitter::LiveState::fixedFrames(int leadSamples) const
+{
+    const std::lock_guard<std::mutex> lock(mutex);
+    int fixed = 0;
+    while (fixed < frames.size() && frameStartSample(fixed) <= position + leadSamples) ++fixed;
+    return fixed;
+}
+
+bool Js8Transmitter::LiveState::replaceFrames(const QVector<Js8Message::Frame> &newFrames, int leadSamples, QString *why)
+{
+    if (newFrames.isEmpty()) { if (why) *why = QStringLiteral("empty"); return false; }
+    QVector<Js8Message::Frame> oldFrames;
+    QVector<float> oldSamples;
+    int pos = 0;
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        oldFrames = frames;
+        oldSamples = samples;
+        pos = position;
+    }
+    int fixed = 0;
+    while (fixed < oldFrames.size() && frameStartSample(fixed) <= pos + leadSamples) ++fixed;
+    if (fixed > newFrames.size()) { if (why) *why = QStringLiteral("sent"); return false; }
+    for (int i = 0; i < fixed; ++i)
+        if (newFrames.at(i).frame != oldFrames.at(i).frame || newFrames.at(i).bits != oldFrames.at(i).bits) {
+            if (why) *why = QStringLiteral("sent");   // the text already on air was changed
+            return false;
+        }
+    // Audio of the fixed frames is kept as it is; the rest is made new (outside the lock).
+    QVector<float> next(totalSamples(newFrames.size(), submode, sampleRate), 0.0f);
+    const int keep = qMin(fixed < oldFrames.size() ? frameStartSample(fixed) : oldSamples.size(), qMin(oldSamples.size(), next.size()));
+    std::copy(oldSamples.constBegin(), oldSamples.constBegin() + keep, next.begin());
+    QString error;
+    if (!synthesize(next, newFrames, fixed, submode, sampleRate, txFrequencyHz, {}, &error)) { if (why) *why = error; return false; }
+    const std::lock_guard<std::mutex> lock(mutex);
+    // Playback moved on meanwhile: a frame that has started since is not replaced.
+    int fixedNow = 0;
+    while (fixedNow < oldFrames.size() && frameStartSample(fixedNow) <= position + leadSamples / 2) ++fixedNow;
+    if (fixedNow > fixed) { if (why) *why = QStringLiteral("late"); return false; }
+    samples = std::move(next);
+    frames = newFrames;
+    return true;
 }
 
 int Js8Transmitter::sampleRate() const { return m_sampleRate; }
@@ -111,7 +181,8 @@ bool Js8Transmitter::prepareForPlayback(qint64 utcMs)
         m_leadingSamples = int(qMin<qint64>(-offsetMs, qint64{2000}) * m_sampleRate / 1000);
     } else {
         // Never cut into the first frame: skip at most the start delay.
-        m_position = int(qMin<qint64>(offsetMs, qint64(p.startDelayMs)) * m_sampleRate / 1000);
+        const std::lock_guard<std::mutex> lock(m_live->mutex);
+        m_live->position = int(qMin<qint64>(offsetMs, qint64(p.startDelayMs)) * m_sampleRate / 1000);
     }
     return true;
 }
@@ -126,21 +197,28 @@ int Js8Transmitter::generate(float *output, int sampleCount)
         m_leadingSamples -= lead;
         written = lead;
     }
-    const int n = qMin(sampleCount - written, m_samples.size() - m_position);
+    const std::lock_guard<std::mutex> lock(m_live->mutex);
+    const int n = qMin(sampleCount - written, m_live->samples.size() - m_live->position);
     if (n > 0) {
-        std::copy(m_samples.constData() + m_position, m_samples.constData() + m_position + n, output + written);
-        m_position += n;
+        std::copy(m_live->samples.constData() + m_live->position, m_live->samples.constData() + m_live->position + n, output + written);
+        m_live->position += n;
         written += n;
     }
     return written;
 }
 
-bool Js8Transmitter::isFinished() const { return m_leadingSamples <= 0 && m_position >= m_samples.size(); }
+bool Js8Transmitter::isFinished() const
+{
+    if (m_leadingSamples > 0) return false;
+    const std::lock_guard<std::mutex> lock(m_live->mutex);
+    return m_live->position >= m_live->samples.size();
+}
 
 double Js8Transmitter::progress() const
 {
-    if (m_samples.isEmpty()) return 1.0;
-    return qBound(0.0, double(m_position) / m_samples.size(), 1.0);
+    const std::lock_guard<std::mutex> lock(m_live->mutex);
+    if (m_live->samples.isEmpty()) return 1.0;
+    return qBound(0.0, double(m_live->position) / m_live->samples.size(), 1.0);
 }
 
 QImage Js8Transmitter::previewImage() const

@@ -1023,6 +1023,7 @@ void MainWindow::updateTxControlState()
         if (m_lblSstvTxQth != nullptr) m_lblSstvTxQth->setVisible(sstvMode);
         if (m_lblSstvTxInfo != nullptr) m_lblSstvTxInfo->setVisible(sstvMode);
     }
+    js8SyncSendButton();
     m_btnStartImageTx->setVisible(!textMode && !rxOnlyTextMode);
     m_btnStartImageTx->setText(sstvMode ? uiText("button.sendSstv", "Send SSTV") : uiText("button.startImageTx", "Start image TX"));
     m_btnStartImageTx->setEnabled(!textMode && !rxOnlyTextMode && canStartTx);
@@ -2065,9 +2066,14 @@ void MainWindow::handleTxStopped()
         m_js8TxEnd = naturalFinish ? Js8TxEnd::Complete : Js8TxEnd::Stopped;   // the audio path says how it ended
         m_js8LastTxEndUtcMs = QDateTime::currentMSecsSinceEpoch();   // the real end (Stop: now, not the planned slots)
         m_js8LastTxTo = m_js8PendingTo;
+        // The message is out: its text leaves the editor (unless the operator typed something else meanwhile).
+        if (naturalFinish && m_editJs8Tx != nullptr && !m_js8EditorSentText.isEmpty() && m_editJs8Tx->text() == m_js8EditorSentText)
+            m_editJs8Tx->clear();   // Stop keeps it
         m_js8TxEndElapsedMs = m_js8TxClock.isValid() ? m_js8TxClockOffsetMs + m_js8TxClock.elapsed() : QDateTime::currentMSecsSinceEpoch() - m_js8TxStartUtcMs;
         updateJs8TxProgress();
     }
+    m_js8Live.reset();
+    m_js8EditorSentText.clear();
     if (ftModeAtStop && naturalFinish) m_ft8TxStartFailureCount = 0;
     const bool textTx = m_currentTxIsTextMode;
     const bool fastResumeCwRtty = restartRx && textTx &&
