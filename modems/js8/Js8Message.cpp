@@ -98,19 +98,23 @@ bool Js8Message::isPlausibleAmateurCall(const QString &call)
 {
     static const QRegularExpression base(QStringLiteral("^(?:[A-Z]{1,2}|[0-9][A-Z]{1,2}|[A-Z][0-9])[0-9]{1,4}[A-Z]{1,5}$"));
     static const QRegularExpression modifier(QStringLiteral("^[A-Z0-9]{1,4}$"));
+    // DXCC prefixes that look like a short callsign (VP2E, VK9X, VP8F): allowed beside the call, never as the call.
+    static const QRegularExpression callLikePrefix(QStringLiteral("^[A-Z]{2}[0-9][A-Z]$"));
     const QString c = call.trimmed().toUpper();
     if (c.isEmpty() || c.size() > 16) return false;
-    // A compound call is plausible when one part is a full callsign and every other part a short prefix or suffix
-    // (DL1ABC/P, VK2/DL1ABC, PA/DO3BOX/MM). No empty part: "C7P/YA199/", "/DL1ABC", "DL1ABC//P" are false decodes
-    // (P-50: a -25 dB heartbeat from "C7P/YA199/" was answered in Auto 2).
     const QStringList parts = c.split(QLatin1Char('/'));
+    if (parts.size() == 1) return base.match(c).hasMatch();
+    // A compound call: exactly one part is the callsign, every other part a short prefix or suffix
+    // (DL1ABC/P, VK2/DL1ABC, PA/DO3BOX/MM, VP2E/DL1ABC). No empty part ("C7P/YA199/", "/DL1ABC", "DL1ABC//P")
+    // and no second callsign ("K1A/DL2XYZ"): false decodes (P-50, a -25 dB heartbeat answered in Auto 2).
     if (parts.size() > 3) return false;
-    bool full = false;
+    int calls = 0;
     for (const QString &part : parts) {
-        if (base.match(part).hasMatch()) full = true;
+        const bool fullCall = base.match(part).hasMatch();
+        if (fullCall && !callLikePrefix.match(part).hasMatch()) ++calls;
         else if (!modifier.match(part).hasMatch()) return false;
     }
-    return full;
+    return calls == 1;
 }
 
 bool Js8Message::dictionaryAvailable()
