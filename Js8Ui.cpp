@@ -6,6 +6,7 @@
 
 #include "audio/AudioEngine.h"
 #include "audio/BoundedAudioDispatcher.h"
+#include "dxcc/CtyCountryFile.h"
 #include "runtime/SessionDiagnostics.h"
 #include "settings/AppSettings.h"
 #include "utils/CockpitTheme.h"
@@ -333,6 +334,9 @@ void MainWindow::setupJs8DisplayPage()
 
 void MainWindow::setupJs8Page()
 {
+    Js8Message::setDxccPrefixLookup([](const QString &prefix) {
+        return !CtyCountryFile::instance().primaryPrefixForFilterToken(prefix).isEmpty();
+    });
     if (ui == nullptr || ui->stkModeSettings == nullptr) return;
     QSettings settings = js8Settings();
 
