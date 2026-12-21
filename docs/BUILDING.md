@@ -1,4 +1,4 @@
-# Building MultiModeModem 0.27.1
+# Building MultiModeModem 0.26.12
 
 Build from the root of the m³ source tree. You need CMake 3.16 or later, a
 C++17 compiler that supports `-ftrivial-auto-var-init=zero`, Qt 6.5 or later,

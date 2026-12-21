@@ -2,9 +2,8 @@
 
 MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow below.
 
-## m³ 0.27.1 (beta, branch main)
+## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
-- New features go here; the release candidate 0.26.12 lives on branch release/0.26.12 (bug fixes only).
 - FT queue: "Keep" for any number of stations (they do not expire and stay after an attempt without reply; a worked kept
   station stays visible until removed); kept stations survive a restart on the same band. Valuable CQs (new DXCC, new
   DXCC on this band) stay 60 minutes (Auto dialog). Two automatic attempts without reply per station, then manual only.
@@ -12,8 +11,6 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   stations" is set there; with that rule and no wanted station Auto stage 1 pauses. A band change clears them.
 - FT: when the station I called after its CQ starts a QSO with somebody else, my call ends and the station goes back to
   the queue (no attempt counted) until it calls CQ again; a reply to me in the same slot wins.
-
-## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
 - Logbook: the ADIF file may be used alternately with another program (WSJT-X): finish its QSOs and close it before
   deleting or importing, which rewrite the whole file. The delete and import dialogs and the help say so; a program that
