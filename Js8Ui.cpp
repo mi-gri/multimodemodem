@@ -955,6 +955,12 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     const int js8Stage = js8AutoStage();
     ctx.autoReply = js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked() && !m_js8WatchdogTripped;
     ctx.heartbeatAck = js8Stage >= 2 && m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked() && !m_js8WatchdogTripped;
+    if ((ctx.autoReply || ctx.heartbeatAck) && !Js8Message::isPlausibleAmateurCall(command.from)) {
+        // P-50: never an automatic transmission to a sender that is no valid callsign (false decode, "<....>").
+        ctx.autoReply = false;
+        ctx.heartbeatAck = false;
+        appendLog(QStringLiteral("JS8: no automatic reply to %1 (no valid callsign).").arg(command.from));
+    }
     if ((ctx.autoReply || ctx.heartbeatAck) && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
         const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
