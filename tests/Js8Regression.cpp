@@ -615,9 +615,9 @@ int main(int argc, char **argv)
         const QString shown = Js8Message::preview(frames, Js8Mode::Submode::Normal);
         check(shown.contains("DL1ABC"), "JS8 macro directed: " + shown.toStdString());
     }
-    for (const char *ok : {"DO3BOX", "9A5E", "4U1A", "2E0LMA", "HF40BLP", "3DA0XX", "A61AB", "DL1ABC/P", "VK2/DL1ABC", "PA/DO3BOX/MM", "OE3WCR"})
+    for (const char *ok : {"DO3BOX", "9A5E", "4U1A", "2E0LMA", "HF40BLP", "3DA0XX", "A61AB", "DL1ABC/P", "VK2/DL1ABC", "PA/DO3BOX/MM", "OE3WCR", "DL1ABC/QRP", "DL75WAU", "KH6/DL1ABC"})
         check(Js8Message::isPlausibleAmateurCall(ok), std::string("plausible callsign ") + ok);
-    for (const char *bad : {"7ZWEZV/2RH", "7ZWEZV", "ABCDEF", "123456", "Q", "DL1ABC1"})
+    for (const char *bad : {"7ZWEZV/2RH", "7ZWEZV", "ABCDEF", "123456", "Q", "DL1ABC1", "C7P/YA199/", "C7P/YA199", "/DL1ABC", "DL1ABC/", "DL1ABC//P", "/", "12/34", "A/B/C/DL1ABC"})
         check(!Js8Message::isPlausibleAmateurCall(bad), std::string("implausible callsign ") + bad);
     // Special-event call with two digits (DL75WAU): frames, relay path and base call.
     {
