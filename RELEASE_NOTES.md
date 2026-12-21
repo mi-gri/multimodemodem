@@ -7,6 +7,14 @@ License: GPL-3.0-or-later (see LICENSE.md).
 
 ## New in MultiModeModem 0.26.12
 
+- Qt 6 in all installers; bundled Hamlib also on Linux and macOS.
+- One transmit control for every mode: Manual TX or Auto stages top right, one Stop,
+  red frequency during TX, green RX button.
+- CAT problems are reported and the port is reopened by itself; PTT is released safely
+  after a CAT loss during TX.
+- JS8: stages without extra boxes, heartbeat answers in Auto 2, a waiting or running
+  message can be corrected with "Update".
+- Signed update identity and further hardening (Wavelog, QRZ, map tiles).
 - Auto mode stages in one control (answer only, call CQ only, alternate, CQ when nothing
   is heard); Auto mode is off after every start. Menu "Automodes" collects all automatic
   transmit settings and shows why each transmission was made.

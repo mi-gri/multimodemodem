@@ -4,6 +4,36 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 
 ## m³ 0.26.12 (release candidate, branch release/0.26.12)
 
+- Qt 6 only (6.12.1): all installers ship Qt 6; Linux and macOS ship the bundled Hamlib like Windows. Audio settings
+  store the device id (devices chosen under Qt 5 are still found); PulseAudio is preferred on Linux. All web requests
+  use HTTP/1.1.
+- Transmit control: the stage selector top right sets Manual TX or Auto 1..n per mode; one "Stop" for every mode
+  (in FT8/FT4 it also carries the STOP lock, a second click lifts it only in a safe idle state); the frequency turns
+  red while transmitting and the RX button is green while receiving. Auto TX must be allowed in the settings; after a
+  start, a mode change, STOP or a band change the stage is Manual TX. FT8/FT4: a double-click on Tx1-Tx6 sends it.
+- FT main window rearranged: fixed areas, transmit controls once, RX/TX audio frequency in the middle, queue and audio
+  frequency each in one row, fits 1366 px wide screens. RX stays RX during TX and ends the transmission.
+- CAT: a port that cannot be opened at start is reported in red and opened again every 5 s, also after a lost link;
+  /dev/serial/by-id ports offered. A lost CAT link is shown in the status bar and pauses Auto; a running QSO is
+  continued when the rig answers again, and the log says so.
+- PTT safety: after a CAT loss during TX m³ warns, reopens the port and sends PTT OFF first; PTT ON stays blocked
+  until a needed OFF is confirmed; no PTT ON once the slot's audio deadline is too close; RX cancels an armed FT slot.
+  Split TX is checked against the real TX dial, tone and the allowed band. The radio mode for TX (unchanged, USB,
+  Data/Pkt) is set once at CAT connect.
+- FT8/FT4: the QSO partner is decoded first (a priori, narrow band); a direct call to me is passed on as soon as a
+  decoder pass finds it; an FT8 <-> FT4 switch ends the QSO and armed transmissions; a CQ target that answers someone
+  else after my first call is deferred; faster queue window.
+- JS8: TX stages 1-3 decide alone (no AUTO / acknowledge boxes); Auto 2 answers heartbeats (HEARTBEAT SNR). The
+  message can be corrected or extended with "Update" while it waits or is on air (frames already sent stay; the
+  same group check as for Send). CMD "SNR=" sends the report; protocol words are never translated; band activity and
+  RX window show every frame at once. Waterfall bracket for the heartbeat range 500-1000 Hz.
+- QSY plan: off after a start, plan beacons only with Auto TX, waits for a running JS8 QSO (last exchange <= 3 min).
+- WSPR Auto 1 is the beacon. Image TX pauses a running RX itself and starts it again afterwards.
+- SSTV editor: large background photos no longer block the window for seconds.
+- Security: update installs need the signed release identity and the installer checksum is checked again right before
+  it starts; Wavelog requests do not follow redirects, only http/https, replies size-limited, the API key is hidden in
+  the runlog; QRZ replies and map tiles are size-checked; files are flushed before they replace the old one.
+- Diagnostics: GUI stall monitor and slow FT display batches in the runlog; start about 1.7 s faster (cty.csv parsing).
 - FT queue: "Keep" for any number of stations (they do not expire and stay after an attempt without reply; a worked kept
   station stays visible until removed); kept stations survive a restart on the same band. Valuable CQs (new DXCC, new
   DXCC on this band) stay 60 minutes (Auto dialog). Two automatic attempts without reply per station, then manual only.
