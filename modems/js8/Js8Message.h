@@ -62,6 +62,10 @@ public:
     /// DL1ABC/P): a prefix, a district digit, a suffix.  JS8's own check also
     /// takes noise like "7ZWEZV/2RH", which false decodes produce.
     static bool isPlausibleAmateurCall(const QString &call);
+    /// Is the text exactly a known DXCC prefix ("VP2E")? Set by the application (cty.csv); used by
+    /// isPlausibleAmateurCall() when several parts of a compound call look like a callsign.
+    using DxccPrefixLookup = bool (*)(const QString &prefix);
+    static void setDxccPrefixLookup(DxccPrefixLookup lookup);
     /// False when the JSC word tables are missing from the build.
     static bool dictionaryAvailable();
     /// Characters accepted in free text (upper case letters, digits, punctuation).

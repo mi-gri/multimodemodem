@@ -8,6 +8,8 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QRegularExpression>
+#include <atomic>
+#include <utility>
 
 namespace {
 QMutex &varicodeMutex()
@@ -94,27 +96,37 @@ bool Js8Message::isValidCallsign(const QString &call)
     return js8::Varicode::isValidCallsign(call.trimmed().toUpper(), nullptr);
 }
 
+static std::atomic<Js8Message::DxccPrefixLookup> dxccPrefixLookup{nullptr};
+
 bool Js8Message::isPlausibleAmateurCall(const QString &call)
 {
     static const QRegularExpression base(QStringLiteral("^(?:[A-Z]{1,2}|[0-9][A-Z]{1,2}|[A-Z][0-9])[0-9]{1,4}[A-Z]{1,5}$"));
     static const QRegularExpression modifier(QStringLiteral("^[A-Z0-9]{1,4}$"));
-    // DXCC prefixes that look like a short callsign (VP2E, VK9X, VP8F): allowed beside the call, never as the call.
-    static const QRegularExpression callLikePrefix(QStringLiteral("^[A-Z]{2}[0-9][A-Z]$"));
     const QString c = call.trimmed().toUpper();
     if (c.isEmpty() || c.size() > 16) return false;
     const QStringList parts = c.split(QLatin1Char('/'));
     if (parts.size() == 1) return base.match(c).hasMatch();
-    // A compound call: exactly one part is the callsign, every other part a short prefix or suffix
-    // (DL1ABC/P, VK2/DL1ABC, PA/DO3BOX/MM, VP2E/DL1ABC). No empty part ("C7P/YA199/", "/DL1ABC", "DL1ABC//P")
-    // and no second callsign ("K1A/DL2XYZ"): false decodes (P-50, a -25 dB heartbeat answered in Auto 2).
+    // A compound call: one part is the callsign, every other part a short prefix or suffix (DL1ABC/P, DL1A/P,
+    // VK2/DL1ABC, PA/DO3BOX/MM). No empty part ("C7P/YA199/", "/DL1ABC", "DL1ABC//P"): false decodes (P-50).
     if (parts.size() > 3) return false;
-    int calls = 0;
+    QStringList candidates;
     for (const QString &part : parts) {
-        const bool fullCall = base.match(part).hasMatch();
-        if (fullCall && !callLikePrefix.match(part).hasMatch()) ++calls;
+        if (base.match(part).hasMatch()) candidates << part;
         else if (!modifier.match(part).hasMatch()) return false;
     }
+    if (candidates.size() <= 1) return candidates.size() == 1;
+    // Several parts look like a callsign (B 21.12.): all but one must be known DXCC prefixes (VP2E/DL1ABC, not
+    // DL1A/DL2XYZ). Without country data none is known and the call is refused.
+    const DxccPrefixLookup lookup = dxccPrefixLookup.load();
+    int calls = 0;
+    for (const QString &part : std::as_const(candidates))
+        if (lookup == nullptr || !modifier.match(part).hasMatch() || !lookup(part)) ++calls;
     return calls == 1;
+}
+
+void Js8Message::setDxccPrefixLookup(DxccPrefixLookup lookup)
+{
+    dxccPrefixLookup.store(lookup);
 }
 
 bool Js8Message::dictionaryAvailable()
