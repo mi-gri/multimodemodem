@@ -1032,6 +1032,30 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     }
 }
 
+// B 21.12. (P-50): a weak frame whose sender passes the callsign check but looks unusual - three or more digits in
+// the call ("YY773U") or a prefix/suffix that is neither a digit, one or two letters, a prefix with a digit (VK2, KH6)
+// nor a common suffix ("/FSV") - is probably a false decode. It stays in the lists, shown grey; nothing else changes.
+static bool js8DoubtfulDecode(const QString &call, int snrDb)
+{
+    if (snrDb >= -24 || call.isEmpty() || call.startsWith(QLatin1Char('@')) || call.contains(QStringLiteral("....")))
+        return false;
+    static const QRegularExpression manyDigits(QStringLiteral("[0-9]{3,}"));
+    static const QRegularExpression shortPart(QStringLiteral("^(?:[0-9]|[A-Z]{1,2}|[A-Z0-9]*[0-9][A-Z0-9]*|QRP|QRPP)$"));
+    const QStringList parts = call.trimmed().toUpper().split(QLatin1Char('/'));
+    // The callsign is the longest part; every other part is a prefix or suffix.
+    int callIndex = 0;
+    for (int i = 1; i < parts.size(); ++i)
+        if (parts.at(i).size() > parts.at(callIndex).size()) callIndex = i;
+    for (int i = 0; i < parts.size(); ++i) {
+        if (i == callIndex) {
+            if (manyDigits.match(parts.at(i)).hasMatch()) return true;
+        } else if (!shortPart.match(parts.at(i)).hasMatch()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void MainWindow::js8RefreshActivity()
 {
     if (m_tableJs8Band == nullptr) return;
@@ -1056,6 +1080,11 @@ void MainWindow::js8RefreshActivity()
             for (auto *item : {offset, utc, snr, speed, text}) item->setForeground(QColor(255, 120, 60));
         } else if (otherSpeed) {
             for (auto *item : {offset, utc, snr, speed, text}) item->setForeground(QColor(140, 140, 140));
+        } else if (js8DoubtfulDecode(a.from, a.snrDb)) {
+            for (auto *item : {offset, utc, snr, speed, text}) {
+                item->setForeground(QColor(140, 140, 140));
+                item->setToolTip(uiText("js8_doubtful_decode", "Weak frame with an unusual callsign: probably a false decode."));
+            }
         }
         m_tableJs8Band->setItem(r, 0, offset);
         m_tableJs8Band->setItem(r, 1, utc);
@@ -1074,11 +1103,18 @@ void MainWindow::js8RefreshCalls()
     m_tableJs8Calls->setRowCount(rows.size());
     for (int r = 0; r < rows.size(); ++r) {
         const Js8Heard &h = rows.at(r);
-        m_tableJs8Calls->setItem(r, 0, new QTableWidgetItem(h.call));
-        m_tableJs8Calls->setItem(r, 1, new QTableWidgetItem(QString::number(h.snrDb)));
-        m_tableJs8Calls->setItem(r, 2, new QTableWidgetItem(h.grid));
-        m_tableJs8Calls->setItem(r, 3, new QTableWidgetItem(h.utc.toUTC().time().toString(QStringLiteral("HH:mm:ss"))));
-        m_tableJs8Calls->setItem(r, 4, new QTableWidgetItem(QString::number(qRound(h.offsetHz))));
+        const QList<QTableWidgetItem *> items{new QTableWidgetItem(h.call), new QTableWidgetItem(QString::number(h.snrDb)),
+                                              new QTableWidgetItem(h.grid),
+                                              new QTableWidgetItem(h.utc.toUTC().time().toString(QStringLiteral("HH:mm:ss"))),
+                                              new QTableWidgetItem(QString::number(qRound(h.offsetHz)))};
+        const bool doubtful = js8DoubtfulDecode(h.call, h.snrDb);
+        for (int c = 0; c < items.size(); ++c) {
+            if (doubtful) {
+                items.at(c)->setForeground(QColor(140, 140, 140));
+                items.at(c)->setToolTip(uiText("js8_doubtful_decode", "Weak frame with an unusual callsign: probably a false decode."));
+            }
+            m_tableJs8Calls->setItem(r, c, items.at(c));
+        }
     }
 }
 
