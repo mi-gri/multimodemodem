@@ -455,6 +455,12 @@ bool writeLogbookAtomically(const QString &fileName,
 
 QString AdifLogbook::defaultPath()
 {
+    // --cb and --emcomm keep their QSOs apart from the amateur logbook (P-51).
+    if (!M3Profile::isStandard()) {
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        QDir().mkpath(dir);
+        return QDir(dir).filePath(M3Profile::isCb() ? QStringLiteral("logbook-cb.adi") : QStringLiteral("logbook-emcomm.adi"));
+    }
     const QDir executable(QCoreApplication::applicationDirPath());
     const QString legacy = executable.filePath(QStringLiteral("logbook.adi"));
     if (M3Installation::isManaged()) {

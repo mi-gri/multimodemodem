@@ -233,7 +233,7 @@ void AppSettings::load(const QString &path)
     if (logbookUdpServer.isEmpty()) logbookUdpServer = QStringLiteral("127.0.0.1");
     logbookUdpPort = qBound(1, settings.value("Logbook/udpPort", logbookUdpPort).toInt(), 65535);
     pskReporterEnabled = settings.value("PskReporter/enabled", pskReporterEnabled).toBool();
-    pskReporterAmateurOnly = settings.value("PskReporter/amateurOnly", pskReporterAmateurOnly).toBool();
+    pskReporterAmateurOnly = settings.value("PskReporter/amateurOnly", !M3Profile::isCb()).toBool();
     logbookVisibleFieldsConfigured = settings.value("Logbook/visibleFieldsConfigured", logbookVisibleFieldsConfigured).toBool();
     logbookVisibleFields = settings.value("Logbook/visibleFields", logbookVisibleFields).toStringList();
     for (QString &field : logbookVisibleFields) { field = field.trimmed().toUpper(); }
@@ -899,6 +899,21 @@ void AppSettings::load(const QString &path)
     // until the operator explicitly configures it.
     ft8MyCallsign = textMyCallsign.trimmed().toUpper();
     ft8MyGrid = textMyLocator.trimmed().toUpper();
+    enforceProfile();
+}
+
+void AppSettings::enforceProfile()
+{
+    if (M3Profile::isStandard()) return;
+    wavelogEnabled = false;
+    if (M3Profile::isCb()) ft8Band = M3Profile::cbBand();
+    if (!M3Profile::isEmcomm()) return;
+    autoTxAllowed = false;
+    ftAutoModeEnabled = false;
+    schedulerEnabled = false;
+    pskReporterEnabled = false;
+    logbookUdpEnabled = false;
+    logbookFilePath.clear();   // AdifLogbook::defaultPath(): the EMCOMM logbook
 }
 
 bool AppSettings::save(const QString &targetPath) const

@@ -24,8 +24,10 @@
 #include "utils/CockpitTheme.h"
 #include "utils/RuntimeI18n.h"
 #include "dialogs/ConfigChooserDialog.h"
+#include "dialogs/ProfileNoticeDialog.h"
 #include "dialogs/AppSettingsDialog.h"
 #include <QMessageBox>
+#include <QTemporaryDir>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QScreen>
@@ -156,7 +158,37 @@ int main(int argc, char *argv[])
             M3Installation::activeConfig() = value;
         }
     }
-    M3Installation::adoptUpstreamUserData();
+    // --cb / --emcomm (P-51): the operating profile, before anything reads settings or bands.
+    const QString qtPlatform = QGuiApplication::platformName();
+    const bool visibleScreen = qtPlatform != QLatin1String("offscreen") && qtPlatform != QLatin1String("minimal");
+    const auto uiText = [](const char *key, const char *fallback) {
+        return M3I18n::translate(QString::fromLatin1(key), QString::fromUtf8(fallback));
+    };
+    const auto refuseStart = [visibleScreen](const QString &message) {
+        std::fprintf(stderr, "%s\n", qPrintable(message));
+        if (visibleScreen) QMessageBox::warning(nullptr, ProductName::longName(), message);
+        return 2;
+    };
+    {
+        const bool cb = app.arguments().contains(QStringLiteral("--cb"));
+        const bool emcomm = app.arguments().contains(QStringLiteral("--emcomm"));
+        // The language of the messages before the configuration is loaded.
+        const QString defaultFile = QDir(M3Installation::baseConfigDirectory()).filePath(QStringLiteral("settings") + M3Installation::configExtension());
+        if (cb || emcomm || !M3Installation::activeConfig().isEmpty())
+            M3I18n::setLanguageCode(QSettings(defaultFile, QSettings::IniFormat).value(QStringLiteral("UI/language"), QStringLiteral("en")).toString());
+        if (cb && emcomm)
+            return refuseStart(uiText("profile_both", "--cb and --emcomm cannot be used together. Start m³ with one of them."));
+        if (cb) M3Profile::active() = M3Profile::Kind::Cb;
+        if (emcomm) M3Profile::active() = M3Profile::Kind::Emcomm;
+        switch (M3Installation::configConflict(M3Installation::activeConfig())) {
+        case M3Installation::ConfigConflict::NeedsCb:
+            return refuseStart(uiText("profile_needs_cb", "\"%1\" is a CB configuration. Start it with --cb.").arg(M3Installation::activeConfig()));
+        case M3Installation::ConfigConflict::NotCb:
+            return refuseStart(uiText("profile_not_cb", "\"%1\" is not a CB configuration. Start it without --cb.").arg(M3Installation::activeConfig()));
+        case M3Installation::ConfigConflict::None: break;
+        }
+    }
+    if (M3Profile::isStandard()) M3Installation::adoptUpstreamUserData();
     // Start menu: pick the configuration in a dialog first. --startupmenu always asks (an explicit --config wins);
     // a plain start without any argument asks unless the operator switched it off (Settings). Help, version, test
     // and analysis calls carry arguments and never ask.
@@ -164,7 +196,9 @@ int main(int argc, char *argv[])
     // Only --startupmenu may accompany it: with any other argument (version, help, tests, analysis) it never asks.
     const QString platform = QGuiApplication::platformName();
     const bool interactive = platform != QLatin1String("offscreen") && platform != QLatin1String("minimal");
-    const QStringList startArguments = app.arguments().mid(1);
+    QStringList startArguments = app.arguments().mid(1);
+    startArguments.removeAll(QStringLiteral("--cb"));       // the profile alone is still a plain start
+    startArguments.removeAll(QStringLiteral("--emcomm"));
     const bool menuRequested = !startArguments.isEmpty() &&
                                startArguments.count(QStringLiteral("--startupmenu")) == startArguments.size();
     const bool plainStart = startArguments.isEmpty();
@@ -231,6 +265,8 @@ int main(int argc, char *argv[])
     const QCommandLineOption startupMenuOption(QStringLiteral("startupmenu"),
         QStringLiteral("Show a dialog with the existing configurations before starting and use the chosen one (ignored with --config)."));
     commandLine.addOption(startupMenuOption);
+    commandLine.addOption({QStringLiteral("cb"), QStringLiteral("CB radio: CB callsigns, own configurations and logbook, transmits only within the CB range. CB configurations need this option, also together with --config.")});
+    commandLine.addOption({QStringLiteral("emcomm"), QStringLiteral("Emergency communications: transmits by hand on every frequency, no automatic transmissions; the configuration is used but not changed.")});
     const QCommandLineOption runtimeRegressionOption(QStringLiteral("runtime-regression"),QStringLiteral("Check RX worker and asynchronous CAT without radio hardware."));
     const QCommandLineOption windowRegressionOption(QStringLiteral("window-rotator-regression"),QStringLiteral("Check main-window popups and manual rotator controls without radio hardware."));
     const QCommandLineOption portableRuntimeOption(QStringLiteral("portable-runtime-regression"), QStringLiteral("Verify bundled Linux plugins, QML and TLS without radio hardware."));
@@ -358,6 +394,27 @@ int main(int argc, char *argv[])
     if (commandLine.isSet(architectureRegressionOption)) return runArchitectureRegression(app);
     if (commandLine.isSet(runtimeRegressionOption)) return runRuntimeWorkersRegression(app);
     if (commandLine.isSet(uiRegressionOption)) return runSettingsUiRegression(app);
+
+    // P-51: --cb marks its configuration; --emcomm works on a private copy that is deleted at the end. Then the notice.
+    std::unique_ptr<QTemporaryDir> emcommDir;   // outlives the main window
+    if (!M3Profile::isStandard()) {
+        const QString file = M3Installation::settingsFilePath();
+        if (M3Profile::isCb()) {
+            M3Installation::markCbConfigFile(file);
+            QSettings cbSettings(file, QSettings::IniFormat);   // a new CB configuration starts in the operator's language
+            if (!cbSettings.contains(QStringLiteral("UI/language"))) cbSettings.setValue(QStringLiteral("UI/language"), M3I18n::languageCode());
+        } else {
+            emcommDir = std::make_unique<QTemporaryDir>(QDir(QDir::tempPath()).filePath(QStringLiteral("m3-emcomm-XXXXXX")));
+            const QString copy = emcommDir->filePath(QStringLiteral("emcomm") + M3Installation::configExtension());
+            if (!emcommDir->isValid() || (QFileInfo::exists(file) && !QFile::copy(file, copy)))
+                return refuseStart(uiText("emcomm_no_copy", "EMCOMM mode could not create its temporary copy of the settings."));
+            QFile::setPermissions(copy, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+            M3Installation::sessionSettingsFile() = copy;
+        }
+        const QString language = QSettings(M3Installation::settingsFilePath(), QSettings::IniFormat).value(QStringLiteral("UI/language")).toString();
+        if (!language.isEmpty()) M3I18n::setLanguageCode(language);
+        if (visibleScreen && !M3ProfileNotice::confirm()) return 0;
+    }
 
     // One instance per configuration: a second one on the same settings file
     // would overwrite its settings and logbook.  Other --config values work.

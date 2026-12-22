@@ -2,6 +2,8 @@
 #ifndef M3_STANDARDFREQUENCIES_H
 #define M3_STANDARDFREQUENCIES_H
 
+#include "OperatingProfile.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -81,8 +83,10 @@ inline QStringList regions()
 }
 
 /// Amateur band of a dial frequency ("20m"); empty outside the bands.
+/// With --cb the only band is the CB range ("11m"): every transmit gate that asks for a band follows from this.
 inline QString bandOf(double hz)
 {
+    if (M3Profile::isCb()) return M3Profile::inCbRange(hz) ? M3Profile::cbBand() : QString();
     struct Range { double low; double high; const char *name; };
     static const Range ranges[] = {
         {135.7e3, 137.8e3, "2200m"}, {472.0e3, 479.0e3, "630m"},
@@ -126,6 +130,7 @@ inline QString groupOf(const QString &mode, double hz)
 /// Bands in frequency order, for band selectors.
 inline QStringList allBands()
 {
+    if (M3Profile::isCb()) return {M3Profile::cbBand()};
     return {QStringLiteral("2200m"), QStringLiteral("630m"), QStringLiteral("160m"), QStringLiteral("80m"), QStringLiteral("60m"), QStringLiteral("40m"),
             QStringLiteral("30m"), QStringLiteral("20m"), QStringLiteral("17m"), QStringLiteral("15m"),
             QStringLiteral("12m"), QStringLiteral("10m"), QStringLiteral("6m"), QStringLiteral("4m"),
@@ -135,6 +140,8 @@ inline QStringList allBands()
 
 inline QVector<Entry> defaults()
 {
+    // CB: the JS8 activity frequency heard on 11 m; the operator adds others in Settings -> Frequencies.
+    if (M3Profile::isCb()) return {{QStringLiteral("JS8"), 27246000.0, QStringLiteral("ALL"), QStringLiteral("CB"), true}};
     struct Raw { double hz; const char *mode; const char *region; const char *description; bool preferred; };
     static const Raw raw[] = {
         // WSJT-X 3.0 default_frequency_list (FT8, FT4, MSK144, Q65).

@@ -5,6 +5,11 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 ## m³ 0.27.1 (beta, branch main)
 
 - New features go here; the release candidate 0.26.12 lives on branch release/0.26.12 (bug fixes only).
+- `--cb`: m³ for CB radio. CB callsigns are accepted; transmits only on 26.330-27.410 and 27.595-27.997 MHz, by hand and
+  automatically; own configurations (listed and opened only with `--cb`) and own logbook; a notice at every start.
+- `--emcomm`: emergency communications. Transmits by hand on every frequency, never automatically (no Automodes); any
+  callsign is accepted; an orange warning at every start; the configuration is used but not changed; own logbook.
+- JS8 on 11 m shows CB callsigns; PSK Reporter has a switch "Amateur radio only" (on by default).
 - FT queue: "Keep" for any number of stations (they do not expire and stay after an attempt without reply; a worked kept
   station stays visible until removed); kept stations survive a restart on the same band. Valuable CQs (new DXCC, new
   DXCC on this band) stay 60 minutes (Auto dialog). Two automatic attempts without reply per station, then manual only.

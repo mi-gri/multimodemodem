@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Js8Message.h"
+#include "../../utils/OperatingProfile.h"
 
 #include "../../third_party/js8call_gpl/DecodedFrame.h"
 #include "../../third_party/js8call_gpl/Jsc.h"
@@ -126,6 +127,7 @@ bool Js8Message::isPlausibleAmateurCall(const QString &call)
 
 bool Js8Message::isCbFrequency(double dialHz)
 {
+    if (M3Profile::isCb()) return M3Profile::inCbRange(dialHz);
     return dialHz >= 26565000.0 && dialHz <= 27405000.0;
 }
 
@@ -133,6 +135,16 @@ bool Js8Message::isCbCallsign(const QString &call)
 {
     static const QRegularExpression cb(QStringLiteral("^[0-9]{1,3}[A-Z]{1,4}[0-9]{1,4}$"));
     return cb.match(call.trimmed().toUpper()).hasMatch();
+}
+
+bool Js8Message::isAcceptedCall(const QString &call)
+{
+    if (isPlausibleAmateurCall(call)) return true;
+    if (M3Profile::isCb()) return isCbCallsign(call);
+    if (!M3Profile::isEmcomm()) return false;
+    static const QRegularExpression any(QStringLiteral("^[A-Z0-9]+(?:/[A-Z0-9]+)*$"));
+    const QString c = call.trimmed().toUpper();
+    return c.size() >= 2 && c.size() <= 16 && any.match(c).hasMatch();
 }
 
 void Js8Message::setDxccPrefixLookup(DxccPrefixLookup lookup)

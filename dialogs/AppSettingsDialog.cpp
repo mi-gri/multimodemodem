@@ -1034,6 +1034,7 @@ QWidget *AppSettingsDialog::makeFtDecoderPage()
     m_chkFtAutoMode = new QCheckBox(L(QStringLiteral("Allow Auto TX (FT8/FT4, JS8, WSPR beacon)")), autoGroup);
     m_chkFtAutoMode->setObjectName(QStringLiteral("autoTxAllowed"));
     m_chkFtAutoMode->setChecked(m_initialSettings.autoTxAllowed);
+    m_chkFtAutoMode->setEnabled(!M3Profile::isEmcomm());   // fixed by the profile (AppSettings::enforceProfile)
     m_chkFtAutoMode->setToolTip(L(QStringLiteral("Shows the TX stage selector top right (Manual TX or Auto 1 ...). After every start and after every pause it stands on Manual TX: automatic transmissions begin only when you select an Auto stage. Switching this on shows a legal and safety notice once.")));
     connect(m_chkFtAutoMode, &QCheckBox::toggled, this, [this](bool checked) {
         if (m_schedulerPage != nullptr) m_schedulerPage->setWsprBeaconAllowed(checked);
@@ -1528,6 +1529,7 @@ QWidget *AppSettingsDialog::makeLogbookPage()
     m_chkWavelogEnabled = new QCheckBox(L(QStringLiteral("Upload logged QSOs to Wavelog / Cloudlog")), wavelogGroup);
     m_chkWavelogEnabled->setObjectName(QStringLiteral("chkWavelogEnabled"));
     m_chkWavelogEnabled->setChecked(m_initialSettings.wavelogEnabled);
+    m_chkWavelogEnabled->setEnabled(M3Profile::isStandard());
     wavelogGrid->addWidget(m_chkWavelogEnabled, 0, 0, 1, 3);
     m_editWavelogUrl = new QLineEdit(m_initialSettings.wavelogUrl, wavelogGroup);
     m_editWavelogUrl->setObjectName(QStringLiteral("editWavelogUrl"));
@@ -1641,6 +1643,7 @@ QWidget *AppSettingsDialog::makeLogbookPage()
     pskGrid->setVerticalSpacing(6);
     m_chkPskReporterEnabled = new QCheckBox(L(QStringLiteral("Report received stations to PSK Reporter")), pskGroup);
     m_chkPskReporterEnabled->setChecked(m_initialSettings.pskReporterEnabled);
+    m_chkPskReporterEnabled->setEnabled(!M3Profile::isEmcomm());
     pskGrid->addWidget(m_chkPskReporterEnabled, 0, 0, 1, 2);
     QLabel *pskInfo = new QLabel(L(QStringLiteral("Received stations are reported to pskreporter.info every five minutes, with your callsign, locator, the antenna of the band (User / station / QTH), frequency and SNR. FT8, FT4, MSK144 and Q65: stations that send their locator. JS8: every station heard. RTTY, PSK, MFSK and CW: a call sent twice after CQ or DE, without SNR. Requires CAT for the frequency.")), pskGroup);
     pskInfo->setWordWrap(true);

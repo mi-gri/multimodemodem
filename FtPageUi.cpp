@@ -482,7 +482,8 @@ void MainWindow::setupFt8Page()
     m_editFt8DxGrid = new QLineEdit(qsoGroup);
 
     m_cmbFt8Band = new QComboBox(qsoGroup);
-    m_cmbFt8Band->addItems(QStringList() << "160m" << "80m" << "60m" << "40m" << "30m"
+    if (M3Profile::isCb()) m_cmbFt8Band->addItems(M3StandardFrequencies::allBands());
+    else m_cmbFt8Band->addItems(QStringList() << "160m" << "80m" << "60m" << "40m" << "30m"
                                          << "20m" << "17m" << "15m" << "12m" << "10m"
                                          << "6m" << "2m" << "70cm" << "23cm");
     m_cmbFt8Band->setToolTip(uiText("ft_band_tooltip", "Select a band to QSY the CAT-connected rig to the standard FT4/FT8 frequency. Off-slot operation is allowed and shown in red."));

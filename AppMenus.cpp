@@ -281,6 +281,10 @@ void MainWindow::rebuildMenuBar()
                         m_menuView, m_menuTools, ui->menuHelp}) {
         if (menu != nullptr) bar->addMenu(menu);
     }
+    if (M3Profile::isEmcomm() && m_menuAutomodes != nullptr) {   // P-51: no Automodes; its shortcuts (Ctrl+1 ...) are off too
+        for (QAction *action : m_menuAutomodes->actions()) { action->setEnabled(false); action->setVisible(false); }
+        m_menuAutomodes->menuAction()->setVisible(false);
+    }
 
     // TX design 16.12.: the TX stage selector (Manual TX / Auto 1 ...) replaces the Auto button; shown only with Auto TX
     // allowed in Settings. An Auto stage: orange background, readable in light and dark themes.
@@ -313,6 +317,14 @@ void MainWindow::rebuildMenuBar()
     // activated: only an operator choice selects a stage (programmatic index changes never do).
     connect(m_cmbTxStage, QOverload<int>::of(&QComboBox::activated), this,
             [this](int idx) { applyTxStageFromUser(m_cmbTxStage->itemData(idx).toInt()); });
+    if (!M3Profile::isStandard()) {
+        auto *profile = new QLabel(M3Profile::isEmcomm() ? QStringLiteral("EMCOMM-Mode") : QStringLiteral("CB"), m_txStageCorner);
+        profile->setObjectName(QStringLiteral("profileLabel"));
+        profile->setStyleSheet(M3Profile::isEmcomm()
+            ? QStringLiteral("QLabel { background-color: #ff9800; color: #000000; font-weight: bold; padding: 2px 12px; border-radius: 3px; }")
+            : QStringLiteral("QLabel { background-color: #1565c0; color: #ffffff; font-weight: bold; padding: 2px 10px; border-radius: 3px; }"));
+        cornerLayout->addWidget(profile);
+    }
     cornerLayout->addWidget(m_lblTxStageReason);
     cornerLayout->addWidget(m_cmbTxStage);
     bar->setCornerWidget(m_txStageCorner, Qt::TopRightCorner);

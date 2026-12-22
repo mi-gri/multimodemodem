@@ -270,7 +270,7 @@ void MainWindow::setupJs8DisplayPage()
     connect(m_editJs8To, &QLineEdit::textChanged, this, [this](const QString &text) {
         const QString call = text.trimmed().toUpper();
         if (m_js8QsoForm == nullptr || m_js8QsoForm->callsign == nullptr) return;
-        if (call.isEmpty() || call.startsWith(QLatin1Char('@')) || !Js8Message::isPlausibleAmateurCall(call)) return;
+        if (call.isEmpty() || call.startsWith(QLatin1Char('@')) || !Js8Message::isAcceptedCall(call)) return;
         if (m_js8QsoForm->callsign->text().trimmed().compare(call, Qt::CaseInsensitive) != 0) {
             m_js8QsoForm->callsign->setText(call);
             const auto heard = m_js8Heard.constFind(call);
@@ -774,7 +774,7 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
     const auto implausible = [](const QString &call) {
         const QString c = call.trimmed();
         return !c.isEmpty() && !c.startsWith(QLatin1Char('@')) && !c.contains(QStringLiteral("....")) &&
-               !Js8Message::isPlausibleAmateurCall(c);
+               !Js8Message::isAcceptedCall(c);
     };
     // B 22.12. (P-50): on 11 m CB callsigns (19ZL101) are no amateur callsigns either; there such frames are shown.
     // Outside the amateur bands nothing is sent automatically (autoTxPermitted), whoever is heard.
@@ -939,7 +939,7 @@ QStringList MainWindow::js8RecentCalls() const
     QStringList calls;
     // For the automatic HEARING answer: CB callsigns heard on 11 m are not sent (the list survives a band change).
     for (const Js8Heard &h : rows)
-        if (Js8Message::isPlausibleAmateurCall(h.call)) calls << h.call;
+        if (Js8Message::isAcceptedCall(h.call)) calls << h.call;
     return calls;
 }
 
@@ -963,7 +963,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     const int js8Stage = js8AutoStage();
     ctx.autoReply = js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked() && !m_js8WatchdogTripped;
     ctx.heartbeatAck = js8Stage >= 2 && m_chkJs8HbAck != nullptr && m_chkJs8HbAck->isChecked() && !m_js8WatchdogTripped;
-    if ((ctx.autoReply || ctx.heartbeatAck) && !Js8Message::isPlausibleAmateurCall(command.from)) {
+    if ((ctx.autoReply || ctx.heartbeatAck) && !Js8Message::isAcceptedCall(command.from)) {
         // P-50: never an automatic transmission to a sender that is no valid callsign (false decode, "<....>").
         ctx.autoReply = false;
         ctx.heartbeatAck = false;
@@ -1017,7 +1017,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     if (automatic && !m_js8WatchdogTripped) {
         // P-50, B 22.12.: directed commands (SNR?, INFO?, MSG ...) of a blocked station or of a sender without an
         // amateur callsign get no automatic answer either (the checks above only cover heartbeats and @ALLCALL).
-        if (senderBlocked || !Js8Message::isPlausibleAmateurCall(command.from)) return;
+        if (senderBlocked || !Js8Message::isAcceptedCall(command.from)) return;
         const bool broadcast = action.allCall || action.lowPriority;
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
         if (broadcast) {
@@ -1332,7 +1332,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
 void MainWindow::js8SendStationCommand(const QString &command)
 {
     const QString to = m_editJs8To != nullptr ? m_editJs8To->text().trimmed().toUpper() : QString();
-    if (to.isEmpty() || to.startsWith(QLatin1Char('@')) || !Js8Message::isPlausibleAmateurCall(to)) {
+    if (to.isEmpty() || to.startsWith(QLatin1Char('@')) || !Js8Message::isAcceptedCall(to)) {
         m_lblJs8TxStatus->setText(uiText("js8_select_station", "Select a station first (click it in the heard list)."));
         return;
     }
@@ -1353,7 +1353,7 @@ QString MainWindow::js8SendTarget(bool report)
     static const QRegularExpression group(QStringLiteral("^@[A-Z0-9]{2,12}$"));
     const bool valid = to.startsWith(QLatin1Char('@'))
         ? (group.match(to).hasMatch() && to != QLatin1String("@APRSIS") && to != QLatin1String("@JS8NET"))
-        : Js8Message::isPlausibleAmateurCall(to);
+        : Js8Message::isAcceptedCall(to);
     if (!valid) {
         if (report && m_lblJs8TxStatus != nullptr)
             m_lblJs8TxStatus->setText(uiText("js8_target_invalid", "The target must be a callsign or an @group (e.g. @ALLCALL, @EMCOMM)."));

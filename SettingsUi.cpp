@@ -658,6 +658,7 @@ void MainWindow::applyAcceptedSettings(const AppSettings &accepted, const QList<
 
     const AppSettings oldSettings = m_settings;
     m_settings = accepted;
+    m_settings.enforceProfile();
     SessionDiagnostics::instance().setLevel(m_settings.runLogLevel);
     if (m_settings.runLogLevel != M3::LogLevel::Off && (!SessionDiagnostics::instance().enabled() || QDir(oldSettings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():oldSettings.sessionDiagnosticsFolder).absolutePath()!=QDir(m_settings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():m_settings.sessionDiagnosticsFolder).absolutePath())) {
         if (!SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder))

@@ -46,6 +46,7 @@ public:
      * @brief Saves settings to disk.
      */
     bool save(const QString &path = QString()) const;
+    void enforceProfile();   // what --cb / --emcomm fix whatever is stored or chosen (P-51)
 
 public:
     QString audioInputName = "default";

@@ -45,6 +45,11 @@ the whole installation; stored as `.startup-menu` in the settings folder). `--co
 starts that configuration directly, `--startupmenu` always shows the menu; help, version
 and test or analysis calls never show it. Cancel ends the program.
 
+Operating profiles: `--cb` starts m³ for CB radio (configurations in the subfolder `cb`, logbook `logbook-cb.adi`,
+transmits only within the CB range); a CB configuration opens only with `--cb`, also together with `--config`.
+`--emcomm` is for emergency communications: it works on a temporary copy of the chosen configuration that is deleted
+at the end (logbook `logbook-emcomm.adi`) and never transmits automatically. Both show a notice at every start.
+
 Help provides update checking and its startup setting. Published prereleases are
 included; versions and build numbers determine ordering, independently of Latest.
 Downloads require a matching asset and SHA256SUMS. Managed installations use the

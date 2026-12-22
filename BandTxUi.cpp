@@ -74,9 +74,10 @@ bool MainWindow::txBandPermitted(bool automatic) const
 bool MainWindow::txBandPermittedAt(double hz, bool automatic) const
 {
     if (hz <= 0.0) return false;
+    if (M3Profile::isEmcomm()) return !automatic;   // P-51: every frequency by hand, nothing automatic
     const QString band = M3StandardFrequencies::bandOf(hz);
     if (M3BandPolicy::txAllowedOn(m_settings.bandsConfigured, m_settings.txBands, band)) return true;
-    if (automatic) return false;
+    if (automatic || M3Profile::isCb()) return false;   // CB: no "transmit anyway" outside the CB range
     return m_txBandOverride == txBandKey(hz);
 }
 
@@ -89,6 +90,8 @@ QString MainWindow::txBandRefusalReason() const
             : uiText("tx_band_no_manual_frequency", "Without CAT, enter the dial frequency first (field \"Frequency\" above the tabs). Without a known frequency m³ does not transmit.");
     }
     const QString band = M3StandardFrequencies::bandOf(hz);
+    if (M3Profile::isCb())
+        return uiText("tx_cb_outside", "%1 is outside the CB range. With --cb m³ transmits only on 26.330-27.410 and 27.595-27.997 MHz.").arg(formatRigFrequency(hz));
     if (band.isEmpty())
         return uiText("tx_band_outside", "%1 is outside the amateur bands.").arg(formatRigFrequency(hz));
     return uiText("tx_band_rx_only", "TX is not allowed on %1 (receive only, Settings → Bands).").arg(band);
@@ -167,6 +170,7 @@ bool MainWindow::txSignalInsideBand(QString *refusal, const QString &rigModeOver
 bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride, double audioShiftHz,
                                       double bandDial) const
 {
+    if (M3Profile::isEmcomm()) return true;   // P-51: no band edges
     const QString rigMode = !rigModeOverride.isEmpty() ? rigModeOverride
                             : m_settings.hamlibCatEnabled ? m_lastRigModeName : QString();
     M3TxBand::Span span = txAudioSpan();
@@ -201,6 +205,12 @@ bool MainWindow::confirmTxBand(const QString &what)
             m_editManualFrequency->setFocus();
             m_editManualFrequency->selectAll();
         }
+        return false;
+    }
+    if (M3Profile::isCb()) {
+        appendLog(QStringLiteral("%1 blocked: %2").arg(label, reason), M3::LogLevel::Error);
+        SessionDiagnostics::instance().record("tx.band.blocked", {{"what", label}, {"reason", "outside_cb"}, {"frequency_hz", hz}});
+        QMessageBox::warning(this, uiText("tx_blocked_title", "TX/PTT blocked"), reason);
         return false;
     }
     const QString band = M3StandardFrequencies::bandOf(hz);

@@ -66,6 +66,9 @@ public:
     static bool isCbFrequency(double dialHz);
     /// CB callsign shape: country number, club letters, member number (19ZL101, 13DKC22).
     static bool isCbCallsign(const QString &call);
+    /// Callsign accepted in the profile the program was started with: amateur callsigns, with --cb also CB callsigns,
+    /// with --emcomm any letters and digits.
+    static bool isAcceptedCall(const QString &call);
     /// PSK Reporter for a sender without an amateur callsign on 11 m: only CB callsigns, only when the operator
     /// switched "Amateur radio only" off.
     static bool cbSpotAllowed(const QString &call, bool amateurOnly) { return !amateurOnly && isCbCallsign(call); }

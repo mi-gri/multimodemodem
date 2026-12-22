@@ -321,7 +321,9 @@ void MainWindow::syncTxStageUi()
         m_lblTxStageReason->setText(showReason ? m_txStageReason : QString());
         m_lblTxStageReason->setVisible(showReason);
     }
-    if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed);
+    m_cmbTxStage->setVisible(m_settings.autoTxAllowed);
+    // The corner also carries the profile label (--cb, --emcomm), which is always shown.
+    if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed || !M3Profile::isStandard());
     // WSPR: Manual TX switches the beacon off (unless a QSY plan entry the operator armed runs it).
     if (WsprMode::isMode(mode) && stage == 0 && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() &&
         !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator)) {
@@ -361,7 +363,7 @@ void MainWindow::sendFt8TxRowFromUser(int row)
 
 void MainWindow::setAutoTxAllowedFromUi(bool on)
 {
-    if (on == m_settings.autoTxAllowed) { syncAutoModeUi(); return; }
+    if (on == m_settings.autoTxAllowed || (on && M3Profile::isEmcomm())) { syncAutoModeUi(); return; }
     if (on && !AutoModeNotice::confirm(this, [this](const QString &source) { return uiTextFromSource(QStringLiteral("text"), source); })) {
         syncAutoModeUi();
         return;
@@ -420,7 +422,7 @@ void MainWindow::endAutomaticFtActivity()
 
 void MainWindow::setAutoModeEnabledFromUi(bool on)
 {
-    if (on == m_ft8AutoModeEnabled) {
+    if (on == m_ft8AutoModeEnabled || (on && M3Profile::isEmcomm())) {
         syncAutoModeUi();
         return;
     }
@@ -459,6 +461,7 @@ void MainWindow::setAutoModeEnabledFromUi(bool on)
 
 bool MainWindow::autoTxPermitted(bool wsprBeacon) const
 {
+    if (M3Profile::isEmcomm()) return false;   // P-51: --emcomm never transmits automatically, whatever the settings say
     // Automatic transmissions (JS8 heartbeat/CQ/replies, FT Auto QSO, WSPR
     // beacon) need Auto mode, and never run while the QSY plan is on: the plan
     // switches modes unattended and must not key the rig. Manual TX stays.
@@ -1721,6 +1724,7 @@ void MainWindow::updateFt8AutoModeVisibility()
             if (child != m_lblJs8AutoModeOff) child->setEnabled(visible);
     }
     if (m_lblJs8AutoModeOff != nullptr) m_lblJs8AutoModeOff->setVisible(!visible);
+    if (m_grpJs8Auto != nullptr && M3Profile::isEmcomm()) m_grpJs8Auto->setVisible(false);
     if (!m_ft8AutoModeEnabled) m_js8TxQueue.clear();
 
     if (m_chkFt8CqRepeat != nullptr) {

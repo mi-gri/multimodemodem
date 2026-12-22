@@ -20,6 +20,7 @@ inline bool txAllowedOn(bool configured, const QStringList &txBands, const QStri
 {
     const QString b = band.trimmed().toLower();
     if (b.isEmpty()) return false;
+    if (M3Profile::isCb()) return b == M3Profile::cbBand();
     if (!configured) return true;
     return txBands.contains(b);
 }

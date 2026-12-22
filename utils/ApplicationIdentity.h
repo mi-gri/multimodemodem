@@ -27,8 +27,9 @@ inline QString windowTitle()
     // Fork name in the title bar; the version number stays MadModem's.
     // A configuration chosen with --config is named in the title bar.
     const QString config = M3Installation::activeConfig();
+    const QString profile = M3Profile::isCb() ? QStringLiteral(" — CB") : M3Profile::isEmcomm() ? QStringLiteral(" — EMCOMM") : QString();
     const QString title = QStringLiteral("%1 (%2) " M3_VERSION_STRING " — %3")
-        .arg(ProductName::longName(), ProductName::shortName(), buildLabel());
+        .arg(ProductName::longName(), ProductName::shortName(), buildLabel()) + profile;
     return config.isEmpty() ? title
                             : title + QStringLiteral(" — [%1]").arg(M3Installation::configLabel(config));
 }

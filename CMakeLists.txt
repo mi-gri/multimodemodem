@@ -729,6 +729,9 @@ add_executable(MultiModeModem
     dialogs/AppSettingsDialog.cpp
     dialogs/AutoModeNoticeDialog.cpp
     dialogs/ConfigChooserDialog.cpp
+    dialogs/ProfileNoticeDialog.cpp
+    dialogs/ProfileNoticeDialog.h
+    utils/OperatingProfile.h
     dialogs/ConfigChooserDialog.h
     dialogs/AutoModeNoticeDialog.h
     dialogs/AudioSettingsDialog.ui

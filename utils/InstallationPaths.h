@@ -6,6 +6,8 @@
 #include <QLockFile>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QSettings>
+#include "OperatingProfile.h"
 
 namespace M3Installation {
 inline bool isManaged(const QString &executableDir = QCoreApplication::applicationDirPath())
@@ -61,11 +63,35 @@ inline void restrictToOwner(const QString &file)
 
 // Folder of the settings files. M3_CONFIG_DIR overrides it (the tests use
 // this so they never touch the operator's settings).
-inline QString configDirectory()
+inline QString baseConfigDirectory()
 {
     const QString overrideDir = qEnvironmentVariable("M3_CONFIG_DIR");
     if (!overrideDir.isEmpty()) return overrideDir;
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+}
+
+// --cb: the CB configurations live in their own subfolder, so the start menu and --config NAME only ever see the
+// configurations of the profile the program was started with.
+inline QString cbConfigDirectory() { return QDir(baseConfigDirectory()).filePath(QStringLiteral("cb")); }
+inline QString configDirectory() { return M3Profile::isCb() ? cbConfigDirectory() : baseConfigDirectory(); }
+
+// --emcomm: the private working copy of the configuration (deleted at the end); empty otherwise.
+inline QString &sessionSettingsFile()
+{
+    static QString file;
+    return file;
+}
+
+// A CB configuration is marked in the file itself, so one given as a path is recognised too.
+inline bool isCbConfigFile(const QString &file)
+{
+    return QFileInfo::exists(file) &&
+           QSettings(file, QSettings::IniFormat).value(QStringLiteral("Profile/kind")).toString() == QLatin1String("cb");
+}
+inline void markCbConfigFile(const QString &file)
+{
+    QDir().mkpath(QFileInfo(file).absolutePath());
+    QSettings(file, QSettings::IniFormat).setValue(QStringLiteral("Profile/kind"), QStringLiteral("cb"));
 }
 
 // The configuration chosen with --config; empty = the default configuration.
@@ -155,6 +181,7 @@ inline QString defaultSettingsFile(const QString &executableDir, const QString &
     const QString target = QDir(configDir).filePath(QStringLiteral("settings") + configExtension());
     if (QFileInfo::exists(target)) { cleanLegacyInstanceLock(target); return target; }
     if (migrateLegacyConfig(target)) return target;
+    if (M3Profile::isCb()) return target;   // a CB configuration never starts from amateur settings
     const QString legacy = userFile(executableDir, configDir, QStringLiteral("settings") + legacyConfigExtension());
     if (QFileInfo(legacy).absoluteFilePath() == QFileInfo(QDir(configDir).filePath(QStringLiteral("settings") + legacyConfigExtension())).absoluteFilePath()
         && migrateLegacyConfig(target))
@@ -193,6 +220,29 @@ inline QString settingsFileFor(const QString &executableDir, const QString &conf
     return file;
 }
 
+enum class ConfigConflict { None, NeedsCb, NotCb };
+
+// --config and --cb must match: a CB configuration only starts with --cb and an amateur one only without it.
+// Checked before settingsFileFor(), which creates a missing configuration.
+inline ConfigConflict configConflict(const QString &config)
+{
+    if (config.isEmpty()) return ConfigConflict::None;
+    if (isConfigFileArgument(config)) {
+        const QString file = QFileInfo(config).absoluteFilePath();
+        if (!QFileInfo::exists(file)) return ConfigConflict::None;
+        const bool cb = isCbConfigFile(file);
+        if (cb == M3Profile::isCb()) return ConfigConflict::None;
+        return cb ? ConfigConflict::NeedsCb : ConfigConflict::NotCb;
+    }
+    const QString name = QStringLiteral("configs/") + config;
+    const auto exists = [&name](const QString &dir) {
+        return QFileInfo::exists(QDir(dir).filePath(name + configExtension())) || QFileInfo::exists(QDir(dir).filePath(name + legacyConfigExtension()));
+    };
+    if (exists(configDirectory())) return ConfigConflict::None;
+    if (M3Profile::isCb()) return exists(baseConfigDirectory()) ? ConfigConflict::NotCb : ConfigConflict::None;
+    return exists(cbConfigDirectory()) ? ConfigConflict::NeedsCb : ConfigConflict::None;
+}
+
 inline void adoptUpstreamUserData()
 {
     // m³'s own settings next to the program (portable builds, older versions)
@@ -215,6 +265,7 @@ inline void adoptUpstreamUserData()
 // ~/.config/MultiModeModem), for installed and portable builds alike.
 inline QString settingsFilePath()
 {
+    if (!sessionSettingsFile().isEmpty()) return sessionSettingsFile();
     return settingsFileFor(QCoreApplication::applicationDirPath(), configDirectory(), activeConfig());
 }
 }

@@ -214,7 +214,7 @@ void MainWindow::spotFt8ToPskReporter(const Ft8RxDecoder::Decode &decode, const 
 bool MainWindow::reportPskSpot(const QString &call, const QString &grid, double audioHz, const QString &mode,
                                int snrDb, bool hasSnr, bool requireGrid)
 {
-    if (!m_settings.pskReporterEnabled || m_offlineAnalysisActive || m_txRunning) return false;
+    if (!m_settings.pskReporterEnabled || M3Profile::isEmcomm() || m_offlineAnalysisActive || m_txRunning) return false;
     // After a QSY the decodes of the last old-band slot arrive with the new dial
     // frequency: nothing is reported until they are through (notePskDialChange).
     if (QDateTime::currentMSecsSinceEpoch() < m_pskHoldUntilMs) return false;
@@ -227,7 +227,7 @@ bool MainWindow::reportPskSpot(const QString &call, const QString &grid, double 
     if (!PskReport::isReportable(station, locator, frequencyHz, myCall, requireGrid)) return false;
     // B 22.12. (P-50): JS8 on 11 m also shows CB callsigns. They are reported only when "Amateur radio only" is off;
     // the DXCC lookup does not decide here (1AT5 would match the prefix 1A).
-    if (Js8Mode::isMode(mode) && Js8Message::isCbFrequency(m_lastRxDialHz) && !Js8Message::isPlausibleAmateurCall(station)) {
+    if ((Js8Mode::isMode(mode) || M3Profile::isCb()) && Js8Message::isCbFrequency(m_lastRxDialHz) && !Js8Message::isPlausibleAmateurCall(station)) {
         if (!Js8Message::cbSpotAllowed(station, m_settings.pskReporterAmateurOnly)) return false;
     } else if (!CtyCountryFile::instance().lookupCallsign(station).valid) {
         return false;
