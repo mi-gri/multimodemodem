@@ -66,6 +66,9 @@ public:
     static bool isCbFrequency(double dialHz);
     /// CB callsign shape: country number, club letters, member number (19ZL101, 13DKC22).
     static bool isCbCallsign(const QString &call);
+    /// PSK Reporter for a sender without an amateur callsign on 11 m: only CB callsigns, only when the operator
+    /// switched "Amateur radio only" off.
+    static bool cbSpotAllowed(const QString &call, bool amateurOnly) { return !amateurOnly && isCbCallsign(call); }
     /// Is the text exactly a known DXCC prefix ("VP2E")? Set by the application (cty.csv); used by
     /// isPlausibleAmateurCall() when several parts of a compound call look like a callsign.
     using DxccPrefixLookup = bool (*)(const QString &prefix);

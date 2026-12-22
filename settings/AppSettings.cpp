@@ -233,6 +233,7 @@ void AppSettings::load(const QString &path)
     if (logbookUdpServer.isEmpty()) logbookUdpServer = QStringLiteral("127.0.0.1");
     logbookUdpPort = qBound(1, settings.value("Logbook/udpPort", logbookUdpPort).toInt(), 65535);
     pskReporterEnabled = settings.value("PskReporter/enabled", pskReporterEnabled).toBool();
+    pskReporterAmateurOnly = settings.value("PskReporter/amateurOnly", pskReporterAmateurOnly).toBool();
     logbookVisibleFieldsConfigured = settings.value("Logbook/visibleFieldsConfigured", logbookVisibleFieldsConfigured).toBool();
     logbookVisibleFields = settings.value("Logbook/visibleFields", logbookVisibleFields).toStringList();
     for (QString &field : logbookVisibleFields) { field = field.trimmed().toUpper(); }
@@ -942,6 +943,7 @@ bool AppSettings::save(const QString &targetPath) const
     settings.setValue("Logbook/udpServer", logbookUdpServer.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : logbookUdpServer.trimmed());
     settings.setValue("Logbook/udpPort", qBound(1, logbookUdpPort, 65535));
     settings.setValue("PskReporter/enabled", pskReporterEnabled);
+    settings.setValue("PskReporter/amateurOnly", pskReporterAmateurOnly);
     settings.setValue("Logbook/visibleFieldsConfigured", logbookVisibleFieldsConfigured);
     settings.setValue("Logbook/visibleFields", logbookVisibleFields);
     settings.setValue("Display/waterfallColorScalePercent", waterfallColorScalePercent);
