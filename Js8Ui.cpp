@@ -776,7 +776,9 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
         return !c.isEmpty() && !c.startsWith(QLatin1Char('@')) && !c.contains(QStringLiteral("....")) &&
                !Js8Message::isPlausibleAmateurCall(c);
     };
-    if (implausible(decode.from) || implausible(decode.to)) {
+    // B 22.12. (P-50): on 11 m CB callsigns (19ZL101) are no amateur callsigns either; there such frames are shown.
+    // Outside the amateur bands nothing is sent automatically (autoTxPermitted), whoever is heard.
+    if (!Js8Message::isCbFrequency(m_lastRxDialHz) && (implausible(decode.from) || implausible(decode.to))) {
         appendLog(QStringLiteral("JS8 frame dropped (no valid callsign): %1 dB Freq %2 Hz: %3")
                       .arg(decode.snrDb).arg(qRound(decode.frequencyHz)).arg(decode.text.trimmed()));
         SessionDiagnostics::instance().record("js8.decode.dropped", {{"text", decode.text}, {"from", decode.from},
@@ -935,7 +937,9 @@ QStringList MainWindow::js8RecentCalls() const
         if (h.utc.isValid() && h.utc.msecsTo(now) <= kJs8HeardAgingMs) rows << h;
     std::sort(rows.begin(), rows.end(), [](const Js8Heard &l, const Js8Heard &r) { return l.utc > r.utc; });
     QStringList calls;
-    for (const Js8Heard &h : rows) calls << h.call;
+    // For the automatic HEARING answer: CB callsigns heard on 11 m are not sent (the list survives a band change).
+    for (const Js8Heard &h : rows)
+        if (Js8Message::isPlausibleAmateurCall(h.call)) calls << h.call;
     return calls;
 }
 
@@ -965,10 +969,12 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         ctx.heartbeatAck = false;
         appendLog(QStringLiteral("JS8: no automatic reply to %1 (no valid callsign).").arg(command.from));
     }
+    bool senderBlocked = false;
     if ((ctx.autoReply || ctx.heartbeatAck) && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
         const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
         if (!blockReason.isEmpty()) {
+            senderBlocked = true;
             ctx.autoReply = false;
             ctx.heartbeatAck = false;
             static QString lastBlocked;
@@ -991,6 +997,8 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     ctx.lastTx = m_js8LastTxText;
     ctx.inbox = &m_js8Inbox;
     ctx.dialHz = m_lastRigFrequencyHz;
+    // "QUERY MSG id" would take the stored message out of the inbox although the answer is not sent.
+    if (senderBlocked && command.command == QStringLiteral(" QUERY")) return;
     const Js8ReplyAction action = Js8AutoReply::process(command, ctx);
 
     if (!action.note.isEmpty()) appendLog(action.note);
@@ -1007,6 +1015,9 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     const bool hbReply = action.lowPriority;   // heartbeat acknowledgement / broadcast answer
     const bool automatic = hbReply ? js8Stage >= 2 : (js8Stage >= 3 && m_chkJs8Auto != nullptr && m_chkJs8Auto->isChecked());
     if (automatic && !m_js8WatchdogTripped) {
+        // P-50, B 22.12.: directed commands (SNR?, INFO?, MSG ...) of a blocked station or of a sender without an
+        // amateur callsign get no automatic answer either (the checks above only cover heartbeats and @ALLCALL).
+        if (senderBlocked || !Js8Message::isPlausibleAmateurCall(command.from)) return;
         const bool broadcast = action.allCall || action.lowPriority;
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
         if (broadcast) {
