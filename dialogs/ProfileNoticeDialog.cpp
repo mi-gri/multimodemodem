@@ -35,23 +35,32 @@ QDialog *create(QWidget *parent)
     layout->setContentsMargins(24, 20, 24, 18);
     layout->setSpacing(14);
     auto *title = new QLabel(dialog->windowTitle(), dialog);
-    QFont font = title->font();
-    if (font.pointSizeF() > 0) font.setPointSizeF(font.pointSizeF() * 1.6);
-    font.setBold(true);
-    title->setFont(font);
+    // B 22.12.: clearly larger than the interface font, and bold.
+    const auto enlarged = [dialog](double factor, bool bold) {
+        QFont font = dialog->font();
+        if (font.pointSizeF() > 0) font.setPointSizeF(font.pointSizeF() * factor);
+        else font.setPixelSize(qRound(font.pixelSize() * factor));
+        font.setBold(bold);
+        return font;
+    };
+    title->setFont(enlarged(2.0, true));
     layout->addWidget(title);
     auto *text = new QLabel(emcomm
         ? uiText("emcomm_notice", "This mode allows transmitting on all frequencies. Use it only for emergency and disaster communications.\n\nAutomatic transmissions are switched off. Changes to the settings are not saved.")
         : uiText("cb_notice", "CB mode: data transmissions and especially beacons are regulated differently in every country and are not allowed everywhere. You are responsible for how you use m³."), dialog);
     text->setObjectName(QStringLiteral("profileNoticeText"));
     text->setWordWrap(true);
-    text->setMinimumWidth(520);
+    text->setFont(enlarged(1.5, true));
+    text->setFixedWidth(780);
+    text->setMinimumHeight(text->heightForWidth(780));   // the whole text, whatever the language
     layout->addWidget(text);
     auto *buttons = new QDialogButtonBox(dialog);
     QPushButton *ok = buttons->addButton(uiText("profile_notice_confirm", "Understood, start"), QDialogButtonBox::AcceptRole);
     ok->setObjectName(QStringLiteral("profileNoticeConfirm"));
     QPushButton *cancel = buttons->addButton(uiText("profile_notice_cancel", "Quit"), QDialogButtonBox::RejectRole);
     cancel->setObjectName(QStringLiteral("profileNoticeCancel"));
+    ok->setFont(enlarged(1.25, false));
+    cancel->setFont(enlarged(1.25, false));
     ok->setAutoDefault(false);
     cancel->setDefault(true);   // Enter alone never confirms
     QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
