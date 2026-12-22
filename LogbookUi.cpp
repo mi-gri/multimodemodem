@@ -225,7 +225,9 @@ bool MainWindow::reportPskSpot(const QString &call, const QString &grid, double 
     const QString station = AdifLogbook::normalizeCallsign(call);
     const QString locator = grid.trimmed().toUpper();
     if (!PskReport::isReportable(station, locator, frequencyHz, myCall, requireGrid)) return false;
-    if (!CtyCountryFile::instance().lookupCallsign(station).valid) return false;
+    // B 22.12. (P-50): CB callsigns received in JS8 on 11 m have no DXCC entity but are reported too.
+    const bool cbSpot = Js8Mode::isMode(mode) && Js8Message::isCbFrequency(m_lastRxDialHz) && Js8Message::isCbCallsign(station);
+    if (!cbSpot && !CtyCountryFile::instance().lookupCallsign(station).valid) return false;
     if (m_pskReporter == nullptr) m_pskReporter = new PskReporter(this);
     m_pskReporter->setLocalStation({myCall, myGrid, m_settings.antennaForBand(bandFromFrequencyHz(double(frequencyHz))),
         QStringLiteral("%1 %2 build %3").arg(ProductName::longName(), QStringLiteral(M3_VERSION_STRING),

@@ -124,6 +124,17 @@ bool Js8Message::isPlausibleAmateurCall(const QString &call)
     return calls == 1;
 }
 
+bool Js8Message::isCbFrequency(double dialHz)
+{
+    return dialHz >= 26565000.0 && dialHz <= 27405000.0;
+}
+
+bool Js8Message::isCbCallsign(const QString &call)
+{
+    static const QRegularExpression cb(QStringLiteral("^[0-9]{1,3}[A-Z]{1,4}[0-9]{1,4}$"));
+    return cb.match(call.trimmed().toUpper()).hasMatch();
+}
+
 void Js8Message::setDxccPrefixLookup(DxccPrefixLookup lookup)
 {
     dxccPrefixLookup.store(lookup);

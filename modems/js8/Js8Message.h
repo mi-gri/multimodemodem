@@ -62,6 +62,10 @@ public:
     /// DL1ABC/P): a prefix, a district digit, a suffix.  JS8's own check also
     /// takes noise like "7ZWEZV/2RH", which false decodes produce.
     static bool isPlausibleAmateurCall(const QString &call);
+    /// 11 m CB: dial frequency within the German CB channels (26.565-27.405 MHz).
+    static bool isCbFrequency(double dialHz);
+    /// CB callsign shape: country number, club letters, member number (19ZL101, 13DKC22).
+    static bool isCbCallsign(const QString &call);
     /// Is the text exactly a known DXCC prefix ("VP2E")? Set by the application (cty.csv); used by
     /// isPlausibleAmateurCall() when several parts of a compound call look like a callsign.
     using DxccPrefixLookup = bool (*)(const QString &prefix);

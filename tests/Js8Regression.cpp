@@ -621,6 +621,13 @@ int main(int argc, char **argv)
         check(Js8Message::isPlausibleAmateurCall(ok), std::string("plausible callsign ") + ok);
     for (const char *bad : {"7ZWEZV/2RH", "7ZWEZV", "ABCDEF", "123456", "Q", "DL1ABC1", "C7P/YA199/", "C7P/YA199", "/DL1ABC", "DL1ABC/", "DL1ABC//P", "/", "12/34", "A/B/C/DL1ABC", "K1A/DL2XYZ", "DL1ABC/OE3WCR", "VP2E/VK9X", "DL1A/DL2XYZ"})
         check(!Js8Message::isPlausibleAmateurCall(bad), std::string("implausible callsign ") + bad);
+    check(!Js8Message::isPlausibleAmateurCall("19ZL101"), "CB callsign is no amateur callsign");
+    for (const char *cb : {"19ZL101", "13DKC22", "1AT5"}) check(Js8Message::isCbCallsign(cb), std::string("CB callsign ") + cb);
+    for (const char *no : {"DL1ABC", "7ZWEZV/2RH", "7ZWEZV", "C7P/YA199/", "19ZL", "ZL101", ""})
+        check(!Js8Message::isCbCallsign(no), std::string("no CB callsign ") + no);
+    check(Js8Message::isCbFrequency(27246000) && Js8Message::isCbFrequency(26565000) && Js8Message::isCbFrequency(27405000) &&
+              !Js8Message::isCbFrequency(28078000) && !Js8Message::isCbFrequency(24922000) && !Js8Message::isCbFrequency(0),
+          "11 m CB range");
     // Special-event call with two digits (DL75WAU): frames, relay path and base call.
     {
         const auto frames = Js8Message::buildFrames("DL75WAU", "JO30", "DL1ABC", "HELLO", Js8Mode::Submode::Normal, true);
