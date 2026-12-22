@@ -1645,7 +1645,13 @@ QWidget *AppSettingsDialog::makeLogbookPage()
     QLabel *pskInfo = new QLabel(L(QStringLiteral("Received stations are reported to pskreporter.info every five minutes, with your callsign, locator, the antenna of the band (User / station / QTH), frequency and SNR. FT8, FT4, MSK144 and Q65: stations that send their locator. JS8: every station heard. RTTY, PSK, MFSK and CW: a call sent twice after CQ or DE, without SNR. Requires CAT for the frequency.")), pskGroup);
     pskInfo->setWordWrap(true);
     pskInfo->setStyleSheet(QStringLiteral("color: palette(mid);"));
-    pskGrid->addWidget(pskInfo, 1, 0, 1, 2);
+    pskGrid->addWidget(pskInfo, 2, 0, 1, 2);
+    m_chkPskReporterAmateurOnly = new QCheckBox(L(QStringLiteral("Amateur radio only (no CB callsigns)")), pskGroup);
+    m_chkPskReporterAmateurOnly->setToolTip(L(QStringLiteral("Off: CB callsigns heard in JS8 on the 11 m band are reported too.")));
+    m_chkPskReporterAmateurOnly->setChecked(m_initialSettings.pskReporterAmateurOnly);
+    m_chkPskReporterAmateurOnly->setEnabled(m_chkPskReporterEnabled->isChecked());
+    connect(m_chkPskReporterEnabled, &QCheckBox::toggled, m_chkPskReporterAmateurOnly, &QWidget::setEnabled);
+    pskGrid->addWidget(m_chkPskReporterAmateurOnly, 1, 0, 1, 2);
     layout->addWidget(pskGroup);
 
     // QRZ.com account (callsign lookup) belongs with the logbook services.
@@ -3053,6 +3059,7 @@ void AppSettingsDialog::collectSettings()
         merged.logbookUdpEnabled = m_chkLogbookUdpEnabled->isChecked();
     }
     if (m_chkPskReporterEnabled != nullptr) merged.pskReporterEnabled = m_chkPskReporterEnabled->isChecked();
+    if (m_chkPskReporterAmateurOnly != nullptr) merged.pskReporterAmateurOnly = m_chkPskReporterAmateurOnly->isChecked();
     if (m_chkWavelogEnabled != nullptr) {
         merged.wavelogEnabled = m_chkWavelogEnabled->isChecked();
         merged.wavelogUrl = m_editWavelogUrl->text().trimmed();

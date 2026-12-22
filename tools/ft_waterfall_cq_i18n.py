@@ -189,6 +189,16 @@ SOURCES.update({k:dict(zip(LANGS,v)) for k,v in {
   'Report received stations to PSK Reporter','Segnala a PSK Reporter le stazioni ricevute',
   'Signaler à PSK Reporter les stations reçues','Empfangene Stationen an PSK Reporter melden',
   'Rapporter mottatte stasjoner til PSK Reporter','Hlásit přijaté stanice do PSK Reporteru'),
+ 'Amateur radio only (no CB callsigns)':(
+  'Amateur radio only (no CB callsigns)','Solo radioamatori (nessun nominativo CB)','Radioamateurs uniquement (pas d’indicatifs CB)',
+  'Nur Amateurfunk (keine CB-Rufzeichen)','Bare amatørradio (ingen CB-kallesignaler)','Pouze amatérské rádio (žádné značky CB)'),
+ 'Off: CB callsigns heard in JS8 on the 11 m band are reported too.':(
+  'Off: CB callsigns heard in JS8 on the 11 m band are reported too.',
+  'Disattivato: vengono segnalati anche i nominativi CB ricevuti in JS8 sulla banda degli 11 m.',
+  'Désactivé : les indicatifs CB reçus en JS8 sur la bande des 11 m sont aussi signalés.',
+  'Aus: Auch CB-Rufzeichen, die in JS8 auf dem 11-m-Band empfangen werden, werden gemeldet.',
+  'Av: CB-kallesignaler mottatt i JS8 på 11 m-båndet rapporteres også.',
+  'Vypnuto: hlásí se i značky CB přijaté v JS8 v pásmu 11 m.'),
  'Received stations are reported to pskreporter.info every five minutes, with your callsign, locator, the antenna of the band (User / station / QTH), frequency and SNR. FT8, FT4, MSK144 and Q65: stations that send their locator. JS8: every station heard. RTTY, PSK, MFSK and CW: a call sent twice after CQ or DE, without SNR. Requires CAT for the frequency.':(
   'Received stations are reported to pskreporter.info every five minutes, with your callsign, locator, the antenna of the band (User / station / QTH), frequency and SNR. FT8, FT4, MSK144 and Q65: stations that send their locator. JS8: every station heard. RTTY, PSK, MFSK and CW: a call sent twice after CQ or DE, without SNR. Requires CAT for the frequency.',
   'Le stazioni ricevute vengono segnalate a pskreporter.info ogni cinque minuti, con nominativo, locatore, antenna della banda (Utente / stazione / QTH), frequenza e SNR. FT8, FT4, MSK144 e Q65: stazioni che inviano il locatore. JS8: ogni stazione ascoltata. RTTY, PSK, MFSK e CW: un nominativo inviato due volte dopo CQ o DE, senza SNR. Serve il CAT per la frequenza.',

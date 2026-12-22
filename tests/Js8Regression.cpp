@@ -628,6 +628,9 @@ int main(int argc, char **argv)
     check(Js8Message::isCbFrequency(27246000) && Js8Message::isCbFrequency(26565000) && Js8Message::isCbFrequency(27405000) &&
               !Js8Message::isCbFrequency(28078000) && !Js8Message::isCbFrequency(24922000) && !Js8Message::isCbFrequency(0),
           "11 m CB range");
+    check(!Js8Message::cbSpotAllowed("19ZL101", true) && Js8Message::cbSpotAllowed("19ZL101", false) &&
+              !Js8Message::cbSpotAllowed("7ZWEZV", false), "CB spots only with \"Amateur radio only\" off");
+    check(AppSettings().pskReporterAmateurOnly, "PSK Reporter: amateur radio only by default");
     // Special-event call with two digits (DL75WAU): frames, relay path and base call.
     {
         const auto frames = Js8Message::buildFrames("DL75WAU", "JO30", "DL1ABC", "HELLO", Js8Mode::Submode::Normal, true);

@@ -215,6 +215,7 @@ private:
     QCheckBox *m_chkCtyWeeklyUpdate = nullptr;
     QCheckBox *m_chkLogTechnicalComment = nullptr;
     QCheckBox *m_chkPskReporterEnabled = nullptr;
+    QCheckBox *m_chkPskReporterAmateurOnly = nullptr;
     QPushButton *m_btnAntennaByBand = nullptr;
     QMap<QString, QString> m_antennaByBand;
     QLineEdit *m_editLogbookUdpServer = nullptr;

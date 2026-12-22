@@ -62,6 +62,7 @@ public:
     bool logbookUdpEnabled = false;
     QString logbookUdpServer = "127.0.0.1";
     int logbookUdpPort = 2237;
+    bool pskReporterAmateurOnly = true; // off: CB callsigns heard in JS8 on 11 m are reported too (B 22.12.)
     bool pskReporterEnabled = false;   // spot received FT8/FT4 stations to pskreporter.info
     // Direct upload to Wavelog / Cloudlog (HTTP API, like WaveLogGate).
     bool wavelogEnabled = false;
