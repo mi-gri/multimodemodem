@@ -1066,6 +1066,7 @@ static bool js8DoubtfulDecode(const QString &call, int snrDb)
 {
     if (snrDb >= -24 || call.isEmpty() || call.startsWith(QLatin1Char('@')) || call.contains(QStringLiteral("....")))
         return false;
+    if (M3Profile::isCb() && Js8Message::isCbCallsign(call)) return false;   // CB callsigns often have three digits
     static const QRegularExpression manyDigits(QStringLiteral("[0-9]{3,}"));
     static const QRegularExpression shortPart(QStringLiteral("^(?:[0-9]|[A-Z]{1,2}|[A-Z0-9]*[0-9][A-Z0-9]*|QRP|QRPP)$"));
     const QStringList parts = call.trimmed().toUpper().split(QLatin1Char('/'));
