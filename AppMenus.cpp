@@ -139,6 +139,9 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QMenu>
+#include <QMenuBar>
+#include <QResizeEvent>
+#include <QLayout>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <cmath>
@@ -208,6 +211,32 @@ using namespace m3mw;
 // plus an always visible Auto mode switch in the corner.  The pages of the
 // unified Settings window are reachable directly from the menus (F2 still opens
 // the whole window).
+namespace {
+// The menu bar sizes its corner widget only when it is resized itself: a longer content (pause reason, bold stage) was
+// cut off at the right window edge. This one follows every change of its content.
+class MenuBarCorner : public QWidget
+{
+public:
+    explicit MenuBarCorner(QMenuBar *bar) : QWidget(bar), m_bar(bar) {}
+
+protected:
+    bool event(QEvent *event) override
+    {
+        const bool handled = QWidget::event(event);
+        if (event->type() == QEvent::LayoutRequest && layout() != nullptr && m_bar->isVisible() && size().width() != sizeHint().width()) {
+            QResizeEvent resized(m_bar->size(), m_bar->size());
+            QCoreApplication::sendEvent(m_bar, &resized);
+        }
+        if ((event->type() == QEvent::LayoutRequest || event->type() == QEvent::Resize) && layout() != nullptr)
+            layout()->setGeometry(rect());
+        return handled;
+    }
+
+private:
+    QMenuBar *m_bar;
+};
+} // namespace
+
 void MainWindow::rebuildMenuBar()
 {
     if (m_menuStation != nullptr || ui == nullptr || ui->menubar == nullptr) return;
@@ -284,7 +313,7 @@ void MainWindow::rebuildMenuBar()
 
     // TX design 16.12.: the TX stage selector (Manual TX / Auto 1 ...) replaces the Auto button; shown only with Auto TX
     // allowed in Settings. An Auto stage: orange background, readable in light and dark themes.
-    m_txStageCorner = new QWidget(bar);
+    m_txStageCorner = new MenuBarCorner(bar);
     m_txStageCorner->setObjectName(QStringLiteral("txStageCorner"));
     auto *cornerLayout = new QHBoxLayout(m_txStageCorner);
     cornerLayout->setContentsMargins(0, 0, 4, 0);
