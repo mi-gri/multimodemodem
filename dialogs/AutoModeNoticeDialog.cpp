@@ -4,6 +4,7 @@
 #include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFont>
 #include <QLabel>
 #include <QPushButton>
 #include <QStyle>
@@ -20,6 +21,12 @@ bool confirm(QWidget *parent, const std::function<QString(const QString &)> &tra
     dialog.setObjectName(QStringLiteral("autoModeNoticeDialog"));
     dialog.setWindowTitle(L(QStringLiteral("Enable Auto mode")));
     dialog.setModal(true);
+    {   // B 22.12.: somewhat larger than the interface font
+        QFont font = dialog.font();
+        if (font.pointSizeF() > 0) font.setPointSizeF(font.pointSizeF() * 1.25);
+        else font.setPixelSize(qRound(font.pixelSize() * 1.25));
+        dialog.setFont(font);
+    }
     auto *layout = new QVBoxLayout(&dialog);
 
     auto *top = new QHBoxLayout();
@@ -68,7 +75,7 @@ bool confirm(QWidget *parent, const std::function<QString(const QString &)> &tra
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     layout->addWidget(buttons);
     layout->activate();
-    const int initialWidth = qMax(600, layout->minimumSize().width());
+    const int initialWidth = qMax(860, layout->minimumSize().width());
     dialog.resize(initialWidth, layout->totalHeightForWidth(initialWidth));
 
     return dialog.exec() == QDialog::Accepted && understood->isChecked();
