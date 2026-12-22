@@ -2,8 +2,6 @@
 // Split off mainwindow.cpp unchanged (refactoring of mainwindow.cpp, see tools/mainwindow_split.py).
 
 #include <chrono>
-#include <QMenuBar>
-#include <QResizeEvent>
 #include <QScopedValueRollback>
 #include <QTimeZone>
 #include "utils/ButtonFeedback.h"
@@ -325,22 +323,7 @@ void MainWindow::syncTxStageUi()
     }
     m_cmbTxStage->setVisible(m_settings.autoTxAllowed);
     // The corner also carries the profile label (--cb, --emcomm), which is always shown.
-    if (m_txStageCorner != nullptr) {
-        m_txStageCorner->setVisible(m_settings.autoTxAllowed || !M3Profile::isStandard());
-        // The menu bar sizes its corner only when it is resized itself: a longer content (pause reason, bold stage) was
-        // cut off at the right window edge. Once more from the event loop: the list's new font counts only then.
-        const auto fitCorner = [this]() {
-            auto *bar = qobject_cast<QMenuBar *>(m_txStageCorner->parentWidget());
-            if (bar == nullptr || !bar->isVisible()) return;
-            m_cmbTxStage->updateGeometry();
-            m_txStageCorner->layout()->invalidate();
-            QResizeEvent resized(bar->size(), bar->size());
-            QCoreApplication::sendEvent(bar, &resized);
-            m_txStageCorner->layout()->activate();
-        };
-        fitCorner();
-        QTimer::singleShot(0, m_txStageCorner, fitCorner);
-    }
+    if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed || !M3Profile::isStandard());
     // WSPR: Manual TX switches the beacon off (unless a QSY plan entry the operator armed runs it).
     if (WsprMode::isMode(mode) && stage == 0 && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() &&
         !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator)) {
