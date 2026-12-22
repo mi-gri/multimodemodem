@@ -241,6 +241,7 @@ void MainWindow::rebuildMenuBar()
     addPage(m_menuOperation, QStringLiteral("bands"), Page::Bands);
     addPage(m_menuOperation, QStringLiteral("frequencies"), Page::Frequencies);
     addPage(m_menuOperation, QStringLiteral("scheduler"), Page::Scheduler);
+    if (M3Profile::isEmcomm()) m_menuActions.value(QStringLiteral("scheduler"))->setVisible(false);
     m_menuOperation->addSeparator();
     m_actAutoMode = m_menuOperation->addAction(QString());
     m_actAutoMode->setCheckable(true);

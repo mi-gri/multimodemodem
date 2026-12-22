@@ -701,6 +701,7 @@ AppSettingsDialog::AppSettingsDialog(const AppSettings &settings,
     addSettingsTab(InitialPage::Frequencies, L(QStringLiteral("Frequencies")), shouldBuildNow(InitialPage::Frequencies));
     addSettingsTab(InitialPage::Bands, L(QStringLiteral("Bands")), shouldBuildNow(InitialPage::Bands));
     addSettingsTab(InitialPage::Scheduler, L(QStringLiteral("Scheduler")), shouldBuildNow(InitialPage::Scheduler));
+    if (M3Profile::isEmcomm()) m_tabs->setTabVisible(m_tabs->count() - 1, false);   // hidden, so the page numbers stay
     addSettingsTab(InitialPage::SoundCardCalibration, L(QStringLiteral("Soundcard calibration")), shouldBuildNow(InitialPage::SoundCardCalibration));
     addSettingsTab(InitialPage::Diagnostics, L(QStringLiteral("Diagnostics")), shouldBuildNow(InitialPage::Diagnostics));
 

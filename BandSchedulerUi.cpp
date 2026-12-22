@@ -319,6 +319,8 @@ void MainWindow::updateBandSchedulerTabForMode(const QString &modeName)
 
 QString MainWindow::schedulerModeGroup(const QString &modeName) const
 {
+    // B 22.12. (P-51): no QSY plan with --emcomm - no group hides its panel and keeps every entry from running.
+    if (M3Profile::isEmcomm()) return QString();
     // Every mode with a frequency-list entry (FT8 … WEFAX, WSPR) can be planned.
     return M3StandardFrequencies::listModeForName(modeName);
 }
@@ -339,6 +341,7 @@ bool MainWindow::isBandSchedulerEnabledForMode(const QString &modeName) const
 
 void MainWindow::setBandSchedulerEnabledForMode(const QString &, bool enabled)
 {
+    if (enabled && M3Profile::isEmcomm()) enabled = false;
     m_settings.schedulerEnabled = enabled;
     m_settings.schedulerQsyEnabledModes.clear();   // replaced by the master switch
     savePersistentSettings();
@@ -541,5 +544,6 @@ void MainWindow::handleBandSchedulerTick()
 
 void MainWindow::showBandSchedulerDialog()
 {
+    if (M3Profile::isEmcomm()) return;
     showAppSettingsDialogPage(AppSettingsDialog::InitialPage::Scheduler);
 }
