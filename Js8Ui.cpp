@@ -943,6 +943,8 @@ QStringList MainWindow::js8RecentCalls() const
     return calls;
 }
 
+static bool js8DoubtfulDecode(const QString &call, int snrDb);   // the grey display below
+
 void MainWindow::js8ProcessCommand(const Js8Command &command)
 {
     SessionDiagnostics::instance().record("rx.js8.command", {{"from", command.from}, {"to", command.to},
@@ -970,6 +972,16 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         appendLog(QStringLiteral("JS8: no automatic reply to %1 (no valid callsign).").arg(command.from));
     }
     bool senderBlocked = false;
+    // B 22.12. (P-50, KWY/A9803E): a sender shown grey is never answered automatically. The lists show the SNR of the
+    // last frame, a command carries that of its first one: the weaker of both counts.
+    int weakestSnr = command.snrDb;
+    if (const auto heard = m_js8Heard.constFind(command.from); heard != m_js8Heard.constEnd()) weakestSnr = qMin(weakestSnr, heard->snrDb);
+    if ((ctx.autoReply || ctx.heartbeatAck) && js8DoubtfulDecode(command.from, weakestSnr)) {
+        senderBlocked = true;
+        ctx.autoReply = false;
+        ctx.heartbeatAck = false;
+        appendLog(QStringLiteral("JS8: no automatic reply to %1 (weak frame with an unusual callsign).").arg(command.from));
+    }
     if ((ctx.autoReply || ctx.heartbeatAck) && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
         const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
@@ -1049,7 +1061,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
 
 // B 21.12. (P-50): a weak frame whose sender passes the callsign check but looks unusual - three or more digits in
 // the call ("YY773U") or a prefix/suffix that is neither a digit, one or two letters, a prefix with a digit (VK2, KH6)
-// nor a common suffix ("/FSV") - is probably a false decode. It stays in the lists, shown grey; nothing else changes.
+// nor a common suffix ("/FSV") - is probably a false decode. It stays in the lists, shown grey, and is never answered automatically (B 22.12.).
 static bool js8DoubtfulDecode(const QString &call, int snrDb)
 {
     if (snrDb >= -24 || call.isEmpty() || call.startsWith(QLatin1Char('@')) || call.contains(QStringLiteral("....")))
