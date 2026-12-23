@@ -17,6 +17,7 @@
 #include <QItemSelectionModel>
 #include <QCheckBox>
 #include <QInputDialog>
+#include <QShortcut>
 #include <QRegularExpression>
 #include "modems/ft8/FtWaitList.h"
 #include <QSignalBlocker>
@@ -103,6 +104,11 @@ void MainWindow::addSelectedFtCqsToWorkList()
     appendLog(uiText("ft_queue_added_calls_log","FT queue: %1 station(s) added; %2 entries. Adding does not start TX.").arg(added).arg(m_workQueue.size()));
     refreshFtCqWorkListUi();showFtCqWorkList();
 }
+void MainWindow::toggleFtCqWorkList()
+{
+    if(m_ftCqDialog && m_ftCqDialog->isVisible() && !m_ftCqDialog->isMinimized()) m_ftCqDialog->hide();
+    else showFtCqWorkList();
+}
 void MainWindow::showFtCqWorkList()
 {
     if(!m_ftCqDialog){
@@ -142,6 +148,8 @@ void MainWindow::showFtCqWorkList()
         connect(m_ftCqTable, &QTableWidget::itemSelectionChanged, this, &MainWindow::updateFtQueueWantedUi);
         buttons->addWidget(next);buttons->addWidget(keep);buttons->addWidget(wait);buttons->addWidget(remove);buttons->addWidget(clear);buttons->addWidget(add);buttons->addStretch();buttons->addWidget(close);layout->addLayout(buttons);
         connect(close,&QPushButton::clicked,m_ftCqDialog,&QDialog::hide);
+        auto *closeKey=new QShortcut(QKeySequence(Qt::Key_F3),m_ftCqDialog);closeKey->setAutoRepeat(false);
+        connect(closeKey,&QShortcut::activated,m_ftCqDialog,&QDialog::hide);
         connect(add,&QPushButton::clicked,this,&MainWindow::addSelectedFtCqsToWorkList);
         connect(next,&QPushButton::clicked,this,[this]{
             const auto rows=m_ftCqTable->selectionModel()->selectedRows();

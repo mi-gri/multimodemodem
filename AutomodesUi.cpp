@@ -55,6 +55,15 @@ void MainWindow::buildAutomodesMenu()
     QAction *queue = m_menuAutomodes->addAction(QString());
     queue->setObjectName(QStringLiteral("automodesQueue"));
     connect(queue, &QAction::triggered, this, &MainWindow::showFtCqWorkList);
+    // P-54: F3 opens and closes the queue. An own action on the main window, so that the menu entry still only opens
+    // it and the key also works where the menu is hidden. The queue window has the same key (showFtCqWorkList).
+    auto *queueKey = new QAction(this);
+    queueKey->setObjectName(QStringLiteral("ftQueueToggleKey"));
+    queueKey->setShortcut(QKeySequence(Qt::Key_F3));
+    queueKey->setShortcutContext(Qt::WindowShortcut);
+    queueKey->setAutoRepeat(false);
+    addAction(queueKey);
+    connect(queueKey, &QAction::triggered, this, &MainWindow::toggleFtCqWorkList);
     QAction *open = m_menuAutomodes->addAction(QString());
     open->setObjectName(QStringLiteral("automodesOpen"));
     connect(open, &QAction::triggered, this, &MainWindow::showAutomodesDialog);
@@ -319,7 +328,8 @@ void MainWindow::refreshAutomodesDialog()
         m_menuAutomodes->setTitle(uiText("menu_automodes", "Automodes"));
         for (QAction *action : m_menuAutomodes->actions()) {
             if (action->objectName() == QLatin1String("automodesQueue")) {
-                action->setText(uiText("automodes_queue", "FT queue ..."));
+                action->setText(uiText("automodes_queue", "FT queue ...") + QLatin1Char('\t') +
+                                QKeySequence(Qt::Key_F3).toString(QKeySequence::NativeText));
                 continue;
             }
             if (action->objectName() == QLatin1String("automodesOpen")) {

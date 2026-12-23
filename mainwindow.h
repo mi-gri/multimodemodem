@@ -962,6 +962,7 @@ private slots:
     void applyFt8DecodeFilterToRow(int row);
     void applyFt8DecodeFilter();
     void showFtCqWorkList();
+    void toggleFtCqWorkList();   // F3
     void refreshFtCqWorkListUi();
     void updateFtQueueWantedUi();
     void processFtCqWorkList();

@@ -769,6 +769,7 @@ void MainWindow::setupFt8Page()
     m_chkFt8CallerQueue->hide();   // lives in the Automodes dialog; the list button stays here
     controlGrid->addWidget(m_btnFt8CallerList, 0, 0);
     connect(m_btnFt8CallerList,&QPushButton::clicked,this,&MainWindow::showFt8CallerQueue);
+    m_btnFt8CallerList->setToolTip(uiText("ft_queue_open_tip", "Opens the FT queue; F3 opens and closes it. \"Add call\" or Ctrl + right click on a decode line queues a station. A double-click always selects a station for immediate TX."));
 
     m_btnFtCqAdd = new QPushButton(uiText("ft_queue_add_call", "Add call"), controlGroup);
     m_btnFtCqAdd->setObjectName(QStringLiteral("ftCqWorkListAdd"));
@@ -777,7 +778,7 @@ void MainWindow::setupFt8Page()
     m_btnFtCqList->setObjectName(QStringLiteral("ftCqWorkListOpen"));
     m_chkFtCqQueue = new QCheckBox(uiText("ft_cq_queue_enable", "Manage CQ queue"), controlGroup);
     m_chkFtCqQueue->setObjectName(QStringLiteral("ftCqQueueEnable"));
-    m_chkFtCqQueue->setToolTip(uiText("ft_queue_open_tip", "Opens the FT queue. \"Add call\" or Ctrl + right click on a decode line queues a station. A double-click always selects a station for immediate TX."));
+    m_chkFtCqQueue->setToolTip(uiText("ft_queue_open_tip", "Opens the FT queue; F3 opens and closes it. \"Add call\" or Ctrl + right click on a decode line queues a station. A double-click always selects a station for immediate TX."));
     // One queue for callers, Auto CQs and the operator's picks: "Add selected CQs" and "Queue (n)" are all that is left here.
     m_chkFtCqQueue->hide();
     m_btnFtCqList->hide();

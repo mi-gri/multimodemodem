@@ -9,6 +9,7 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   automatically; own configurations (listed and opened only with `--cb`) and own logbook; a notice at every start.
 - `--emcomm`: emergency communications. Transmits by hand on every frequency, never automatically (no Automodes, no QSY plan); any
   callsign is accepted; an orange warning at every start; the configuration is used but not changed; own logbook.
+- F3 opens and closes the FT queue window.
 - JS8 on 11 m shows CB callsigns; PSK Reporter has a switch "Amateur radio only" (on by default).
 - FT queue: "Keep" for any number of stations (they do not expire and stay after an attempt without reply; a worked kept
   station stays visible until removed); kept stations survive a restart on the same band. Valuable CQs (new DXCC, new
