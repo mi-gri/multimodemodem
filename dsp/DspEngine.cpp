@@ -73,9 +73,16 @@ void DspEngine::setTxMonitor(bool on)
     if (!on) m_rxResumingAfterTx = true;
 }
 
-void DspEngine::processTxMonitorBlock(const AudioBlock &block)
+void DspEngine::processTxMonitorBlock(const AudioBlock &block, double shiftHz)
 {
     setTxMonitor(true);
+    if (!qIsFinite(shiftHz)) shiftHz = 0.0;
+    if (shiftHz != m_txMonitorShiftHz) {
+        // One row never mixes audio of two dial shifts.
+        m_txMonitorShiftHz = shiftHz;
+        m_fifo.clear();
+        resetRowAverage();
+    }
     processAudioBlockInternal(block);
 }
 
@@ -378,8 +385,18 @@ void DspEngine::analyzeWindow(const QVector<float> &window, int sampleRate)
         dbLine.resize(m_columns);
         QVector<quint8> waterfallLine;
         waterfallLine.resize(m_columns);
+        // TX rows are drawn at their on-air offset (audio + dial shift, P-52): column F shows the audio at F - shift.
+        const double shiftHz = m_txMonitor ? m_txMonitorShiftHz : 0.0;
+        int firstShown = 0;   // columns before it lie below 0 Hz audio and stay black
         for (int x = 0; x < m_columns; ++x) {
-            dbLine[x] = 20.0 * qLn(qMax(columnMagnitude(*rowMags, x, nullptr), 1.0e-12)) / log10;
+            double audioHz = 0.0;
+            const double magnitude = magnitudeAt(*rowMags, rowMin - shiftHz, rowMax - shiftHz, x, &audioHz);
+            if (audioHz <= 0.0) {
+                dbLine[x] = -240.0;
+                firstShown = x + 1;
+            } else {
+                dbLine[x] = 20.0 * qLn(qMax(magnitude, 1.0e-12)) / log10;
+            }
         }
 
         /*
@@ -441,9 +458,9 @@ void DspEngine::analyzeWindow(const QVector<float> &window, int sampleRate)
             // A row counts as signal only if its peak stands well above its
             // own median (a tone, not silence or residue); until the first
             // such row there is no reference and the row stays black.
-            std::vector<double> sorted(dbLine.begin(), dbLine.end());
+            std::vector<double> sorted(dbLine.begin() + firstShown, dbLine.end());
             std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
-            const bool tonal = peakDb - sorted[sorted.size() / 2] > 20.0;
+            const bool tonal = !sorted.empty() && peakDb - sorted[sorted.size() / 2] > 20.0;
             if (tonal) m_txMonitorRefDb = qMax(peakDb, m_txMonitorRefDb - kTxMonitorDecayDbPerRow);
             else m_txMonitorRefDb -= kTxMonitorDecayDbPerRow;
             txBaselineDb = m_txMonitorRefDb > -1.0e8 ? m_txMonitorRefDb - kTxMonitorRangeDb : 1.0e9;

@@ -2334,7 +2334,10 @@ void MainWindow::setupProcessingConnections()
     const auto showTxMonitor = [this](const AudioBlock &block) {
         if (m_dspEngine == nullptr || !(m_txRunning || m_ftTxWorkerRunning) || ui == nullptr || ui->cmbMode == nullptr ||
             !m_settings.waterfallShowTxFor(waterfallModeKey(ui->cmbMode->currentText()))) return;
-        QMetaObject::invokeMethod(m_dspEngine, "processTxMonitorBlock", Qt::QueuedConnection, Q_ARG(AudioBlock, block));
+        // Dial shift of the running transmission, not of the TX frequency set meanwhile: the trace lies under the marker.
+        const double shiftHz = m_ftSplitPreparedForTx ? m_ftSplitPreparedShiftHz : 0;
+        QMetaObject::invokeMethod(m_dspEngine, "processTxMonitorBlock", Qt::QueuedConnection,
+                                  Q_ARG(AudioBlock, block), Q_ARG(double, shiftHz));
     };
     connect(m_txAudioEngine, &TxAudioEngine::audioBlockReady, this, showTxMonitor, Qt::QueuedConnection);
     if (m_ftTxWorker != nullptr)

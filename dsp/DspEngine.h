@@ -45,8 +45,10 @@ public slots:
      *        the RX flattening would put its baseline near the numeric floor
      *        and show every skirt saturated; TX rows show the top 22 dB
      *        below the row's peak instead.  The next RX block switches back.
+     *        shiftHz is the CAT dial shift of this transmission (split "Fake
+     *        It"/"Rig"): the row is drawn at audio + shift, under the TX marker.
      */
-    void processTxMonitorBlock(const AudioBlock &block);
+    void processTxMonitorBlock(const AudioBlock &block, double shiftHz = 0.0);
 
     /**
      * @brief Clears the internal DSP buffers.
@@ -197,6 +199,7 @@ private:
     double m_zoomMaxHz = 0.0;
     int m_maxFftSize = 65536;
     bool m_txMonitor = false;
+    double m_txMonitorShiftHz = 0.0;   // display only, TX rows only
     void setTxMonitor(bool on);
     void processAudioBlockInternal(const AudioBlock &block);
     double rowMinHz() const;
