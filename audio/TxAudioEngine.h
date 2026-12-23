@@ -147,6 +147,9 @@ private:
     quint64 m_outputGeneration = 0;
     bool m_running = false;
     bool m_finishedEmitted = false;
+    int m_gapsReported = 0;       // playback gaps already written to the log (TxGapMeter)
+    bool m_drainPending = false;  // all samples handed over, the sound server still plays its buffer
+    bool m_drained = false;       // ... and has had the time to finish it
     int m_underruns = 0;   // transient sink underruns during this transmission
     bool m_playbackStarted = false;
     int m_lastTextPosition = -1;
