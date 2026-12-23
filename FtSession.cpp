@@ -560,16 +560,21 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
             return;
         }
     }
-    if (decision.startsQso && !m_ftSession.qsoActive && !ftOperatorEngaged()) {
+    // Only a CQ or call the operator started answers everybody. A CQ of the automation (also between two CQs and
+    // shortly after the series) keeps the country/continent filter and "only wanted stations" (P-53).
+    const bool engaged = ftOperatorEngaged();
+    if (decision.startsQso && !m_ftSession.qsoActive && !(engaged && m_ftSession.operatorStarted)) {
         // Unsolicited caller: needs automatic TX, the switch "Answer calls without own
         // CQ" (Filter menu) and a country/continent that is not blocked.
         const QString blockReason = waitOnlyBlocks(parsed.senderCall) ? QStringLiteral("only wanted stations are answered")
                                                                      : ftAutoQsoFilterReason(parsed.senderCall);
         const bool answersCalls = m_settings.ftAnswerUnsolicited || m_ftServingSolicitedCaller || ftOwnActivityRecent();
-        if (!(autoStageActive() && autoTxPermitted() && m_autoPlanner.stage() != 0 && answersCalls) || !blockReason.isEmpty()) {
+        const bool mayAnswer = engaged || (autoStageActive() && autoTxPermitted() && m_autoPlanner.stage() != 0 && answersCalls);
+        if (!mayAnswer || !blockReason.isEmpty()) {
             static QString lastCaller;
-            if (lastCaller != parsed.senderCall) {
-                lastCaller = parsed.senderCall;
+            const QString callerKey = parsed.senderCall + QLatin1Char('|') + blockReason;
+            if (lastCaller != callerKey) {
+                lastCaller = callerKey;
                 appendLog(QStringLiteral("FT: the call from %1 is not answered automatically (%2).")
                               .arg(parsed.senderCall,
                                    !blockReason.isEmpty() ? blockReason
