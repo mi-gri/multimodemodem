@@ -179,6 +179,7 @@ private:
     BandSchedulerDialog *m_schedulerPage = nullptr;
     class FrequencyListEditor *m_frequencyPage = nullptr;
     class QTableWidget *m_bandsTable = nullptr;   // Band | preferred | TX allowed
+    QVector<class QCheckBox *> m_preferredModeChecks;   // quick-select row, property "modeKey"
     class QSpinBox *m_spinTuneSeconds = nullptr;
     class QCheckBox *m_chkTxSwrAbort = nullptr;
     class QDoubleSpinBox *m_spinTxSwrAbortLimit = nullptr;

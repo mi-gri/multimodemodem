@@ -3,6 +3,7 @@
 // the quick band buttons and the band order of the band selectors.
 
 #include "mainwindow.h"
+#include "widgets/QuickButtonBar.h"
 #include "ui_mainwindow.h"
 
 #include "modems/ft8/Ft8Mode.h"
@@ -17,6 +18,7 @@
 #include "modems/weatherfax/WeatherFaxDecoder.h"
 #include "modems/js8/Js8Mode.h"
 #include "modems/wspr/WsprMode.h"
+#include "modems/radiotelescope/RadioTelescopeMode.h"
 #include "rig/HamlibController.h"
 #include "runtime/SessionDiagnostics.h"
 #include "settings/AppSettings.h"
@@ -37,6 +39,7 @@
 #include <QSpinBox>
 #include <QSettings>
 #include <QToolButton>
+#include <QVBoxLayout>
 
 namespace {
 }
@@ -428,40 +431,85 @@ void MainWindow::setupManualFrequencyAndQuickBands(QGridLayout *layout, QWidget 
     });
     layout->addWidget(m_manualFrequencyWidget, 3, 0, 1, 4);
 
-    // Row 4: quick band buttons (preferred bands).
-    m_quickBandRow = new QWidget(readout);
+    // P-57 (B 23.12.): one row below the menu bar for all modes, preferred modes left, preferred bands right.
+    m_quickBandRow = new QuickButtonBar(ui->centralwidget);
     m_quickBandRow->setObjectName(QStringLiteral("quickBandRow"));
-    auto *row = new QHBoxLayout(m_quickBandRow);
-    row->setContentsMargins(0, 4, 0, 0);
-    row->setSpacing(3);
-    layout->addWidget(m_quickBandRow, 4, 0, 1, 4);
+    if (auto *central = qobject_cast<QVBoxLayout *>(ui->centralwidget->layout())) central->insertWidget(0, m_quickBandRow);
+}
+
+namespace {
+QString quickModeKey(const QString &modeName)
+{
+    return RadioTelescopeMode::isMode(modeName) ? QStringLiteral("RT") : M3StandardFrequencies::listModeForName(modeName);
+}
 }
 
 void MainWindow::rebuildQuickBandButtons()
 {
     if (m_quickBandRow == nullptr) return;
-    auto *row = qobject_cast<QHBoxLayout *>(m_quickBandRow->layout());
-    if (row == nullptr) return;
-    for (QToolButton *b : std::as_const(m_quickBandButtons)) {
-        row->removeWidget(b);
-        b->deleteLater();
-    }
-    m_quickBandButtons.clear();
-    while (row->count() > 0) delete row->takeAt(0);
-    const QStringList bands = M3BandPolicy::preferredInBandOrder(m_settings.preferredBands);
-    for (const QString &band : bands) {
+    const auto makeButton = [this](const QString &name) {
         auto *b = new QToolButton(m_quickBandRow);
-        b->setObjectName(QStringLiteral("quickBand_") + band);
+        b->setObjectName(name);
         b->setCheckable(true);
         b->setAutoRaise(false);
         b->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        connect(b, &QToolButton::clicked, this, [this, band]() { quickBandSelected(band); });
-        row->addWidget(b);
-        m_quickBandButtons.insert(band, b);
+        b->setProperty("i18nSkipSelf", true);
+        return b;
+    };
+    m_quickModeButtons.clear();
+    QVector<QToolButton *> modes;
+    for (const QString &modeName : operatingModeNames()) {
+        const QString key = quickModeKey(modeName);
+        if (!m_settings.preferredModes.contains(key)) continue;
+        QToolButton *b = makeButton(QStringLiteral("quickMode_") + key);
+        connect(b, &QToolButton::clicked, this, [this, modeName]() { quickModeSelected(modeName); });
+        m_quickModeButtons.insert(modeName, b);
+        modes << b;
     }
-    row->addStretch(1);
-    m_quickBandRow->setVisible(!bands.isEmpty());
+    m_quickBandButtons.clear();
+    QVector<QToolButton *> bands;
+    for (const QString &band : M3BandPolicy::preferredInBandOrder(m_settings.preferredBands)) {
+        QToolButton *b = makeButton(QStringLiteral("quickBand_") + band);
+        connect(b, &QToolButton::clicked, this, [this, band]() { quickBandSelected(band); });
+        m_quickBandButtons.insert(band, b);
+        bands << b;
+    }
+    m_quickBandRow->setLeft(modes);
+    m_quickBandRow->setRight(bands);
+    m_quickBandRow->setVisible(!m_quickBandRow->isEmpty());
     updateQuickBandButtons();
+}
+
+// Same way as the Mode menu, but never during a transmission (the menu would stop it).
+void MainWindow::quickModeSelected(const QString &modeName)
+{
+    if (m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning)
+        appendLog(uiText("quick_mode_tx_log", "Mode change to %1 refused: transmitting.").arg(shortModeLabel(modeName)), M3::LogLevel::Error);
+    else
+        requestModeChange(modeName);
+    updateQuickModeButtons();   // the mark follows the mode, not the click
+}
+
+void MainWindow::updateQuickModeButtons()
+{
+    if (m_quickModeButtons.isEmpty() || ui == nullptr || ui->cmbMode == nullptr) return;
+    const QString current = ui->cmbMode->currentText();
+    const bool busy = m_txRunning || m_txPreparationPending || m_ftTxWorkerRunning;
+    static const QString style = QStringLiteral(
+        "QToolButton { padding: 2px 6px; }"
+        " QToolButton:checked { border: 2px solid palette(highlight); font-weight: bold; padding: 1px 5px; }");
+    for (auto it = m_quickModeButtons.cbegin(); it != m_quickModeButtons.cend(); ++it) {
+        QToolButton *b = it.value();
+        const QString text = AppSettings::modeKeyLabel(quickModeKey(it.key()));
+        if (b->text() != text) b->setText(text);
+        if (b->styleSheet() != style) b->setStyleSheet(style);
+        b->setEnabled(!busy);
+        {
+            const QSignalBlocker block(b);
+            b->setChecked(it.key() == current);
+        }
+        b->setToolTip(uiText("quick_mode_tip", "Change to %1, like the Mode menu. Not possible while transmitting.").arg(shortModeLabel(it.key())));
+    }
 }
 
 void MainWindow::updateQuickBandButtons()
@@ -475,6 +523,7 @@ void MainWindow::updateQuickBandButtons()
             M3Ui::setSemanticRole(m_lblManualFrequencyState, confirmed ? QStringLiteral("positive") : QStringLiteral("negative"));
         }
     }
+    updateQuickModeButtons();
     if (m_quickBandButtons.isEmpty() || ui == nullptr || ui->cmbMode == nullptr) return;
     const QString mode = ui->cmbMode->currentText();
     const double dial = m_settings.hamlibCatEnabled ? m_lastRigFrequencyHz : m_manualDialHz;

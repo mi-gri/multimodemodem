@@ -89,6 +89,7 @@
 class QGroupBox;
 class SstvImageArchive;
 class QToolButton;
+class QuickButtonBar;
 class QLabel;
 class QProgressBar;
 class QPushButton;
@@ -1826,6 +1827,9 @@ private:
     bool qsyOrSetManual(double hz, const QString &reason);
     double quickBandDialHz(const QString &modeName, const QString &band) const;
     void quickBandSelected(const QString &band);
+    void quickModeSelected(const QString &modeName);
+    void updateQuickModeButtons();
+    static QStringList operatingModeNames();
     void setupManualFrequencyAndQuickBands(class QGridLayout *layout, QWidget *readout);
     void rebuildQuickBandButtons();
     void updateQuickBandButtons();
@@ -2979,7 +2983,8 @@ private:
     QWidget *m_manualFrequencyWidget = nullptr;
     QLineEdit *m_editManualFrequency = nullptr;
     QLabel *m_lblManualFrequencyState = nullptr;
-    QWidget *m_quickBandRow = nullptr;
+    QuickButtonBar *m_quickBandRow = nullptr;   // below the menu bar: preferred modes left, preferred bands right
+    QMap<QString, QToolButton *> m_quickModeButtons;   // mode name -> button
     QMap<QString, QToolButton *> m_quickBandButtons;
     double m_rigTuneTargetHz = 0.0;       // frequency shown while a readout QSY is on its way
     qint64 m_rigTuneHoldUntilMs = 0;

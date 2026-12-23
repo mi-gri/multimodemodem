@@ -50,10 +50,10 @@ struct Entry
 
 inline QStringList modes()
 {
-    return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("MSK144"),
-            QStringLiteral("Q65"), QStringLiteral("RTTY"), QStringLiteral("PSK"), QStringLiteral("MFSK"),
-            QStringLiteral("CW"), QStringLiteral("HELL"), QStringLiteral("SSTV"), QStringLiteral("WEFAX"),
-            QStringLiteral("WSPR")};
+    return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("Q65"),
+            QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("CW"), QStringLiteral("RTTY"),
+            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
+            QStringLiteral("WEFAX")};
 }
 
 /// List mode of a MultiModeModem mode name ("RTTY Text" -> "RTTY",

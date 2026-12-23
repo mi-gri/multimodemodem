@@ -551,6 +551,7 @@ add_executable(MultiModeModem
     updates/Ed25519Verify.cpp updates/Ed25519Verify.h updates/UpdateSigningKeys.h
     callsign/QrzLookupPanel.cpp callsign/QrzLookupPanel.h widgets/FrequencyScaleTicks.h
     widgets/CurrentPageStack.h
+    widgets/QuickButtonBar.h
     mainwindow.h
     mainwindow.ui
     resources.qrc

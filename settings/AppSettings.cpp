@@ -884,6 +884,10 @@ void AppSettings::load(const QString &path)
         list->removeAll(QString());
         list->removeDuplicates();
     }
+    preferredModes.clear();
+    const QStringList storedModes = settings.value("Modes/preferred").toStringList();
+    for (const QString &key : waterfallModeKeys())
+        if (storedModes.contains(key, Qt::CaseInsensitive)) preferredModes << key;
     textMacroLabels = settings.value("Text/macroLabels", textMacroLabels).toStringList();
     textMacroTexts = settings.value("Text/macroTexts", textMacroTexts).toStringList();
     normalizeTextMacros(textMacroLabels, textMacroTexts);
@@ -1296,6 +1300,7 @@ bool AppSettings::save(const QString &targetPath) const
     settings.setValue("Bands/configured", bandsConfigured);
     settings.setValue("Bands/tx", txBands);
     settings.setValue("Bands/preferred", preferredBands);
+    settings.setValue("Modes/preferred", preferredModes);
     settings.setValue("Text/macroLabels", textMacroLabels);
     settings.setValue("Text/macroTexts", textMacroTexts);
     settings.setValue("JS8/macroLabels", js8MacroLabels);
@@ -1316,10 +1321,18 @@ bool AppSettings::save(const QString &targetPath) const
 
 QStringList AppSettings::waterfallModeKeys()
 {
+    // B 23.12.: FT modes, JS8, the other operating modes, images last (M3StandardFrequencies::modes() likewise).
     return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("Q65"),
-            QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("RTTY"), QStringLiteral("PSK"),
-            QStringLiteral("MFSK"), QStringLiteral("CW"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
-            QStringLiteral("WEFAX"), QStringLiteral("RT")};
+            QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("CW"), QStringLiteral("RTTY"),
+            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("HELL"), QStringLiteral("RT"),
+            QStringLiteral("SSTV"), QStringLiteral("WEFAX")};
+}
+
+QString AppSettings::modeKeyLabel(const QString &modeKey)
+{
+    if (modeKey == QLatin1String("HELL")) return QStringLiteral("Hell");
+    if (modeKey == QLatin1String("RT")) return QStringLiteral("Radio Telescope");
+    return modeKey;
 }
 
 bool AppSettings::waterfallShowTxFor(const QString &modeKey) const

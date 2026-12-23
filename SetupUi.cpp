@@ -19,6 +19,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "widgets/QuickButtonBar.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -360,21 +361,10 @@ void MainWindow::setupUiState()
     // SSTV/RTTY/FT8 must stay canonical and must never be replaced by unrelated
     // strings harvested from filenames such as "_sstv".
     ui->cmbMode->setProperty("i18nSkipComboItems", true);
+    // MeteoFax stays the mode of a first start: it is added first and the others go before it.
     ui->cmbMode->addItem(WeatherFaxDecoder::modeName());
-    ui->cmbMode->addItem(SstvModeDefinition::modeName());
-    ui->cmbMode->addItem(RttyDecoder::modeName());
-    ui->cmbMode->addItem(Bpsk31Decoder::modeName());
-    ui->cmbMode->addItem(MfskDecoder::modeName());
-    ui->cmbMode->addItem(CwDecoder::modeName());
-    ui->cmbMode->addItem(HellschreiberDecoder::modeName());
-    ui->cmbMode->addItem(RadioTelescopeMode::modeName());
-    ui->cmbMode->addItem(Msk144Mode::modeName());
-    ui->cmbMode->addItem(Q65Mode::familyName());
-    ui->cmbMode->addItem(Js8Mode::familyName());
-    ui->cmbMode->addItem(WsprMode::modeName());
-    for (const QString &ftModeName : Ft8Mode::allModeNames()) {
-        ui->cmbMode->addItem(ftModeName);
-    }
+    for (const QString &name : operatingModeNames())
+        if (name != WeatherFaxDecoder::modeName()) ui->cmbMode->insertItem(ui->cmbMode->count() - 1, name);
 
     if (ui->grpOperation != nullptr) {
         ui->grpOperation->setVisible(false);
@@ -1824,6 +1814,17 @@ void MainWindow::updateCentralDisplayForMode(const QString &modeName)
     }
 }
 
+// Every mode in the order of all mode lists (AppSettings::waterfallModeKeys()).
+QStringList MainWindow::operatingModeNames()
+{
+    const QStringList names = Ft8Mode::allModeNames() +
+        QStringList{Js8Mode::familyName(), Q65Mode::familyName(), Msk144Mode::modeName(), WsprMode::modeName(),
+                    CwDecoder::modeName(), RttyDecoder::modeName(), Bpsk31Decoder::modeName(), MfskDecoder::modeName(),
+                    HellschreiberDecoder::modeName(), RadioTelescopeMode::modeName(), SstvModeDefinition::modeName(),
+                    WeatherFaxDecoder::modeName()};
+    return names;
+}
+
 QString MainWindow::shortModeLabel(const QString &modeName) const
 {
     if (modeName == WeatherFaxDecoder::modeName()) {
@@ -1908,21 +1909,7 @@ void MainWindow::setupModeMenu()
         });
     };
 
-    addModeAction(WeatherFaxDecoder::modeName());
-    addModeAction(SstvModeDefinition::modeName());
-    addModeAction(RttyDecoder::modeName());
-    addModeAction(Bpsk31Decoder::modeName());
-    addModeAction(MfskDecoder::modeName());
-    addModeAction(CwDecoder::modeName());
-    addModeAction(HellschreiberDecoder::modeName());
-    addModeAction(RadioTelescopeMode::modeName());
-    addModeAction(Msk144Mode::modeName());
-    addModeAction(Q65Mode::familyName());
-    addModeAction(Js8Mode::familyName());
-    addModeAction(WsprMode::modeName());
-    for (const QString &ftModeName : Ft8Mode::allModeNames()) {
-        addModeAction(ftModeName);
-    }
+    for (const QString &name : operatingModeNames()) addModeAction(name);
 
     connect(ui->cmbMode, &QComboBox::currentTextChanged, this, [modeGroup](const QString &modeName) {
         for (QAction *action : modeGroup->actions()) {
@@ -1932,6 +1919,7 @@ void MainWindow::setupModeMenu()
             }
         }
     });
+    connect(ui->cmbMode, &QComboBox::currentTextChanged, this, &MainWindow::updateQuickModeButtons);
 
     // Settings is now a direct menubar action, not the original QMenu.  Insert
     // Mode before Settings explicitly; otherwise Qt appends Mode at the end
@@ -3859,7 +3847,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     }
     if (event != nullptr && watched != nullptr && watched == m_quickBandRow && event->type() == QEvent::Wheel) {
         auto *wheelEvent = static_cast<QWheelEvent *>(event);
-        if ((wheelEvent->modifiers() & Qt::ControlModifier) && wheelEvent->angleDelta().y() != 0)
+        if ((wheelEvent->modifiers() & Qt::ControlModifier) && wheelEvent->angleDelta().y() != 0 &&
+            !m_quickBandButtons.isEmpty() && !m_quickBandRow->isLeftArea(wheelEvent->position().toPoint()))
             stepBandByWheel(wheelEvent->angleDelta().y() > 0 ? 1 : -1);
         return true;
     }

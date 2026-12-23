@@ -83,7 +83,8 @@ public:
     // RTTY, PSK, MFSK, CW, HELL, SSTV, WEFAX, RT); 0 = one row per FFT step
     // (about 43 ms at 48 kHz).  FT8 mirrors ftWaterfallRowMs.
     QMap<QString, int> waterfallRowMs;
-    static QStringList waterfallModeKeys();
+    static QStringList waterfallModeKeys();   // short mode keys in the order of all mode lists
+    static QString modeKeyLabel(const QString &modeKey);
     int waterfallRowMsFor(const QString &modeKey) const;
     // Own TX signal in the waterfall, per mode (clean, fixed range). Default
     // on, off for FT8/FT4 where the slot-long TX row is more in the way.
@@ -146,6 +147,7 @@ public:
     bool bandsConfigured = false;
     QStringList txBands;         // "80m", "2m" ... (M3StandardFrequencies::allBands names)
     QStringList preferredBands;  // quick-select row and top of band lists
+    QStringList preferredModes;  // mode buttons in the quick-select row (waterfallModeKeys())
 
     int weatherFaxLpm = 120;
     int weatherFaxBlackHz = 1500;

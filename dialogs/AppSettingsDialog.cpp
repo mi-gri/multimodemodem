@@ -891,7 +891,7 @@ QWidget *AppSettingsDialog::makeBandsPage()
 {
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
-    auto *intro = new QLabel(L(QStringLiteral("Bands you work on. TX allowed: m³ may transmit there. Not ticked: receive only - a manual transmission asks first, automatic transmissions (beacon, heartbeat, Auto QSO, QSY plan) never start there. Preferred bands get quick-select buttons at the frequency display and come first in the band lists.")), page);
+    auto *intro = new QLabel(L(QStringLiteral("Bands you work on. TX allowed: m³ may transmit there. Not ticked: receive only - a manual transmission asks first, automatic transmissions (beacon, heartbeat, Auto QSO, QSY plan) never start there. Preferred bands get quick-select buttons below the menu bar and come first in the band lists.")), page);
     intro->setWordWrap(true);
     layout->addWidget(intro);
     if (!m_initialSettings.bandsConfigured) {
@@ -928,6 +928,20 @@ QWidget *AppSettingsDialog::makeBandsPage()
     m_bandsTable->resizeColumnsToContents();
     m_bandsTable->horizontalHeader()->setStretchLastSection(true);
     layout->addWidget(m_bandsTable, 1);
+    // P-57: preferred modes, buttons in the same row.
+    auto *modesBox = new QGroupBox(L(QStringLiteral("Preferred modes: buttons below the menu bar")), page);
+    modesBox->setObjectName(QStringLiteral("preferredModes"));
+    auto *modesGrid = new QGridLayout(modesBox);
+    m_preferredModeChecks.clear();
+    const QStringList modeKeys = AppSettings::waterfallModeKeys();
+    for (int i = 0; i < modeKeys.size(); ++i) {
+        auto *check = new QCheckBox(AppSettings::modeKeyLabel(modeKeys.at(i)), modesBox);
+        check->setProperty("modeKey", modeKeys.at(i));
+        check->setChecked(m_initialSettings.preferredModes.contains(modeKeys.at(i)));
+        modesGrid->addWidget(check, i / 5, i % 5);
+        m_preferredModeChecks << check;
+    }
+    layout->addWidget(modesBox);
     // TX protection: high SWR stops a transmission (Tune is exempt: it is used to tune the ATU).
     auto *swrRow = new QHBoxLayout();
     m_chkTxSwrAbort = new QCheckBox(L(QStringLiteral("Stop transmissions (not Tune) when the SWR is above")), page);
@@ -2928,6 +2942,12 @@ void AppSettingsDialog::collectSettings()
             if (m_bandsTable->item(r, 1)->checkState() == Qt::Checked) merged.preferredBands << band;
             if (m_bandsTable->item(r, 2)->checkState() == Qt::Checked) merged.txBands << band;
         }
+    }
+
+    if (!m_preferredModeChecks.isEmpty()) {
+        merged.preferredModes.clear();
+        for (const QCheckBox *check : std::as_const(m_preferredModeChecks))
+            if (check->isChecked()) merged.preferredModes << check->property("modeKey").toString();
     }
 
     if (m_frequencyPage != nullptr) {
