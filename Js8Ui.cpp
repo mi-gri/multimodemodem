@@ -1581,6 +1581,7 @@ void MainWindow::js8OperatorActivity()
     m_js8LastOperatorMs = QDateTime::currentMSecsSinceEpoch();
     if (m_js8WatchdogTripped) {
         m_js8WatchdogTripped = false;
+        m_js8HeldBySwr = false;
         js8ScheduleRepeats();
         if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->clear();
     }
@@ -1594,6 +1595,41 @@ void MainWindow::js8ScheduleRepeats()
     // The first repeat goes out soon after enabling, then every interval.
     m_js8NextHeartbeatMs = hb > 0 ? now + 5000 : 0;
     m_js8NextCqMs = cq > 0 ? now + 5000 : 0;
+}
+
+// The next repeats go out after a full interval (JS8 entered, held automation started again by the stage).
+void MainWindow::js8ScheduleFullInterval()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const int hb = m_cmbJs8HbInterval != nullptr ? m_cmbJs8HbInterval->currentData().toInt() : 0;
+    const int cq = m_cmbJs8CqInterval != nullptr ? m_cmbJs8CqInterval->currentData().toInt() : 0;
+    m_js8NextHeartbeatMs = hb > 0 ? now + qint64(hb) * 60000 : 0;
+    m_js8NextCqMs = cq > 0 ? now + qint64(cq) * 60000 : 0;
+    m_js8SkipLogged.clear();
+}
+
+// P-56 (B 23.12.): the operator selecting an Auto stage in JS8 starts a held automation (SWR protection, idle watchdog)
+// again, as it lifts the stop latch in FT8/FT4 and WSPR. Before, the stage showed Auto but nothing was sent.
+void MainWindow::js8ResumeByStage()
+{
+    m_js8LastOperatorMs = QDateTime::currentMSecsSinceEpoch();
+    m_js8SkipLogged.clear();
+    if (!m_js8WatchdogTripped) return;
+    SessionDiagnostics::instance().record("js8.auto_resumed", {{"held_by", m_js8HeldBySwr ? "swr" : "watchdog"}, {"stage", currentTxStage()}});
+    m_js8WatchdogTripped = false;
+    m_js8HeldBySwr = false;
+    js8ScheduleFullInterval();
+    if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->clear();
+}
+
+// An HB or CQ that is due and not sent is never silent: once per reason, not every second.
+void MainWindow::js8NoteSkipped(const QString &what, const QString &key, const QString &reason)
+{
+    const QString id = what + QLatin1Char('|') + key;
+    if (m_js8SkipLogged.contains(id)) return;
+    m_js8SkipLogged.insert(id);
+    appendLog(uiText("js8_auto_skipped_log", "JS8: %1 was due and is not sent: %2.").arg(what, reason));
+    SessionDiagnostics::instance().record("js8.auto_skipped", {{"what", what}, {"reason", key}, {"stage", currentTxStage()}});
 }
 
 int MainWindow::js8FreeHeartbeatOffset() const
@@ -1645,6 +1681,21 @@ void MainWindow::js8Tick()
         if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(text);
         appendLog(text);
     }
+    // What the selected stage would send now, also where automatic TX is not permitted (js8Stage is 0 then).
+    const int chosenStage = currentTxStage();
+    const bool hbDue = chosenStage >= 1 && m_js8NextHeartbeatMs > 0 && now >= m_js8NextHeartbeatMs;
+    const bool cqDue = chosenStage >= 3 && m_js8NextCqMs > 0 && now >= m_js8NextCqMs;
+    const QString dueName = hbDue ? QStringLiteral("HB") : QStringLiteral("CQ");
+    if ((hbDue || cqDue) && !m_txRunning) {
+        if (m_js8WatchdogTripped && m_js8HeldBySwr)
+            js8NoteSkipped(dueName, QStringLiteral("swr"), uiText("js8_skip_swr", "stopped by the SWR protection; select the Auto stage again to start"));
+        else if (m_js8WatchdogTripped)
+            js8NoteSkipped(dueName, QStringLiteral("watchdog"), uiText("js8_skip_watchdog", "stopped by the idle watchdog; select the Auto stage again to start"));
+        else if (!m_rxRunning && now - (hbDue ? m_js8NextHeartbeatMs : m_js8NextCqMs) >= 10000)   // not while RX restarts
+            js8NoteSkipped(dueName, QStringLiteral("rx"), uiText("js8_skip_rx", "RX is off"));
+        else if (m_rxRunning && js8Stage < 1)
+            js8NoteSkipped(dueName, QStringLiteral("not_permitted"), uiText("js8_skip_not_permitted", "automatic TX is not permitted here (band, frequency or QSY plan)"));
+    }
     if (m_js8WatchdogTripped || !m_rxRunning) return;
 
     // Heartbeat and CQ repeats pause while a station is selected (QSO).
@@ -1653,27 +1704,38 @@ void MainWindow::js8Tick()
                        !m_editJs8To->text().trimmed().startsWith(QLatin1Char('@'));
     if (hbMinutes > 0 && m_js8NextHeartbeatMs > 0 && now >= m_js8NextHeartbeatMs) {
         m_js8NextHeartbeatMs = now + qint64(hbMinutes) * 60000;
-        if (!inQso)
+        if (inQso)
+            js8NoteSkipped(QStringLiteral("HB"), QStringLiteral("qso"), uiText("js8_skip_qso", "the station %1 is selected").arg(m_editJs8To->text().trimmed().toUpper()));
+        else
             js8Enqueue(stationCallsign() + QStringLiteral(": ") + Js8Message::heartbeatText(stationLocator()), true,
                        QStringLiteral("heartbeat"), js8FreeHeartbeatOffset(), 1);
     }
     if (cqMinutes > 0 && m_js8NextCqMs > 0 && now >= m_js8NextCqMs) {
         m_js8NextCqMs = now + qint64(cqMinutes) * 60000;
-        if (!inQso) js8Enqueue(Js8Message::cqText(stationLocator()), true, QStringLiteral("CQ"), 0, 3);
+        if (inQso)
+            js8NoteSkipped(QStringLiteral("CQ"), QStringLiteral("qso"), uiText("js8_skip_qso", "the station %1 is selected").arg(m_editJs8To->text().trimmed().toUpper()));
+        else js8Enqueue(Js8Message::cqText(stationLocator()), true, QStringLiteral("CQ"), 0, 3);
     }
 
     // Drop stale queued items (older than five minutes), then send the next.
     for (int i = m_js8TxQueue.size() - 1; i >= 0; --i)
-        if (now - m_js8TxQueue.at(i).queuedMs > 5 * 60000) m_js8TxQueue.removeAt(i);
+        if (now - m_js8TxQueue.at(i).queuedMs > 5 * 60000) {
+            if (m_js8TxQueue.at(i).lowPriority)
+                js8NoteSkipped(m_js8TxQueue.at(i).reason == QLatin1String("heartbeat") ? QStringLiteral("HB") : m_js8TxQueue.at(i).reason, QStringLiteral("stale"), uiText("js8_skip_stale", "it could not be started within 5 minutes"));
+            m_js8TxQueue.removeAt(i);
+        }
     if (m_js8TxQueue.isEmpty() || m_txRunning || m_nativeWeakSignalTxPending || m_txPreparationPending) return;
     const Js8QueuedTx next = m_js8TxQueue.first();
     // Checked again right before TX: the stage may have dropped since the item was queued.
     if (js8Stage < next.autoClass || (next.autoClass >= 3 && !next.lowPriority && !autoReply)) {
+        js8NoteSkipped(next.reason == QLatin1String("heartbeat") ? QStringLiteral("HB") : next.reason, QStringLiteral("stage"), uiText("js8_skip_stage", "the TX stage no longer allows it"));
         m_js8TxQueue.removeFirst();
         return;
     }
-    if (js8Transmit(next.text, QString(), true, next.txHz, next.autoClass, next.autoClass >= 3 && !next.lowPriority))
+    if (js8Transmit(next.text, QString(), true, next.txHz, next.autoClass, next.autoClass >= 3 && !next.lowPriority)) {
         m_js8TxQueue.removeFirst();
+        m_js8SkipLogged.clear();
+    }
 }
 
 void MainWindow::js8UpdateBandUi()

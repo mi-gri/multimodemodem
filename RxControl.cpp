@@ -758,13 +758,7 @@ void MainWindow::handleModeChanged(const QString &modeName)
     } else if (Js8Mode::isMode(modeName)) {
         // Heartbeat/CQ repeats restart their interval on entering JS8; an
         // interval that ran out in another mode is not caught up at once.
-        {
-            const qint64 now = QDateTime::currentMSecsSinceEpoch();
-            const int hb = m_cmbJs8HbInterval != nullptr ? m_cmbJs8HbInterval->currentData().toInt() : 0;
-            const int cq = m_cmbJs8CqInterval != nullptr ? m_cmbJs8CqInterval->currentData().toInt() : 0;
-            m_js8NextHeartbeatMs = hb > 0 ? now + qint64(hb) * 60000 : 0;
-            m_js8NextCqMs = cq > 0 ? now + qint64(cq) * 60000 : 0;
-        }
+        js8ScheduleFullInterval();
         if (m_pageJs8Settings != nullptr) {
             ui->stkModeSettings->setCurrentWidget(m_pageJs8Settings);
         }

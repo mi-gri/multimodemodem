@@ -769,6 +769,9 @@ private slots:
     void js8UpdateInboxButton();
     void showJs8Inbox();
     void js8ScheduleRepeats();
+    void js8ScheduleFullInterval();
+    void js8ResumeByStage();
+    void js8NoteSkipped(const QString &what, const QString &key, const QString &reason);
     int js8FreeHeartbeatOffset() const;
     int js8WaterfallPeriodMs() const;
     QStringList js8RecentCalls() const;
@@ -2570,7 +2573,9 @@ private:
     qint64 m_js8NextHeartbeatMs = 0;
     qint64 m_js8NextCqMs = 0;
     qint64 m_js8LastOperatorMs = 0;
-    bool m_js8WatchdogTripped = false;
+    bool m_js8WatchdogTripped = false;   // JS8 automation held: idle watchdog or SWR protection
+    bool m_js8HeldBySwr = false;         // ... the reason was the SWR protection
+    QSet<QString> m_js8SkipLogged;       // reasons already logged for an HB/CQ that was due and not sent
     QHash<QString, qint64> m_js8AllCallReplyMs;   // @ALLCALL/HB answers per station
     QHash<QString, QPair<qint64, int>> m_js8DirectedReplyBudget;   // window start, automatic directed answers
 

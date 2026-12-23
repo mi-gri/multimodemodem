@@ -262,6 +262,7 @@ void MainWindow::abortTxForSwr(double swr)
     ++m_ftCqResumeGen;
     m_ft8OperatorStopLatched = true;
     m_js8WatchdogTripped = true;
+    m_js8HeldBySwr = true;
     if (wsprOn) wsprStopBeacon(QStringLiteral("high SWR"), false);
     if (!m_js8TxQueue.isEmpty()) m_js8TxQueue.clear();
     if (m_nativeWeakSignalTxPending) cancelNativeWeakSignalPeriodTx(QStringLiteral("high SWR"));
