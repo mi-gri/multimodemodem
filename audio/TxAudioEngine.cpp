@@ -27,6 +27,19 @@ namespace AudioNs = QAudio;
 #include "TxOutputDevice.h"
 
 namespace {
+#if defined(Q_OS_LINUX) && QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+#define M3_TX_SERVER_PERIOD 1
+// P-55: Qt asks the PulseAudio/PipeWire server for only 16 ms of buffer. With all cores busy decoding, the Qt thread
+// that refills it ran 20..30 ms late, and 5..16 ms of silence went out in the middle of an FT8 transmission. 4096
+// frames, the largest period Qt accepts, give 63 ms. The start is not delayed (the source fills it at once), the end
+// is: the last samples are played kServerDrainMs later than with the Qt default.
+constexpr int kServerPeriodFrames = 4096;
+constexpr int kLowLatencyBufferBytes = 2 * kServerPeriodFrames * 2;   // Qt needs two periods; 171 ms
+constexpr int kServerDrainMs = 47;
+#else
+constexpr int kLowLatencyBufferBytes = 4096 * 2;
+constexpr int kServerDrainMs = 0;
+#endif
 // Linear gain -> dB for the TX log lines.
 double gainDb(double gain)
 {
@@ -111,7 +124,10 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
 
     m_audioOutput = new QAudioSink(selectedDevice, format, this);
     const bool lowLatencyTx = (m_modulator && m_modulator->lowLatencyTx());
-    m_audioOutput->setBufferSize(lowLatencyTx ? (4096 * 2) : (4096 * 2 * 8));
+    m_audioOutput->setBufferSize(lowLatencyTx ? kLowLatencyBufferBytes : (4096 * 2 * 8));
+#ifdef M3_TX_SERVER_PERIOD
+    m_audioOutput->setNativePeriodFrameCount(kServerPeriodFrames);
+#endif
 
 
     TxOutputDevice *device = new TxOutputDevice(m_modulator.get(), m_sampleRate, m_outputGain, this);
@@ -138,6 +154,8 @@ bool TxAudioEngine::startOutput(const QString &deviceName, std::unique_ptr<TxMod
 
     m_outputDevice = device;
 
+    m_gapsReported = 0;
+    m_drainPending = m_drained = false;
     const quint64 generation = ++m_outputGeneration;
     connect(m_audioOutput, & 
             QAudioSink::stateChanged,
@@ -272,7 +290,26 @@ void TxAudioEngine::checkOutputState()
     const bool underrun = m_playbackStarted && state == AudioNs::IdleState && error == AudioNs::NoError &&
                           source && !source->atEnd();
     const bool endOk = error == AudioNs::NoError;
+    if (source && source->gapCount() > m_gapsReported) {
+        const double totalMs = source->gapTotalMs();
+        if (m_gapsReported == 0)
+            emit logMessage(QStringLiteral("TX audio interrupted for %1 ms at about %2 s (the sound output was not refilled in time, CPU load); transmission continues.")
+                                .arg(totalMs, 0, 'f', 0).arg(double(produced) / m_sampleRate, 0, 'f', 1));
+        m_gapsReported = source->gapCount();
+        SessionDiagnostics::instance().record("tx.output.gap", {{"count", m_gapsReported}, {"total_ms", totalMs}, {"pulled", double(produced)}});
+    }
     if (m_playbackStarted && state == AudioNs::IdleState && source && source->atEnd() && endOk) {
+        if (kServerDrainMs > 0 && !m_drainPending) {
+            // PTT must not drop before the server has played what it still holds.
+            m_drainPending = true;
+            QTimer::singleShot(kServerDrainMs, Qt::PreciseTimer, this, [this, generation]() {
+                if (generation != m_outputGeneration || !m_drainPending) return;
+                m_drainPending = false;
+                m_drained = true;
+                checkOutputState();
+            });
+        }
+        if (kServerDrainMs > 0 && !m_drained) return;
         m_finishedEmitted = true;
         emit progressChanged(1.0);
         emit finished();

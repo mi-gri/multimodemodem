@@ -1,5 +1,6 @@
 #pragma once
 #include "AudioBlock.h"
+#include "TxGapMeter.h"
 #include "../core/tx/TxModulator.h"
 #include <QIODevice>
 #include <QMetaObject>
@@ -7,6 +8,7 @@
 #include <atomic>
 #include <functional>
 #include <QDateTime>
+#include <QElapsedTimer>
 
 /**
  * @brief Pull-device used by Qt audio output to read generated PCM samples.
@@ -54,6 +56,10 @@ public:
 
     qint64 samplesProduced() const { return m_produced.load(std::memory_order_acquire); }
 
+    // Interruptions of the playback found so far (TxGapMeter): number and total length.
+    int gapCount() const { return m_gapCount.load(std::memory_order_acquire); }
+    double gapTotalMs() const { return m_gapTotalMs.load(std::memory_order_relaxed); }
+
     int peakPcm() const { return m_peakPcm.load(std::memory_order_relaxed); }
 
     bool isSequential() const override
@@ -71,6 +77,9 @@ public:
         m_produced.store(0,std::memory_order_release);
         m_finishQueued = false;
         m_firstRead = true;
+        m_gapMeter.reset();
+        m_gapCount.store(0, std::memory_order_release);
+        m_gapTotalMs.store(0.0, std::memory_order_relaxed);
         m_aborted.store(false, std::memory_order_release);
         m_tailSamplesRemaining = -1;
         m_samplesSinceRttyStateEmit = 0;
@@ -128,7 +137,9 @@ protected:
             m_exhausted.store(true, std::memory_order_release);
             return 0;
         }
+        if (m_firstRead) m_pullClock.start();
         m_firstRead = false;
+        const double pulledAtMs = m_pullClock.nsecsElapsed() / 1.0e6;
         QVector<float> samples(requestedSamples, 0.0f);
         int generatedSamples = 0;
 
@@ -188,7 +199,12 @@ protected:
             QMetaObject::invokeMethod(this, "finished", Qt::QueuedConnection);
         }
 
-        m_produced.fetch_add(returnedSamples,std::memory_order_release);
+        const qint64 delivered = m_produced.fetch_add(returnedSamples,std::memory_order_release) + returnedSamples;
+        const double gapMs = exhausted() ? m_gapMeter.finish() : m_gapMeter.pull(pulledAtMs, delivered, m_sampleRate);
+        if (gapMs > 0.0) {
+            m_gapTotalMs.store(m_gapTotalMs.load(std::memory_order_relaxed) + gapMs, std::memory_order_relaxed);
+            m_gapCount.fetch_add(1, std::memory_order_release);
+        }
         return static_cast<qint64>(returnedSamples) * 2;
     }
 
@@ -210,6 +226,10 @@ private:
     bool m_finishQueued = false;
     int m_tailSamplesRemaining = -1;
     bool m_firstRead = true;
+    QElapsedTimer m_pullClock;
+    TxGapMeter m_gapMeter;
+    std::atomic<int> m_gapCount{0};
+    std::atomic<double> m_gapTotalMs{0.0};
     qint64 m_latestStartUtcMs = 0;
     std::function<bool()> m_authorized;
     std::atomic<bool> m_aborted{false};

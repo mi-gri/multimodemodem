@@ -567,6 +567,7 @@ add_executable(MultiModeModem
     audio/TxAudioEngine.cpp
     audio/TxAudioEngine.h
     audio/TxOutputDevice.h
+    audio/TxGapMeter.h
     audio/FtTxWorker.cpp
     audio/FtTxWorker.h
     audio/AudioBlock.h
