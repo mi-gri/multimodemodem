@@ -266,6 +266,7 @@ void MainWindow::applyTxStageFromUser(int stage)
         if (!m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(true);
         else { m_autoStagePaused = false; m_ft8OperatorStopLatched = false; }
         appendLog(uiText("tx_stage_selected_log", "TX stage selected: %1.").arg(txStageText(mode, stage)));
+        if (Js8Mode::isMode(mode)) js8ResumeByStage();
         if (WsprMode::isMode(mode)) {
             // WSPR Auto 1 = the beacon (B 16.12.): choosing it ticks the beacon box (which plans the next period).
             if (stage == 1 && m_chkWsprTx != nullptr && !m_chkWsprTx->isChecked()) {
