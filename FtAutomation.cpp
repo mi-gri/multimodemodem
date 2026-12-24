@@ -241,6 +241,38 @@ int MainWindow::currentTxStage() const
     return txStagesForMode(mode).contains(m_txStageOther) ? m_txStageOther : 0;
 }
 
+// P-58 (B 24.12.): the stage selector and the box "Transmit as beacon" always say the same. A beacon run by the QSY plan
+// is shown as WSPR Auto 1. This is display only: currentTxStage() stays 0 there, so nothing else is permitted by it.
+bool MainWindow::wsprPlanBeaconOn() const
+{
+    return ui != nullptr && ui->cmbMode != nullptr && WsprMode::isMode(ui->cmbMode->currentText()) &&
+           m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() && currentTxStage() == 0 && m_settings.autoTxAllowed &&
+           m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator;
+}
+
+int MainWindow::displayedTxStage() const
+{
+    return wsprPlanBeaconOn() ? 1 : currentTxStage();
+}
+
+void MainWindow::declineSchedulerWsprTx()
+{
+    if (!m_settings.schedulerEnabled || m_schedulerWsprTxBand.isEmpty()) return;
+    m_schedulerWsprTxDeclined = true;
+    appendLog(uiText("scheduler_wspr_tx_declined_log", "QSY plan: WSPR beacon switched off by you; it stays off until the next plan entry marked for it."));
+    schedulerWsprTxEnd(QStringLiteral("switched off by the operator"));
+}
+
+// WSPR Auto 1 is the beacon: when the beacon ends for any reason, the stage goes back to Manual TX.
+void MainWindow::endWsprStageWithoutBeacon(const QString &stageReason)
+{
+    if (ui == nullptr || ui->cmbMode == nullptr || !WsprMode::isMode(ui->cmbMode->currentText()) ||
+        m_chkWsprTx == nullptr || m_chkWsprTx->isChecked() || currentTxStage() == 0) return;
+    m_txStageReason = stageReason;
+    m_txStageOther = 0;
+    setAutoModeEnabledFromUi(false);
+}
+
 void MainWindow::applyTxStageFromUser(int stage)
 {
     if (ui == nullptr || ui->cmbMode == nullptr) return;
@@ -249,8 +281,14 @@ void MainWindow::applyTxStageFromUser(int stage)
         syncTxStageUi();
         return;
     }
+    if (stage == 1 && wsprPlanBeaconOn()) {   // already running for the QSY plan, nothing to change
+        syncTxStageUi();
+        return;
+    }
+    if (stage > 0) m_schedulerWsprTxHeldBySwr = false;   // the operator starts automatic operation again
     m_txStageReason.clear();
     if (stage <= 0) {
+        if (WsprMode::isMode(mode)) declineSchedulerWsprTx();
         if (m_ft8AutoModeEnabled) setAutoModeEnabledFromUi(false);
         m_txStageOther = 0;
     } else if (Ft8Mode::isFamilyMode(mode)) {
@@ -273,6 +311,7 @@ void MainWindow::applyTxStageFromUser(int stage)
                 updateWsprTxAvailability();
                 if (m_chkWsprTx->isEnabled()) m_chkWsprTx->setChecked(true);
             }
+            endWsprStageWithoutBeacon(uiText("tx_stage_reason_beacon", "beacon off"));   // it could not be switched on
         }
     }
     syncTxStageUi();
@@ -295,7 +334,7 @@ void MainWindow::syncTxStageUi()
             widest = qMax(widest, m_cmbTxStage->fontMetrics().horizontalAdvance(m_cmbTxStage->itemText(i)));
         m_cmbTxStage->view()->setMinimumWidth(widest + 36);
     }
-    const int stage = currentTxStage();
+    const int stage = displayedTxStage();
     const int idx = m_cmbTxStage->findData(stage);
     m_cmbTxStage->setCurrentIndex(idx >= 0 ? idx : 0);
     m_cmbTxStage->setEnabled(stages.size() > 1 && !m_offlineAnalysisActive);
@@ -324,11 +363,9 @@ void MainWindow::syncTxStageUi()
     }
     if (m_txStageCorner != nullptr) m_txStageCorner->setVisible(m_settings.autoTxAllowed);
     // WSPR: Manual TX switches the beacon off (unless a QSY plan entry the operator armed runs it).
-    if (WsprMode::isMode(mode) && stage == 0 && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() &&
-        !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator)) {
+    if (WsprMode::isMode(mode) && stage == 0 && m_chkWsprTx != nullptr && m_chkWsprTx->isChecked()) {
         QTimer::singleShot(0, this, [this]() {
-            if (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() && currentTxStage() == 0 &&
-                !(m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() && m_schedulerArmedByOperator))
+            if (m_chkWsprTx != nullptr && m_chkWsprTx->isChecked() && displayedTxStage() == 0)
                 m_chkWsprTx->setChecked(false);   // stops the beacon
         });
     }
@@ -473,7 +510,7 @@ bool MainWindow::autoTxPermitted(bool wsprBeacon) const
     const bool planBeacon = wsprBeacon && m_settings.schedulerEnabled && !m_schedulerWsprTxBand.isEmpty() &&
                             !(m_ft8AutoModeEnabled && currentTxStage() == 1);
     if (planBeacon) {
-        if (!(m_settings.autoTxAllowed && m_schedulerArmedByOperator) || currentTxBand() != m_schedulerWsprTxBand) return false;
+        if (m_schedulerWsprTxHeldBySwr || !(m_settings.autoTxAllowed && m_schedulerArmedByOperator) || currentTxBand() != m_schedulerWsprTxBand) return false;
     } else if (!m_ft8AutoModeEnabled) {
         return false;
     }

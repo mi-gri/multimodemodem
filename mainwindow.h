@@ -1830,6 +1830,10 @@ private:
     void updateQuickBandButtons();
     void applyPreferredBandOrder();
     void schedulerWsprTxTryArm();
+    bool wsprPlanBeaconOn() const;          // the beacon of the QSY plan entry is on (display only)
+    int displayedTxStage() const;           // currentTxStage(), with a running plan beacon as "Auto 1: Beacon"
+    void declineSchedulerWsprTx();          // operator: no plan beacon until the next plan entry
+    void endWsprStageWithoutBeacon(const QString &stageReason);
     void schedulerWsprTxEnd(const QString &reason);
     void schedulerRestoreActiveWsprTx(const QString &why);
     QString wsprBeaconRefusalReason() const;
@@ -2972,6 +2976,8 @@ private:
     mutable QString m_autoTxBlockLoggedKey;
     mutable bool m_autoTxNoFrequencyCheckPending = false;   // U-028: "no frequency" logged only when it lasts
     QString m_schedulerWsprTxBand;          // QSY plan entry allowed to send WSPR beacons
+    bool m_schedulerWsprTxHeldBySwr = false;  // no plan beacon after an SWR abort until the operator starts Auto or the plan again
+    bool m_schedulerWsprTxDeclined = false; // the operator ended the beacon of the active plan entry
     QString m_schedulerWsprTxEntryTime;
     bool m_schedulerWsprTxRefusalLogged = false;
     bool m_schedulerStartupChecked = false;

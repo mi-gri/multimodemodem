@@ -263,6 +263,7 @@ void MainWindow::abortTxForSwr(double swr)
     m_ft8OperatorStopLatched = true;
     m_js8WatchdogTripped = true;
     m_js8HeldBySwr = true;
+    m_schedulerWsprTxHeldBySwr = true;   // P-58: the QSY plan switched its beacon on again at the next CAT readback
     if (wsprOn) wsprStopBeacon(QStringLiteral("high SWR"), false);
     if (!m_js8TxQueue.isEmpty()) m_js8TxQueue.clear();
     if (m_nativeWeakSignalTxPending) cancelNativeWeakSignalPeriodTx(QStringLiteral("high SWR"));
@@ -566,7 +567,8 @@ void MainWindow::schedulerWsprTxTryArm()
     if (!autoTxPermitted(true)) {
         if (!m_schedulerWsprTxRefusalLogged) {
             m_schedulerWsprTxRefusalLogged = true;
-            const QString why = !m_ft8AutoModeEnabled ? uiText("wspr_tx_needs_auto", "Beacon TX is automatic operation: enable Auto mode in Settings first.")
+            const QString why = m_schedulerWsprTxHeldBySwr ? uiText("scheduler_wspr_tx_swr", "stopped by the SWR protection; choose WSPR Auto 1 or switch the plan on again")
+                              : !m_ft8AutoModeEnabled ? uiText("wspr_tx_needs_auto", "Beacon TX is automatic operation: enable Auto mode in Settings first.")
                                                       : txBandRefusalReason();
             appendLog(uiText("scheduler_wspr_tx_refused_log", "QSY plan: WSPR beacon on %1 not started: %2").arg(m_schedulerWsprTxBand, why));
         }
@@ -582,7 +584,7 @@ void MainWindow::schedulerWsprTxTryArm()
 // a restart in the middle of the entry.
 void MainWindow::schedulerRestoreActiveWsprTx(const QString &why)
 {
-    if (!m_settings.schedulerEnabled || !m_schedulerWsprTxBand.isEmpty()) return;
+    if (!m_settings.schedulerEnabled || !m_schedulerWsprTxBand.isEmpty() || m_schedulerWsprTxDeclined) return;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const QTime minute(now.time().hour(), now.time().minute());
     const ScheduledQsyEntry *active = nullptr;

@@ -337,7 +337,7 @@ void MainWindow::refreshAutomodesDialog()
                                           : QStringLiteral("[%1] %2").arg(stage).arg(m_cmbAutoStage->itemText(idx)));
                 }
                 const QSignalBlocker block(action);
-                action->setChecked(currentTxStage() == stage);   // TX design 16.12.: 0 = Manual TX
+                action->setChecked(displayedTxStage() == stage);   // TX design 16.12.: 0 = Manual TX
             }
         }
     }

@@ -351,6 +351,8 @@ void MainWindow::setBandSchedulerEnabledForMode(const QString &, bool enabled)
     appendLog(enabled ? uiText("scheduler_log_enabled", "QSY plan enabled.")
                       : uiText("scheduler_log_disabled", "QSY plan disabled."));
     if (!enabled) m_schedulerArmedByOperator = false;
+    m_schedulerWsprTxDeclined = false;
+    if (m_schedulerArmedByOperator) m_schedulerWsprTxHeldBySwr = false;
     // B 17.12.: starting the plan puts the TX stage to Manual TX; a stage chosen during the plan holds until the next
     // plan entry.
     if (enabled && currentTxStage() > 0) {
@@ -440,6 +442,7 @@ void MainWindow::applyScheduledQsy(const ScheduledQsyEntry &entry)
     }
     // The beacon permission belongs to one entry: it ends with the next one.
     schedulerWsprTxEnd(QStringLiteral("QSY plan: next entry"));
+    m_schedulerWsprTxDeclined = false;
     if (ui != nullptr && ui->cmbMode != nullptr && !targetMode.isEmpty() &&
         ui->cmbMode->findText(targetMode) >= 0 && ui->cmbMode->currentText() != targetMode) {
         // The normal mode switch (stops the old mode, restarts RX in the new
