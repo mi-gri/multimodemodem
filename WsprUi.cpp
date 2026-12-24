@@ -165,6 +165,7 @@ void MainWindow::setupWsprPage()
     connect(m_chkWsprTx, &QCheckBox::clicked, this, [this]() { m_wsprBoxUserAction = false; });
     connect(m_chkWsprTx, &QCheckBox::toggled, this, [this](bool on) {
         if (!on) {
+            if (m_wsprBoxUserAction) declineSchedulerWsprTx();   // also with the QSY plan running
             wsprStopBeacon(QStringLiteral("beacon switched off"), true);
             if (m_wsprBoxUserAction && currentTxStage() > 0) applyTxStageFromUser(0);   // the box is WSPR Auto 1
             return;
@@ -185,12 +186,15 @@ void MainWindow::setupWsprPage()
             const QString why = !error.isEmpty() ? error : wsprBeaconRefusalReason();
             if (m_lblWsprTxStatus != nullptr) m_lblWsprTxStatus->setText(why);
             appendLog(QStringLiteral("WSPR beacon not switched on: ") + why);
+            endWsprStageWithoutBeacon(uiText("tx_stage_reason_beacon", "beacon off"));
+            syncTxStageUi();
             return;
         }
         appendLog(QStringLiteral("WSPR beacon on: %1 %, %2 Hz, %3")
                       .arg(m_spinWsprTxPercent->value()).arg(m_spinWsprTxHz->value())
                       .arg(wsprTxMessages().join(QStringLiteral(" / "))));
         wsprPlanNextPeriod();
+        syncTxStageUi();
     });
     m_wsprTxTimer.setSingleShot(true);
     connect(&m_wsprTxTimer, &QTimer::timeout, this, &MainWindow::wsprPlanNextPeriod);
@@ -400,6 +404,8 @@ void MainWindow::wsprStopBeacon(const QString &reason, bool finishRunningTx)
         appendLog(QStringLiteral("WSPR beacon off (%1).").arg(reason));
     updateWsprTxAvailability();
     updateTxControlState();
+    endWsprStageWithoutBeacon(reason == QLatin1String("beacon switched off") ? QString() : uiText("tx_stage_reason_beacon", "beacon off"));
+    syncTxStageUi();
 }
 
 // Called in the middle of every period while the beacon is on: decides
