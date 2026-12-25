@@ -937,6 +937,7 @@ private slots:
     void buildAutomodesDialog();
     void showAutomodesDialog();
     void refreshAutomodesDialog();
+    void syncAutomodesMenuStages();
     void noteRecentTxOrigin(const QString &origin, const QString &message);
     void pauseFt8QsoForLaterReply();
     bool resumePausedFt8Qso(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode);

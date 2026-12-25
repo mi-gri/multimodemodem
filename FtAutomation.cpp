@@ -320,6 +320,7 @@ void MainWindow::applyTxStageFromUser(int stage)
 void MainWindow::syncTxStageUi()
 {
     dropJs8PendingAutoTxIfNotPermitted(QStringLiteral("TX stage changed"));   // R-U-P016: stage menu, plan start/entry
+    syncAutomodesMenuStages();
     if (m_cmbTxStage == nullptr || ui == nullptr || ui->cmbMode == nullptr) return;
     const QString mode = ui->cmbMode->currentText();
     const QVector<int> stages = txStagesForMode(mode);

@@ -322,6 +322,27 @@ void MainWindow::showAutomodesDialog()
     m_automodesDialog->activateWindow();
 }
 
+// The menu offers the stages of the current mode with the texts of the selector top right (P-59: it showed the FT stages
+// in every mode). A stage the mode does not have is hidden; that switches its shortcut off as well.
+void MainWindow::syncAutomodesMenuStages()
+{
+    // Whole menu hidden (--emcomm): its actions stay hidden and off.
+    if (m_menuAutomodes == nullptr || m_automodesStageGroup == nullptr || !m_menuAutomodes->menuAction()->isVisible() ||
+        ui == nullptr || ui->cmbMode == nullptr) return;
+    const QString mode = ui->cmbMode->currentText();
+    const QVector<int> stages = txStagesForMode(mode);
+    const int shown = displayedTxStage();
+    for (QAction *action : m_automodesStageGroup->actions()) {
+        const int stage = action->data().toInt();
+        const bool offered = stages.contains(stage);
+        action->setVisible(offered);
+        action->setEnabled(offered);
+        action->setText(txStageText(mode, stage));
+        const QSignalBlocker block(action);
+        action->setChecked(shown == stage);   // TX design 16.12.: 0 = Manual TX
+    }
+}
+
 void MainWindow::refreshAutomodesDialog()
 {
     if (m_menuAutomodes != nullptr) {
@@ -336,20 +357,8 @@ void MainWindow::refreshAutomodesDialog()
                 action->setText(uiText("automodes_open", "Automodes settings ..."));
                 continue;
             }
-            const int stage = action->data().isValid() ? action->data().toInt() : -1;
-            if (stage >= 0 && m_cmbAutoStage != nullptr) {
-                const int idx = m_cmbAutoStage->findData(stage);
-                if (idx >= 0) {
-                    // The number mark as menu icon; where menus show no icons the number goes in front: "[4] text".
-                    action->setIcon(m_cmbAutoStage->itemIcon(idx));
-                    const bool icons = !QCoreApplication::testAttribute(Qt::AA_DontShowIconsInMenus) && action->isIconVisibleInMenu();
-                    action->setText(icons ? m_cmbAutoStage->itemText(idx)
-                                          : QStringLiteral("[%1] %2").arg(stage).arg(m_cmbAutoStage->itemText(idx)));
-                }
-                const QSignalBlocker block(action);
-                action->setChecked(displayedTxStage() == stage);   // TX design 16.12.: 0 = Manual TX
-            }
         }
+        syncAutomodesMenuStages();
     }
     if (m_automodesAutoCheck != nullptr) {
         const QSignalBlocker block(m_automodesAutoCheck);
