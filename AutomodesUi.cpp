@@ -1,6 +1,7 @@
 // Automodes: menu and dialog that gather every setting of the automatic transmissions.
 #include "mainwindow.h"
 #include "modems/ft8/FtWaitList.h"
+#include "utils/AutoStageBadge.h"
 #include "ui_mainwindow.h"
 #include "settings/AppSettings.h"
 #include "modems/ft8/Ft8Mode.h"
@@ -322,8 +323,9 @@ void MainWindow::showAutomodesDialog()
     m_automodesDialog->activateWindow();
 }
 
-// The menu offers the stages of the current mode with the texts of the selector top right (P-59: it showed the FT stages
-// in every mode). A stage the mode does not have is hidden; that switches its shortcut off as well.
+// The menu offers the stages of the current mode, as the selector top right (P-59: it showed the FT stages in every
+// mode), with the number mark in front instead of "Auto 2:" (B 25.12.). A stage the mode does not have is hidden; that
+// switches its shortcut off as well.
 void MainWindow::syncAutomodesMenuStages()
 {
     // Whole menu hidden (--emcomm): its actions stay hidden and off.
@@ -337,7 +339,12 @@ void MainWindow::syncAutomodesMenuStages()
         const bool offered = stages.contains(stage);
         action->setVisible(offered);
         action->setEnabled(offered);
-        action->setText(txStageText(mode, stage));
+        const QString text = txStageText(mode, stage, false);
+        if (action->icon().isNull()) action->setIcon(M3AutoStage::badge(stage));
+        // Where menus show no icons the number goes in front as text: "[4] text".
+        const bool icons = !action->icon().isNull() && !QCoreApplication::testAttribute(Qt::AA_DontShowIconsInMenus) &&
+                           action->isIconVisibleInMenu();
+        action->setText(icons ? text : QStringLiteral("[%1] %2").arg(stage).arg(text));
         const QSignalBlocker block(action);
         action->setChecked(shown == stage);   // TX design 16.12.: 0 = Manual TX
     }

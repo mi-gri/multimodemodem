@@ -902,7 +902,7 @@ private slots:
     void pauseAutoStage(const QString &reason, bool keepQueue = false);   // keepQueue: the idle pause keeps the FT queue
     // TX design 16.12.: one selector top right: 0 = Manual TX, 1..n = Auto stages of the current mode.
     QVector<int> txStagesForMode(const QString &mode) const;
-    QString txStageText(const QString &mode, int stage) const;
+    QString txStageText(const QString &mode, int stage, bool withNumber = true) const;
     int currentTxStage() const;                 // 0 while Auto is off, paused or STOP-latched
     void applyTxStageFromUser(int stage);       // only from an operator action (activated, menu, shortcut)
     void syncTxStageUi();

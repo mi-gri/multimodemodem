@@ -20,6 +20,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/AutoStageBadge.h"
 #include "modems/ft8/FtWaitList.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
@@ -215,7 +216,7 @@ QVector<int> MainWindow::txStagesForMode(const QString &mode) const
     return {0};
 }
 
-QString MainWindow::txStageText(const QString &mode, int stage) const
+QString MainWindow::txStageText(const QString &mode, int stage, bool withNumber) const
 {
     if (stage <= 0) return uiText("tx_stage_manual", "Manual TX");
     QString what;
@@ -230,6 +231,7 @@ QString MainWindow::txStageText(const QString &mode, int stage) const
     } else if (WsprMode::isMode(mode)) {
         what = uiText("tx_stage_wspr_1", "Beacon");
     }
+    if (!withNumber && !what.isEmpty()) return what;
     return uiText("tx_stage_auto", "Auto %1").arg(stage) + (what.isEmpty() ? QString() : QStringLiteral(": ") + what);
 }
 
@@ -329,15 +331,21 @@ void MainWindow::syncTxStageUi()
     if (key != m_txStageComboKey) {
         m_txStageComboKey = key;
         m_cmbTxStage->clear();
-        for (int stage : stages) m_cmbTxStage->addItem(txStageText(mode, stage), stage);
+        // B 25.12.: number mark and short text instead of "Auto 2: ...", as in the Automodes menu.
+        m_cmbTxStage->setIconSize(QSize(18, 18));
+        for (int stage : stages) {
+            m_cmbTxStage->addItem(M3AutoStage::badge(stage), txStageText(mode, stage, false), stage);
+            m_cmbTxStage->setItemData(m_cmbTxStage->count() - 1, txStageText(mode, stage), Qt::AccessibleTextRole);
+        }
         int widest = 0;
         for (int i = 0; i < m_cmbTxStage->count(); ++i)
             widest = qMax(widest, m_cmbTxStage->fontMetrics().horizontalAdvance(m_cmbTxStage->itemText(i)));
-        m_cmbTxStage->view()->setMinimumWidth(widest + 36);
+        m_cmbTxStage->view()->setMinimumWidth(widest + 36 + m_cmbTxStage->iconSize().width() + 6);
     }
     const int stage = displayedTxStage();
     const int idx = m_cmbTxStage->findData(stage);
     m_cmbTxStage->setCurrentIndex(idx >= 0 ? idx : 0);
+    m_cmbTxStage->setAccessibleName(txStageText(mode, stage));
     m_cmbTxStage->setEnabled(stages.size() > 1 && !m_offlineAnalysisActive);
     m_cmbTxStage->setProperty("autoActive", stage > 0);
     m_cmbTxStage->style()->unpolish(m_cmbTxStage);
@@ -347,7 +355,7 @@ void MainWindow::syncTxStageUi()
         const QFontMetrics fm(bold);
         int widest = 0;
         for (int i = 0; i < m_cmbTxStage->count(); ++i) widest = qMax(widest, fm.horizontalAdvance(m_cmbTxStage->itemText(i)));
-        m_cmbTxStage->setMinimumWidth(qMin(widest + 48, 420));
+        m_cmbTxStage->setMinimumWidth(qMin(widest + 48 + m_cmbTxStage->iconSize().width() + 6, 420));
         m_cmbTxStage->updateGeometry();
         // the open list: normal font, all entries visible (the last one was cut)
         QFont normal = m_cmbTxStage->font(); normal.setBold(false);
