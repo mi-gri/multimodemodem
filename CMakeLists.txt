@@ -477,6 +477,10 @@ add_library(m3_js8 STATIC
     modems/js8/Js8Mode.h
     modems/js8/Js8Ldpc.h
     modems/js8/Js8Ldpc.cpp
+    modems/jtty/JttyCodec.h
+    modems/jtty/JttyCodec.cpp
+    modems/jtty/tx/JttyTransmitter.h
+    modems/jtty/tx/JttyTransmitter.cpp
     modems/js8/Js8NativeEngine.h
     modems/js8/Js8NativeEngine.cpp
     modems/js8/Js8Message.h
@@ -1307,6 +1311,12 @@ if(BUILD_TESTING)
     target_link_libraries(m3_ft_double_message PRIVATE ${QT}::Core)
     set_target_properties(m3_ft_double_message PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
     add_test(NAME m3_ft_double_message COMMAND m3_ft_double_message)
+    add_executable(m3_jtty_codec tests/JttyCodecRegression.cpp modems/jtty/JttyCodec.cpp modems/jtty/tx/JttyTransmitter.cpp)
+    target_include_directories(m3_jtty_codec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(m3_jtty_codec PRIVATE ${QT}::Gui)
+    set_target_properties(m3_jtty_codec PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    add_test(NAME m3_jtty_codec COMMAND m3_jtty_codec)
+    set_tests_properties(m3_jtty_codec PROPERTIES TIMEOUT 30)
     add_executable(m3_ft_work_queue tests/FtWorkQueueRegression.cpp modems/ft8/FtDecodedText.cpp)
     target_include_directories(m3_ft_work_queue PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/modems/ft8)
     target_link_libraries(m3_ft_work_queue PRIVATE ${QT}::Core)

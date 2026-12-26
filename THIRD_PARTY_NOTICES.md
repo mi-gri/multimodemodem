@@ -204,6 +204,14 @@ frequencies (IARU Region 1, Feld Hell Club, DWD radiofax schedule).  JS8Call is
 based on WSJT-X (Joe Taylor K1JT and the WSJT development group).  CRC++ by
 Daniel Bahr is BSD 3-clause.  Details: `third_party/js8call_gpl/NOTICE.md`.
 
+## WSJT-X 3.3.0-beta14 (JTTY)
+
+`modems/jtty` contains C++ ports of the JTTY source encoding, CRC, convolutional
+code and signal definition of WSJT-X 3.3.0-beta14 (`lib/jtty`, WSJT development
+group, GPL-3.0-or-later; https://github.com/WSJTX/wsjtx, commit
+`70cbf732fa41e1fbe00746afaf083b750ef8fd7c`). The transmitter for text typed
+while sending is written for m³. No WSJT-X program or Fortran runtime is linked.
+
 ## JTDX — PSK Reporter client and FT display
 
 `network/PskReporter.*` is a C++/Qt port of the PSK Reporter client of JTDX
