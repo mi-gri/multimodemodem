@@ -66,6 +66,19 @@ struct Ft8FullAutoCqCandidate
 
 namespace M3 {
 
+// P-61: a strong or mirrored station is often decoded more than once in a slot, on several frequencies. The strongest
+// copy counts for the QSO, the report and the queue, whatever the order of the decodes.
+inline bool sameFtTransmission(const Ft8RxDecoder::Decode &a, const Ft8RxDecoder::Decode &b)
+{
+    return a.slotStartUtcMs > 0 && a.slotStartUtcMs == b.slotStartUtcMs &&
+           a.message.trimmed().compare(b.message.trimmed(), Qt::CaseInsensitive) == 0;
+}
+// An a-priori (AP) decode never replaces another copy.
+inline bool strongerFtCopy(const Ft8RxDecoder::Decode &copy, const Ft8RxDecoder::Decode &than)
+{
+    return !copy.apDecode && copy.snrDb > than.snrDb && sameFtTransmission(copy, than);
+}
+
 enum class QueueSource { Caller, AutoCq, Manual };
 
 struct FtQueueEntry : Ft8FullAutoCqCandidate

@@ -889,6 +889,10 @@ private slots:
     // Passive caller queue: direct callers are remembered while another QSO is
     // active, but the existing linear sequencer remains the sole owner of TX.
     void considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, bool blacklistedDecode);
+    // P-61: a stronger copy of the message my next transmission answers replaces it as long as that has not begun.
+    void adoptStrongerFtCopy(const Ft8RxDecoder::Decode &decode);
+    bool ftReplyMayStillChange() const;       // the planned reply can be planned again for the same slot
+    int strongestFt8CopyRow(int row) const;   // decode table: row of the strongest copy of the message in @p row
     bool activateNextFt8QueuedCaller();
     // Starts CQ repeat when it is checked and FT is idle; false otherwise.
     bool startFt8CqRepeatIfIdle(const QString &reason);
@@ -2781,6 +2785,8 @@ private:
         QString modeName;
         QString band;
     } m_reverseDoubleTx;
+    Ft8RxDecoder::Decode m_ftPartnerDecode;      // the partner's message the QSO acted on last ...
+    QString m_ftPartnerDecodeCall;               // ... and his call
     M3::FtWorkQueue m_workQueue;                 // callers, Auto CQs and the operator's picks: one queue
     M3::FtQueueEntry m_activeQueueEntry;          // the entry the running QSO was started from (no-reply handling)
     bool m_haveActiveQueueEntry = false;

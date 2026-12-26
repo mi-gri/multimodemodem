@@ -484,6 +484,23 @@ int MainWindow::findFt8DecodeTableRow(const Ft8RxDecoder::Decode &decode) const
     return -1;
 }
 
+int MainWindow::strongestFt8CopyRow(int row) const
+{
+    const auto decodeOf = [this](int r) {
+        const QTableWidgetItem *item = m_tableFt8Rx->item(r, 4);
+        return item != nullptr && !item->data(kFtOtherBandRole).isValid() ? item->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>()
+                                                                          : Ft8RxDecoder::Decode();
+    };
+    int best = row;
+    Ft8RxDecoder::Decode strongest = decodeOf(row);
+    if (strongest.slotStartUtcMs <= 0) return row;   // own TX, history of another band
+    for (int r = 0; r < m_tableFt8Rx->rowCount(); ++r) {
+        const Ft8RxDecoder::Decode other = decodeOf(r);
+        if (M3::strongerFtCopy(other, strongest)) { strongest = other; best = r; }
+    }
+    return best;
+}
+
 bool MainWindow::updateFt8DecodeTableRow(int row, const Ft8RxDecoder::Decode &decode, const Ft8DecodeRowText &text,
                                          bool presentationOnly)
 {
@@ -734,7 +751,7 @@ void MainWindow::handleFt8DecodeDoubleClicked(QTableWidgetItem *item)
         return;
     }
 
-    const int row = item->row();
+    const int row = strongestFt8CopyRow(item->row());
     QTableWidgetItem *messageItem = m_tableFt8Rx->item(row, 4);
     if (messageItem == nullptr) {
         return;
@@ -1561,6 +1578,7 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
             return;
         }
     }
+    if (!presentationOnly) adoptStrongerFtCopy(decode);
     if (!presentationOnly) observeFt8AutoCqActivity(decode);
     if (!presentationOnly && !m_workQueue.isEmpty() && decode.slotStartUtcMs > 0) {
         // What the queue knows about a station follows what is heard: his CQ keeps him ready, directed traffic
@@ -1571,7 +1589,7 @@ void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
             decode.slotStartUtcMs >= m_workQueue.entries.at(qi).decode.slotStartUtcMs) {
             auto &e = m_workQueue.entries[qi];
             if (!(decode.slotStartUtcMs == e.decode.slotStartUtcMs && !e.cq)) {
-                e.decode = decode;
+                if (!M3::strongerFtCopy(e.decode, decode)) e.decode = decode;
                 e.cq = parsed.cq;
                 e.lastSeenUtc = QDateTime::currentDateTimeUtc();
             }

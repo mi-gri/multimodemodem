@@ -54,7 +54,7 @@ QString sourceText(M3::QueueSource source)
 bool MainWindow::addFtDecodeToCqWorkList(QTableWidgetItem *selected, bool cqOnly)
 {
     if(!selected || !m_tableFt8Rx || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText()))return false;
-    auto *item=m_tableFt8Rx->item(selected->row(),4);
+    auto *item=m_tableFt8Rx->item(strongestFt8CopyRow(selected->row()),4);
     if(!item || item->data(kFtOtherBandRole).isValid())return false;
     const auto decode=item->data(kFtDecodeRole).value<Ft8RxDecoder::Decode>();
     if(decode.message.isEmpty())return false; // TX/history rows are never queued.

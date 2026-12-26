@@ -1345,6 +1345,8 @@ bool MainWindow::queueFt8FullAutoCqCandidate(const Ft8RxDecoder::Decode &decode,
     if (m_ftSession.qsoActive && FtDecodedText::callMatches(candidate.call, m_ftSession.dxCall)) {
         traceFtAutomation("candidate.reject", "active_correspondent",evidence,true); return false;
     }
+    if (const int known = m_workQueue.indexOf(candidate.call); known >= 0 && M3::strongerFtCopy(m_workQueue.entries.at(known).decode, decode))
+        candidate = buildFt8FullAutoCqCandidate(Ft8RxDecoder::Decode(m_workQueue.entries.at(known).decode), logbookStatus);   // a weaker copy of this CQ
     for (auto it=m_ft8AutoCqBusySlots.cbegin(); it!=m_ft8AutoCqBusySlots.cend(); ++it)
         if (FtDecodedText::callMatches(it.key(),candidate.call) && candidate.decode.slotStartUtcMs<=it.value()) {traceFtAutomation("candidate.reject","directed_traffic",evidence,true);return false;}
     const auto now = QDateTime::currentDateTimeUtc();
@@ -1585,6 +1587,8 @@ bool MainWindow::startFt8FullAutoQsoFromCandidate(const Ft8FullAutoCqCandidate &
     m_ftSession.cqRepeatActive = false;
     m_ftSession.resumeCqAfterQso = false;
     m_ftSession.startQso(call, grid, candidate.decode.frequencyHz);
+    m_ftPartnerDecode = candidate.decode;
+    m_ftPartnerDecodeCall = call;
     if (m_ft8RxDecoder != nullptr) {
         QMetaObject::invokeMethod(m_ft8RxDecoder, "setDxCall", Qt::QueuedConnection, Q_ARG(QString, call));
         QMetaObject::invokeMethod(m_ft8RxDecoder, "setQsoDeadlineActive", Qt::QueuedConnection, Q_ARG(bool, true));
@@ -1891,6 +1895,8 @@ void MainWindow::considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, b
         return;
     }
 
+    if (m_doubleTx.valid && M3::sameFtTransmission(decode, m_doubleTx.partner.decode)) return;   // another copy of the call the double message answers
+
     // The active correspondent is already owned by the linear sequencer and is
     // never duplicated in the passive waiting queue.
     if (m_ftSession.qsoActive && !m_ftSession.dxCall.trimmed().isEmpty() &&
@@ -1929,7 +1935,7 @@ void MainWindow::considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, b
             queued.firstSeenUtc = now;
             traceFtAutomation("candidate.enqueue","called_after_no_reply",{{"candidate_call",call},{"rx_message",decode.message},{"rx_slot_utc_ms",decode.slotStartUtcMs}},true);
         }
-        queued.decode = decode;
+        if (!M3::strongerFtCopy(queued.decode, decode)) queued.decode = decode;
         if (!parsed.grid.trimmed().isEmpty() && !FtDecodedText::isAckLikeGridTrap(parsed.grid)) {
             queued.grid = parsed.grid.left(4).toUpper();
         }
@@ -2056,6 +2062,7 @@ bool MainWindow::activateQueuedCaller(const M3::FtQueueEntry &queued)
     // normal live decode. Select only the opposite UTC period here; no second
     // QSO state machine and no parallel TX path are introduced.
     selectFt8OppositePeriodFromDecode(queued.decode);
+    m_ftPartnerDecode = Ft8RxDecoder::Decode();
 
     // Drop the completed correspondent's retained UI/session context before the
     // next FIFO item is fed to the normal sequencer. Known grids are maintained

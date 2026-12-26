@@ -290,12 +290,105 @@ int MainWindow::selectBestFt8SequencerDecode(const QVector<Ft8RxDecoder::Decode>
         if (!m_ftSession.dxCall.trimmed().isEmpty() &&
             FtDecodedText::callMatches(decision.parsed.senderCall, m_ftSession.dxCall)) score += 500;
         score += qBound(-30, decodes.at(i).snrDb, 20);
-        if (score > bestScore) {
+        if (score > bestScore || (score == bestScore && bestIndex >= 0 && decodes.at(i).snrDb > decodes.at(bestIndex).snrDb)) {
             bestScore = score;
             bestIndex = i;
         }
     }
-    return bestScore > 0 ? bestIndex : -1;
+    if (bestScore <= 0) return -1;
+    if (!m_ftSession.qsoActive && decodes.at(bestIndex).apDecode) {
+        // An a-priori copy starts no QSO: the strongest ordinary copy of the same message does.
+        const int apIndex = bestIndex;
+        for (int i = 0; i < decodes.size(); ++i)
+            if (!decodes.at(i).apDecode && M3::sameFtTransmission(decodes.at(i), decodes.at(apIndex)) &&
+                (bestIndex == apIndex || decodes.at(i).snrDb > decodes.at(bestIndex).snrDb)) bestIndex = i;
+    }
+    return bestIndex;
+}
+
+bool MainWindow::ftReplyMayStillChange() const
+{
+    if (m_ft8OperatorStopLatched || m_ftQsoHeldForOperator || m_shutdownInProgress) return false;
+    if (m_txRunning || m_ftTxWorkerRunning || (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning()))
+        return m_hasDeferredFt8TxPlan && !m_deferredFt8TxPlan.operatorRequested;   // the one on air stays as it is
+    if (m_pendingFt8PttKeyed || m_pendingFt8PttPrearmed || m_txPreparationPending || m_ft8AudioStartRequested) return false;
+    if (!m_ft8PendingTxArmed) return !m_hasDeferredFt8TxPlan && m_pendingFt8TxPlan.message.trimmed().isEmpty();   // nothing planned: only the QSO data
+    if (m_pendingFt8TxPlan.operatorRequested || m_pendingFt8TxPlan.tune) return false;
+    // Only while the PTT lead has not begun and the new plan gets the same slot: the reply never goes out later.
+    constexpr int kReplanMarginMs = 250;
+    return QDateTime::currentMSecsSinceEpoch() + kFtPttPrearmLeadMs + kReplanMarginMs < m_pendingFt8TxPlan.slotBoundaryUtcMs &&
+           selectedFt8TxSlotBoundaryUtcMs(false) == m_pendingFt8TxPlan.slotBoundaryUtcMs;
+}
+
+void MainWindow::adoptStrongerFtCopy(const Ft8RxDecoder::Decode &decode)
+{
+    for (Ft8LateFinal &pending : m_ft8LateFinals)
+        if (M3::strongerFtCopy(decode, pending.decode)) pending.decode = decode;
+
+    const bool forDouble = m_doubleTx.valid && M3::strongerFtCopy(decode, m_doubleTx.partner.decode);
+    const bool forPartner = m_ftSession.qsoActive && FtDecodedText::callMatches(m_ftSession.dxCall, m_ftPartnerDecodeCall) &&
+                            M3::strongerFtCopy(decode, m_ftPartnerDecode);
+    if ((!forDouble && !forPartner) || !ftReplyMayStillChange()) return;
+
+    const bool deferred = m_hasDeferredFt8TxPlan;
+    const bool planned = deferred || m_ft8PendingTxArmed;
+    const FtTxPlan plan = deferred ? m_deferredFt8TxPlan : m_pendingFt8TxPlan;
+    const QString plannedMessage = plan.message.trimmed().toUpper();
+    QString message = plannedMessage;
+
+    if (forDouble) {
+        // The second station of a planned double message: its report is in that text.
+        if (!planned || plannedMessage != m_doubleTx.combined) return;
+        const QString combined = M3::FtDoubleMessage::build(m_doubleTx.callA, m_doubleTx.partner.call, stationCallsign(), decode.snrDb);
+        if (combined.isEmpty()) return;
+        m_doubleTx.partner.decode = decode;
+        m_doubleTx.combined = combined;
+        m_doubleTx.report = M3::FtDoubleMessage::reportText(M3::FtDoubleMessage::fieldReportDb(decode.snrDb));
+        m_doubleTx.plainReportMessage = QStringLiteral("%1 %2 %3").arg(m_doubleTx.partner.call.trimmed().toUpper(), stationCallsign(), m_doubleTx.report);
+        message = combined;
+    } else {
+        // The report comes from this message only when the planned transmission is its first answer; a repeat keeps the
+        // report the station already has.
+        const bool acknowledged = m_ftSession.reportSent.startsWith(QLatin1Char('R'));
+        const bool reportFromCopy = planned && plan.tag != QStringLiteral("RETRY") &&
+            m_ftSession.state == (acknowledged ? Ft8SequencerState::SendingRReport : Ft8SequencerState::SendingReport) &&
+            m_ftSession.reportSent == formatFt8SignalReport(m_ftPartnerDecode.snrDb, acknowledged);
+        m_ftPartnerDecode = decode;
+        m_ftSession.audioFreqHz = decode.frequencyHz;
+        m_ftSession.haveLastSnr = true;
+        m_ftSession.lastSnrDb = decode.snrDb;
+        m_ftSession.lastSnrMessage = decode.message.trimmed().toUpper();
+        updateFt8SignalReportUi();
+        // RX follows the stronger copy; TX goes by the operator's TX strategy as for any reply (hold: stays). Before the
+        // messages are rebuilt, they carry the TX frequency.
+        if (decode.frequencyHz >= 100 && decode.frequencyHz <= 3000)
+            applyFt8RuntimeFrequencySelection(decode.frequencyHz, QStringLiteral("stronger copy of %1").arg(m_ftSession.dxCall), true);
+        const QString oldReport = m_ftSession.reportSent;
+        const int reportRow = acknowledged ? FtStandardMessageSet::Tx4RReport : FtStandardMessageSet::Tx3Report;
+        const bool reverseDouble = m_reverseDoubleTx.valid && plannedMessage == m_reverseDoubleTx.combined;
+        if (reportFromCopy && (reverseDouble || plannedMessage == m_ftStandardMessages.message(reportRow).trimmed().toUpper())) {
+            m_ftSession.reportSent = formatFt8SignalReport(decode.snrDb, acknowledged);
+            refreshFt8StandardMessages();
+            message = m_ftStandardMessages.message(reportRow).trimmed().toUpper();
+            if (reverseDouble) {
+                const QString combined = M3::FtDoubleMessage::build(m_reverseDoubleTx.callA, m_reverseDoubleTx.callB, stationCallsign(), decode.snrDb);
+                if (combined.isEmpty()) {
+                    m_ftSession.reportSent = oldReport;
+                    refreshFt8StandardMessages();
+                    return;
+                }
+                m_reverseDoubleTx.plainReportMessage = message;
+                m_reverseDoubleTx.combined = combined;
+            }
+        } else {
+            refreshFt8StandardMessages();
+        }
+    }
+    traceFtAutomation("qso.stronger_copy", forDouble ? "double_message" : "partner",
+                      {{"rx_message", decode.message}, {"rx_slot_utc_ms", decode.slotStartUtcMs}, {"snr_db", decode.snrDb},
+                       {"rx_audio_hz", decode.frequencyHz}, {"tx_message", message}});
+    if (planned) scheduleFt8SequencerMessage(message, plan.tag);
+    updateFt8SequencerUi();
 }
 
 void MainWindow::queueFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
@@ -457,6 +550,11 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
         traceFtAutomation("qso.rx_decision",decision.logLine.isEmpty() ? "sequencer_evaluation" : decision.logLine,
             {{"rx_message",decode.message},{"rx_slot_utc_ms",decode.slotStartUtcMs},{"snr_db",decode.snrDb},
              {"decision_action",static_cast<int>(decision.action)},{"tx_row",decision.txRow},{"addressed_to_me",parsed.addressedToMe}},true);
+
+    // Another copy of the message the QSO already acted on, on another frequency: nothing new. A stronger one has been
+    // taken over before (adoptStrongerFtCopy) if my transmission had not begun.
+    if (m_ftSession.qsoActive && FtDecodedText::callMatches(m_ftSession.dxCall, m_ftPartnerDecodeCall) &&
+        M3::sameFtTransmission(decode, m_ftPartnerDecode) && qAbs(decode.frequencyHz - m_ftPartnerDecode.frequencyHz) > 12) return;
 
     // The station I answered after its CQ starts a QSO with somebody else before it answered me: my call ends, the
     // station goes back to the queue with its marks and waits for a fresh CQ; this is no attempt without reply.
@@ -693,6 +791,8 @@ void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
     m_ftSession.haveLastSnr = true;
     m_ftSession.lastSnrDb = decode.snrDb;
     m_ftSession.lastSnrMessage = decode.message.trimmed().toUpper();
+    m_ftPartnerDecode = decode;
+    m_ftPartnerDecodeCall = parsed.senderCall.trimmed().toUpper();
     updateFt8SignalReportUi();
 
     // No applyFt8Settings() here: it writes persistent settings and rebuilds UI.
@@ -1254,6 +1354,7 @@ bool MainWindow::activateNextFt8LateFinal()
         // RR73 to the normal sequencer: it sends the 73 in the right period and
         // completes the QSO (already logged, so no second log entry).
         selectFt8OppositePeriodFromDecode(pending.decode);
+        m_ftPartnerDecode = Ft8RxDecoder::Decode();
         m_ftSession.clearQso();
         m_ftSession.startQso(pending.session.dxCall, pending.session.dxGrid, pending.session.audioFreqHz,
                              pending.session.qsoStartUtc.isValid() ? pending.session.qsoStartUtc : now);

@@ -126,6 +126,17 @@ int main()
         CHECK(!full.upsert(entry("DK9NO", QueueSource::AutoCq), at(60)));   // only callers: no room
         CHECK(full.size() == 50);
     }
+    {   // P-61: strongest copy of one transmission
+        Ft8RxDecoder::Decode weak; weak.message = "CQ K1ABC FN42"; weak.slotStartUtcMs = 15000; weak.snrDb = -18; weak.frequencyHz = 931;
+        Ft8RxDecoder::Decode strong = weak; strong.snrDb = -11; strong.frequencyHz = 1014;
+        CHECK(strongerFtCopy(strong, weak) && !strongerFtCopy(weak, strong) && !strongerFtCopy(weak, weak));
+        Ft8RxDecoder::Decode other = strong; other.slotStartUtcMs = 30000;
+        CHECK(!strongerFtCopy(other, weak));                        // another slot
+        other = strong; other.message = "CQ K1ABD FN42"; CHECK(!strongerFtCopy(other, weak));
+        other = strong; other.apDecode = true; CHECK(!strongerFtCopy(other, weak));
+        other = strong; other.slotStartUtcMs = 0; Ft8RxDecoder::Decode none = weak; none.slotStartUtcMs = 0;
+        CHECK(!strongerFtCopy(other, none));                        // no slot known
+    }
     if (failures == 0) std::puts("FtWorkQueue regression OK");
     return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
