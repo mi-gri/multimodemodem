@@ -62,6 +62,11 @@ int main()
     CHECK(packText("  cq   do3box cq  ").text == "CQ DO3BOX CQ" && packText("cq do3box cq").frames.size() == 1);
     CHECK(packText("Grüße").text.find('#') != std::string::npos && !packText("   ").ok);
     CHECK(packText("DO3BOX DE K1ABC GOOD EVENING", false).ok && !(packText("K1ABC HELLO", false).frames.back() & 1));
+    {   // words handed over one after the other stay apart
+        const PackedMessage a = packText("HELLO", false), b = packText("K1ABC", true, true);
+        CHECK(a.ok && b.ok && b.text == " K1ABC" && a.frames.size() == 1 && b.frames.size() == 2);
+        CHECK((unpackFrame(a.frames[0]).text + unpackFrame(b.frames[0]).text + unpackFrame(b.frames[1]).text).substr(0, 11) == "HELLO K1ABC");
+    }
     {   // what is sent is what is read
         const PackedMessage m = packText("K1ABC DE DO3BOX UR 599 IN JO31 NAME IS MICHAEL, HW? QSL TU");
         std::string text;
@@ -95,10 +100,10 @@ int main()
         CHECK(q->append(a.frames) && q->status().queued == 1);
         const auto y = run(tx, frame);
         CHECK(q->status().begun == 1 && !q->status().filler);
-        CHECK(q->append(b.frames)); q->close(); CHECK(!q->append(a.frames));
+        CHECK(q->append(b.frames)); q->close();
         const auto z = run(tx, frame * 9);
         x.insert(x.end(), y.begin(), y.end()); x.insert(x.end(), z.begin(), z.end());
-        CHECK(tx.isFinished() && q->status().begun == 2 && !q->status().idleLimit);
+        CHECK(tx.isFinished() && q->status().begun == 2 && !q->status().idleLimit && !q->append(a.frames));
         CHECK(decodeTones(x, fs, 1000.0) == expected({fillerFrame(), fillerFrame(), a.frames[0], b.frames[0]}));
     }
     {   // nobody types: ends by itself after the limit
@@ -106,6 +111,8 @@ int main()
         JttyTransmitter tx({}, true, fs, 1000.0);
         const auto x = run(tx, frame * (JttyTransmitter::kMaxFillerFrames + 5));
         CHECK(tx.isFinished() && int(x.size()) == frame * JttyTransmitter::kMaxFillerFrames && tx.queue()->status().idleLimit);
+        // Long filler is cut into messages, so that no receiver runs out of characters.
+        CHECK(tx.queue()->status().messageLength < 60 && decodeTones(x, fs, 1000.0).find(expected({fillerFrame() | 1})) != std::string::npos);
     }
     CHECK(!JttyTransmitter({}, false, 48000, 1500.0).generationSucceeded() && !JttyTransmitter({}, true, 48000, 20.0).generationSucceeded());
     CHECK(JttyTransmitter({}, true, 48000, 20.0).isFinished() && !JttyTransmitter({}, true, 48000, NAN).generationSucceeded());

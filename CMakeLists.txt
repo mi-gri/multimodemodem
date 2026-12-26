@@ -480,10 +480,12 @@ add_library(m3_jtty STATIC
     modems/jtty/JttyFec.cpp
     modems/jtty/JttyReceiver.h
     modems/jtty/JttyReceiver.cpp
+    modems/jtty/JttyDecoder.h
+    modems/jtty/JttyDecoder.cpp
     modems/jtty/tx/JttyTransmitter.h
     modems/jtty/tx/JttyTransmitter.cpp
 )
-target_link_libraries(m3_jtty PUBLIC ${QT}::Core ${QT}::Gui Threads::Threads "${M3_FFTW3_LIBRARY}")
+target_link_libraries(m3_jtty PUBLIC ${QT}::Core ${QT}::Gui m3_linear_resampler Threads::Threads "${M3_FFTW3_LIBRARY}")
 add_library(m3_js8 STATIC
     modems/js8/Js8Mode.h
     modems/js8/Js8Ldpc.h
@@ -541,6 +543,7 @@ add_executable(MultiModeModem
     WeakSignalUi.cpp
     RadioTelescopeUi.cpp
     TextModesUi.cpp
+    JttyUi.cpp
     ContestUi.cpp
     LogbookUi.cpp
     SetupUi.cpp

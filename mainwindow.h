@@ -28,6 +28,8 @@
 #include "modems/rtty/contest/RttyContestRules.h"
 #include "modems/bpsk31/Bpsk31Decoder.h"
 #include "modems/mfsk/MfskDecoder.h"
+#include "modems/jtty/JttyDecoder.h"
+#include "modems/jtty/tx/JttyTransmitter.h"
 #include "modems/cw/CwDecoder.h"
 #include "modems/hell/HellschreiberDecoder.h"
 #include "modems/ft8/Ft8Mode.h"
@@ -73,6 +75,7 @@
 #include <QList>
 #include <QPointF>
 #include <QHash>
+#include <QTextBlock>
 #include <QPointer>
 #include <QSet>
 #include <QVariantList>
@@ -1355,6 +1358,24 @@ private:
      */
     void setupMfskPage();
 
+    // JTTY (JttyUi.cpp): one line per station in the terminal; the text field holds what has not been sent yet and may
+    // be typed into while transmitting.
+    void setupJttyPage();
+    void applyJttySettings();
+    void clearJttyRxText();
+    void handleJttyMessage(const JttyMessage &message);
+    int jttyCenterHz() const;                        // middle of the four tones
+    void jttySetCenterHz(int hz);
+    void jttyTuneToLine(const QTextBlock &line);     // frequency of a received line
+    bool startJttyTx(const QString &text, bool open);   // open: stay on air for typing; otherwise RX after the text
+    void endJttyTx();                                // send the rest of the text, then RX
+    void jttyTxTick();
+    void jttyTakeText(bool all);                     // next words from the text field to the transmitter
+    bool jttySend(const QString &text, bool endOfMessage, bool typed);
+    void jttyFinishTx();                             // after the end: text that did not go out returns to the text field
+    void updateJttyTxControls(bool txBusy);
+    void setupTextMacroShortcuts();                  // Ctrl+F1 to Ctrl+F6 in every text mode
+
     /**
      * @brief Creates runtime CW Morse controls inside the mode stack.
      */
@@ -2263,6 +2284,43 @@ private:
     QPushButton *m_btnMfskSend = nullptr;
     QList<QPushButton *> m_mfskMacroButtons;
     QsoFormWidgets *m_mfskQsoForm = nullptr;
+
+    QWidget *m_jttyDisplayPage = nullptr;
+    QWidget *m_pageJttySettings = nullptr;
+    QSpinBox *m_spinJttyToneHz = nullptr;
+    QLabel *m_lblJttyStatus = nullptr;
+    QPlainTextEdit *m_txtJttyRx = nullptr;
+    QPlainTextEdit *m_txtJttyTx = nullptr;
+    QPushButton *m_btnJttyClearRx = nullptr;
+    QPushButton *m_btnJttyLoadTxText = nullptr;
+    QPushButton *m_btnJttyClearTx = nullptr;
+    QPushButton *m_btnJttySend = nullptr;
+    QList<QPushButton *> m_jttyMacroButtons;
+    QsoFormWidgets *m_jttyQsoForm = nullptr;
+    JttyDecoder *m_jttyDecoder = nullptr;
+    QThread *m_jttyThread = nullptr;
+    struct JttyLine
+    {
+        QTextBlock block;                // in the terminal
+        QString before;                  // text of the messages this one continues
+        QString shown;                   // text of this message in the block
+        double frequencyHz = 0.0;
+        qint64 latestUtcMs = 0;
+        bool ended = false;
+    };
+    QHash<quint64, JttyLine> m_jttyLines;            // by message
+    // The running transmission.
+    struct JttyPiece { QString text; bool typed = false; };
+    std::vector<M3Jtty::Frame> m_jttyTxFrames;       // for the start; later text goes to the queue
+    std::shared_ptr<JttyTransmitter::Queue> m_jttyTxQueue;
+    QList<JttyPiece> m_jttyTxPieces;                 // one per frame handed over
+    int m_jttyTxShown = 0;                           // of these: begun and shown in the terminal
+    int m_jttyTxLength = 0;                          // characters of the message being built
+    bool m_jttyTxActive = false;
+    bool m_jttyTxOpen = false;
+    bool m_jttyTxNeedsSpace = false;                 // the last frame ended with a full word
+    QTimer m_jttyTxTimer;
+    QElapsedTimer m_jttyLastKey;                     // since the last change of the text field
 
     QWidget *m_pageCwSettings = nullptr;
     QSpinBox *m_spinCwToneHz = nullptr;

@@ -469,7 +469,7 @@ void MainWindow::showAboutM3()
              uiText("about_credits_text", "WSJT-X authors (FT8/FT4, MSK144, Q65), JTDX team (decode display, PSK Reporter client), JS8Call (JS8), principal %1 tester IK7IMK Nick.").arg(ProductName::upstreamName())) +
         QStringLiteral("</p><p>") +
         line(uiText("about_modes_label", "Modes:"),
-             QStringLiteral("FT8/FT4, JS8, MSK144, Q65, CW, RTTY, BPSK/QPSK, MFSK, SSTV, WEFAX, Feld Hell / FSK-105")) +
+             QStringLiteral("FT8/FT4, JS8, MSK144, Q65, CW, RTTY, BPSK/QPSK, MFSK, JTTY, SSTV, WEFAX, Feld Hell / FSK-105")) +
         QStringLiteral("</p><p>") +
         line(uiText("about_includes_label", "Includes:"),
              uiText("about_includes_text", "CAT/PTT via Hamlib/HRD, rotator control, radio telescope, ADIF logbook, QSO map, PSK Reporter and Wavelog.")) +

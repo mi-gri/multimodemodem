@@ -526,6 +526,8 @@ void MainWindow::shutdownRuntime(const char *reason)
     if (m_q65Decoder != nullptr) disconnect(m_q65Decoder, nullptr, this, nullptr);
     if (m_wsprDecoder != nullptr) disconnect(m_wsprDecoder, nullptr, this, nullptr);
     if (m_js8Decoder != nullptr) disconnect(m_js8Decoder, nullptr, this, nullptr);
+    if (m_jttyDecoder != nullptr) disconnect(m_jttyDecoder, nullptr, this, nullptr);
+    m_jttyTxTimer.stop();
     if (m_textAssistWorker != nullptr) disconnect(m_textAssistWorker, nullptr, this, nullptr);
     if (m_logbookIndexWorker != nullptr) disconnect(m_logbookIndexWorker, nullptr, this, nullptr);
 
@@ -577,6 +579,7 @@ void MainWindow::shutdownRuntime(const char *reason)
         {m_q65Thread, QStringLiteral("Q65 RX decoder")},
         {m_wsprThread, QStringLiteral("WSPR RX decoder")},
         {m_js8Thread, QStringLiteral("JS8 RX decoder")},
+        {m_jttyThread, QStringLiteral("JTTY RX decoder")},
         {m_textAssistThread, QStringLiteral("Text assistance")},
         {m_logbookIndexThread, QStringLiteral("Logbook index")},
         {m_rigThread, QStringLiteral("CAT/Hamlib")},
@@ -648,6 +651,8 @@ void MainWindow::shutdownRuntime(const char *reason)
     m_wsprDecoder = nullptr;
     m_js8Thread = nullptr;
     m_js8Decoder = nullptr;
+    m_jttyThread = nullptr;
+    m_jttyDecoder = nullptr;
     m_textAssistThread = nullptr;
     m_textAssistWorker = nullptr;
     m_logbookIndexThread = nullptr;

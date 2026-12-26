@@ -624,6 +624,7 @@ std::unique_ptr<TxModulator> MainWindow::buildCurrentTxModulator(const QString &
     const bool textMode = modeName == RttyDecoder::modeName() ||
                           modeName == Bpsk31Decoder::modeName() ||
                           modeName == MfskDecoder::modeName() ||
+                          modeName == JttyDecoder::modeName() ||
                           modeName == CwDecoder::modeName() ||
                           modeName == HellschreiberDecoder::modeName() ||
                           Ft8Mode::isFamilyMode(modeName) ||
@@ -696,6 +697,17 @@ std::unique_ptr<TxModulator> MainWindow::buildCurrentTxModulator(const QString &
             m_spinMfskCenterHz != nullptr ? static_cast<double>(m_spinMfskCenterHz->value()) : 1000.0,
             MfskDecoder::variantFromKey(variantKey)
             ));
+    }
+
+    if (modeName == JttyDecoder::modeName()) {
+        auto jtty = std::make_unique<JttyTransmitter>(m_jttyTxFrames, m_jttyTxOpen, txSampleRate,
+                                                      m_spinJttyToneHz != nullptr ? double(m_spinJttyToneHz->value()) : 1500.0);
+        if (!jtty->generationSucceeded()) {
+            appendLog(jtty->errorString(), M3::LogLevel::Error);
+            return nullptr;
+        }
+        m_jttyTxQueue = jtty->queue();
+        return jtty;
     }
 
     if (modeName == CwDecoder::modeName()) {
@@ -833,6 +845,9 @@ void MainWindow::updateTxPreview()
          * echo is appended in red to the same paper when TX starts.
          */
         m_txPreparedImage = QImage();
+    } else if (modeName == JttyDecoder::modeName()) {
+        m_lblTxMode->setText(M3I18n::text(QStringLiteral("JTTY TX: %1 Hz")).arg(m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500));
+        m_txPreparedImage = QImage();
     } else if (modeName == CwDecoder::modeName()) {
         const int tone = m_spinCwToneHz != nullptr ? m_spinCwToneHz->value() : 700;
         const int wpm = m_spinCwTxWpm != nullptr ? m_spinCwTxWpm->value() : 20;
@@ -911,6 +926,8 @@ void MainWindow::updateTxPreview()
         m_lblTxImageName->setText(QString("%1 text: %2 char(s)")
                                       .arg(HellschreiberDecoder::variantName(variant))
                                       .arg(chars));
+    } else if (modeName == JttyDecoder::modeName()) {
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("JTTY text: %1 char(s)")).arg(m_txtJttyTx != nullptr ? m_txtJttyTx->toPlainText().size() : 0));
     } else if (modeName == CwDecoder::modeName()) {
         const int chars = (m_txtCwTx != nullptr) ? m_txtCwTx->toPlainText().size() : 0;
         m_lblTxImageName->setText(QString("CW text: %1 char(s)").arg(chars));
@@ -983,7 +1000,8 @@ void MainWindow::updateTxControlState()
     const bool msk144Mode = Msk144Mode::isMode(modeName);
     const bool q65Mode = Q65Mode::isFamilyMode(modeName);
     const bool js8Mode = Js8Mode::isMode(modeName);
-    const bool textMode = rttyMode || bpskMode || mfskMode || cwMode || hellMode || msk144Mode || q65Mode || js8Mode;
+    const bool jttyMode = modeName == JttyDecoder::modeName();
+    const bool textMode = rttyMode || bpskMode || mfskMode || jttyMode || cwMode || hellMode || msk144Mode || q65Mode || js8Mode;
     const bool rxOnlyTextMode = ft8Mode || radioTelescopeMode || WsprMode::isMode(modeName);
     const bool hasImage = !m_txSourceImage.isNull() && m_txImageOwnerMode == modeName;
     const bool hasRttyText = rttyMode && m_txtRttyTx != nullptr && !m_txtRttyTx->toPlainText().trimmed().isEmpty();
@@ -994,7 +1012,7 @@ void MainWindow::updateTxControlState()
     const bool hasMskMessage = msk144Mode && m_tableMsk144TxMessages != nullptr && m_tableMsk144TxMessages->rowCount() > 0;
     const bool hasQ65Message = q65Mode && m_tableQ65TxMessages != nullptr && m_tableQ65TxMessages->rowCount() > 0;
     const bool hasJs8Message = js8Mode && !m_js8PendingFrames.isEmpty();
-    const bool hasSource = textMode ? (hasRttyText || hasBpskText || hasMfskText || hasCwText || hasHellText || hasMskMessage || hasQ65Message || hasJs8Message) : hasImage;
+    const bool hasSource = textMode ? (jttyMode || hasRttyText || hasBpskText || hasMfskText || hasCwText || hasHellText || hasMskMessage || hasQ65Message || hasJs8Message) : hasImage;
     const bool canStartTx = textMode
                                 ? (hasSource && !txBusy && !m_nativeWeakSignalTxPending && !m_offlineAnalysisActive)
                                 : (hasSource && !txBusy && !m_offlineAnalysisActive);   // U-035: RX no longer blocks
@@ -1097,6 +1115,8 @@ void MainWindow::updateTxControlState()
         m_btnMfskSend->setToolTip(M3I18n::text(txBusy && mfskMode ? QStringLiteral("Stop the current MFSK transmission.") : QStringLiteral("Transmit the MFSK text typed in the input box.")));
         m_btnMfskSend->setEnabled(mfskMode && (txBusy || (hasMfskText && !m_offlineAnalysisActive)));
     }
+
+    updateJttyTxControls(txBusy);
 
     if (m_btnCwTxSettings) m_btnCwTxSettings->setEnabled(!txBusy && !m_cwKeyReleaseFailed && !m_offlineAnalysisActive);
     if (m_btnCwSend != nullptr) {
@@ -1273,6 +1293,7 @@ void MainWindow::startImageTx()
     const bool rttyMode = activeModeName == RttyDecoder::modeName();
     const bool bpskMode = activeModeName == Bpsk31Decoder::modeName();
     const bool mfskMode = activeModeName == MfskDecoder::modeName();
+    const bool jttyMode = activeModeName == JttyDecoder::modeName();
     const bool hellMode = activeModeName == HellschreiberDecoder::modeName();
     const bool cwMode = activeModeName == CwDecoder::modeName();
     const bool ft8Mode = Ft8Mode::isFamilyMode(activeModeName);
@@ -1282,7 +1303,7 @@ void MainWindow::startImageTx()
     const bool wsprMode = WsprMode::isMode(activeModeName);
     // Tune (any mode): a carrier, handled like text TX (pause RX, resume).
     const bool tuneTx = std::exchange(m_tuneTxRequested, false);
-    const bool textMode = tuneTx || rttyMode || bpskMode || mfskMode || cwMode || hellMode || ft8Mode || msk144Mode || q65Mode || js8Mode || wsprMode;
+    const bool textMode = tuneTx || rttyMode || bpskMode || mfskMode || jttyMode || cwMode || hellMode || ft8Mode || msk144Mode || q65Mode || js8Mode || wsprMode;
 
     const bool liveRxRunning = m_rxStartPending || m_rxRunning ||
                                (m_audioEngine != nullptr && m_audioEngine->isRunning());
@@ -1320,6 +1341,8 @@ void MainWindow::startImageTx()
                                      M3I18n::text(QStringLiteral("Enter or load text before starting MFSK TX.")));
             return;
         }
+
+        if (jttyMode && !m_jttyTxActive) return;   // only through startJttyTx(), which prepares the text
 
         if (cwMode && (m_txtCwTx == nullptr || m_txtCwTx->toPlainText().trimmed().isEmpty())) {
             QMessageBox::information(this,
@@ -1424,6 +1447,8 @@ void MainWindow::startImageTx()
         applyBpsk31Settings();
     } else if (activeModeName == MfskDecoder::modeName()) {
         applyMfskSettings();
+    } else if (jttyMode) {
+        applyJttySettings();
     } else if (activeModeName == CwDecoder::modeName()) {
         if (!fastResumeCwRttyTx) applyCwSettings();
     } else if (activeModeName == HellschreiberDecoder::modeName()) {
@@ -2520,6 +2545,7 @@ double MainWindow::tuneToneHz() const
     else if (mode == CwDecoder::modeName() && m_spinCwTxToneHz) hz = m_spinCwTxToneHz->value();
     else if (mode == Bpsk31Decoder::modeName() && m_spinBpsk31ToneHz) hz = m_spinBpsk31ToneHz->value();
     else if (mode == MfskDecoder::modeName() && m_spinMfskCenterHz) hz = m_spinMfskCenterHz->value();
+    else if (mode == JttyDecoder::modeName()) hz = jttyCenterHz();
     else if (mode == HellschreiberDecoder::modeName() && m_spinHellToneHz) hz = m_spinHellToneHz->value();
     else if (Msk144Mode::isMode(mode) && m_spinMsk144TxFreq) hz = m_spinMsk144TxFreq->value();
     else if (Q65Mode::isFamilyMode(mode) && m_spinQ65TxFreq) hz = m_spinQ65TxFreq->value();

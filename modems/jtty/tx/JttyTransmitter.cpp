@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QPainter>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -21,7 +22,7 @@ double neighbourShare(double s)
 bool JttyTransmitter::Queue::append(const std::vector<M3Jtty::Frame> &frames)
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_status.finished || !m_status.open || m_frames.size() + frames.size() > std::size_t(kMaxQueuedFrames)) return false;
+    if (m_status.ended || m_frames.size() + frames.size() > std::size_t(kMaxQueuedFrames)) return false;
     m_frames.insert(m_frames.end(), frames.begin(), frames.end());
     return true;
 }
@@ -44,9 +45,14 @@ bool JttyTransmitter::Queue::take(M3Jtty::Frame *frame)
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
     m_status.filler = false;
+    const auto count = [this](M3Jtty::Frame f) {
+        const M3Jtty::UnpackedFrame u = M3Jtty::unpackFrame(f);
+        m_status.messageLength = u.lastOfMessage ? 0 : m_status.messageLength + int(u.text.size()) + (u.structured ? 1 : 0);
+    };
     if (!m_frames.empty()) {
         *frame = m_frames.front();
         m_frames.pop_front();
+        count(*frame);
         ++m_status.begun;
         m_fillerRun = 0;
         return true;
@@ -55,8 +61,10 @@ bool JttyTransmitter::Queue::take(M3Jtty::Frame *frame)
         m_status.open = false;   // from here on append() refuses text, so none can be lost
         m_status.idleLimit = true;
     }
-    if (!m_status.open) return false;
+    if (!m_status.open) { m_status.ended = true; return false; }
     *frame = M3Jtty::fillerFrame();
+    if (m_status.messageLength >= kFillerEndsMessageAt) *frame |= 1;   // end of message: the next text starts a new one
+    count(*frame);
     m_status.filler = true;
     ++m_fillerRun;
     return true;
@@ -65,7 +73,7 @@ bool JttyTransmitter::Queue::take(M3Jtty::Frame *frame)
 void JttyTransmitter::Queue::setFinished()
 {
     const std::lock_guard<std::mutex> lock(m_mutex);
-    m_status.finished = true;
+    m_status.finished = m_status.ended = true;
     m_status.open = false;
     m_status.filler = false;
 }
@@ -155,7 +163,7 @@ double JttyTransmitter::progress() const
 {
     const Queue::Status s = m_queue->status();
     const int all = s.begun + s.queued;
-    return s.finished ? 1.0 : all == 0 ? 0.0 : double(s.begun) / all;
+    return s.finished ? 1.0 : all == 0 ? 0.0 : std::min(0.99, double(s.begun) / all);   // 1.0 = all sent
 }
 
 QImage JttyTransmitter::previewImage() const

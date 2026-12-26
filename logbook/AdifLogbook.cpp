@@ -266,7 +266,16 @@ void syncCommonFieldsToAdif(LogbookEntry *entry)
     if (!entry->rstSent.trimmed().isEmpty()) putField(entry, "RST_SENT", entry->rstSent.trimmed().toUpper());
     if (!entry->rstReceived.trimmed().isEmpty()) putField(entry, "RST_RCVD", entry->rstReceived.trimmed().toUpper());
     if (!entry->band.trimmed().isEmpty()) putField(entry, "BAND", entry->band.trimmed().toLower());
-    if (!entry->mode.trimmed().isEmpty()) putField(entry, "MODE", entry->mode.trimmed().toUpper());
+    if (!entry->mode.trimmed().isEmpty()) {
+        const QString mode = entry->mode.trimmed().toUpper();
+        const bool jtty = mode == QStringLiteral("JTTY");   // ADIF 3.1.8: a submode of MFSK
+        putField(entry, "MODE", jtty ? QStringLiteral("MFSK") : mode);
+        if (jtty) putField(entry, "SUBMODE", mode);
+        else if (valueFromMap(*entry, "SUBMODE").trimmed().compare(QStringLiteral("JTTY"), Qt::CaseInsensitive) == 0) {
+            entry->adifFields.remove(QStringLiteral("SUBMODE"));   // the mode was edited
+            entry->adifFieldOrder.removeAll(QStringLiteral("SUBMODE"));
+        }
+    }
     if (!entry->grid.trimmed().isEmpty()) putField(entry, "GRIDSQUARE", entry->grid.trimmed().toUpper());
     if (!entry->comment.trimmed().isEmpty()) putField(entry, "COMMENT", entry->comment.trimmed());
     if (!entry->freq.trimmed().isEmpty()) putField(entry, "FREQ", entry->freq.trimmed());
@@ -299,6 +308,7 @@ LogbookEntry entryFromParsed(const ParsedRecord &parsed)
     entry.rstReceived = firstValue(entry, {"RST_RCVD", "SRX_STRING"});
     entry.band = valueFromMap(entry, "BAND");
     entry.mode = valueFromMap(entry, "MODE").toUpper();
+    if (valueFromMap(entry, "SUBMODE").trimmed().compare(QStringLiteral("JTTY"), Qt::CaseInsensitive) == 0) entry.mode = QStringLiteral("JTTY");
     entry.grid = firstValue(entry, {"GRIDSQUARE", "VUCC_GRIDS"}).toUpper();
     entry.comment = firstValue(entry, {"COMMENT", "NOTES"});
     entry.freq = valueFromMap(entry, "FREQ");

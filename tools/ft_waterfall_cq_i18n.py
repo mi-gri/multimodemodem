@@ -2311,3 +2311,49 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
  'emcomm_no_copy':('EMCOMM mode could not create its temporary copy of the settings.','La modalità EMCOMM non ha potuto creare la copia temporanea delle impostazioni.','Le mode EMCOMM n’a pas pu créer sa copie temporaire des réglages.','Der EMCOMM-Mode konnte seine temporäre Kopie der Einstellungen nicht anlegen.','EMCOMM-modus kunne ikke opprette den midlertidige kopien av innstillingene.','Režim EMCOMM nemohl vytvořit dočasnou kopii nastavení.'),
  'tx_cb_outside':('%1 is outside the CB range. With --cb m³ transmits only on 26.330-27.410 and 27.595-27.997 MHz.','%1 è fuori dalla gamma CB. Con --cb m³ trasmette solo su 26.330-27.410 e 27.595-27.997 MHz.','%1 est en dehors de la bande CB. Avec --cb, m³ n’émet que sur 26.330-27.410 et 27.595-27.997 MHz.','%1 liegt außerhalb des CB-Bereichs. Mit --cb sendet m³ nur auf 26.330-27.410 und 27.595-27.997 MHz.','%1 er utenfor CB-området. Med --cb sender m³ bare på 26.330-27.410 og 27.595-27.997 MHz.','%1 je mimo pásmo CB. S --cb vysílá m³ jen na 26.330-27.410 a 27.595-27.997 MHz.'),
 }.items()})
+# JTTY (P-60)
+KEYS.update({k: dict(zip(LANGS, v)) for k, v in {
+ 'jtty_tone_tip':(
+  'Lowest tone of your transmission and of the station you listen to most closely. All other JTTY signals in the passband are decoded as well. Click the waterfall or a callsign in the received text to set it.',
+  'Tono più basso della tua trasmissione e della stazione che ascolti con più attenzione. Anche tutti gli altri segnali JTTY nella banda passante vengono decodificati. Si imposta con un clic sul waterfall o su un nominativo nel testo ricevuto.',
+  'Tonalité la plus basse de votre émission et de la station que vous écoutez en priorité. Tous les autres signaux JTTY de la bande passante sont aussi décodés. Un clic sur le waterfall ou sur un indicatif du texte reçu la règle.',
+  'Tiefster Ton Ihrer Aussendung und der Station, auf die m³ besonders hört. Alle anderen JTTY-Signale im Durchlassbereich werden ebenfalls dekodiert. Ein Klick in den Wasserfall oder auf ein Rufzeichen im Empfangstext stellt ihn ein.',
+  'Laveste tone i din egen sending og hos stasjonen du lytter mest til. Alle andre JTTY-signaler i passbåndet dekodes også. Klikk i vannfallet eller på et kallesignal i den mottatte teksten for å stille den inn.',
+  'Nejnižší tón vašeho vysílání a stanice, kterou posloucháte nejpozorněji. Dekódují se i všechny ostatní signály JTTY v propustném pásmu. Nastaví se kliknutím do vodopádu nebo na značku v přijatém textu.'),
+ 'jtty_send_tip':(
+  'Go on air. What you type is sent word by word; the RX button ends the transmission. Text that has not been sent yet can still be changed.',
+  'Vai in trasmissione. Ciò che scrivi viene inviato parola per parola; il pulsante RX termina la trasmissione. Il testo non ancora inviato si può ancora modificare.',
+  'Passer en émission. Ce que vous tapez est envoyé mot par mot ; le bouton RX termine l’émission. Le texte pas encore envoyé peut encore être modifié.',
+  'Auf Sendung gehen. Was Sie tippen, wird Wort für Wort gesendet; der Knopf RX beendet die Aussendung. Noch nicht gesendeter Text lässt sich weiter ändern.',
+  'Gå på lufta. Det du skriver, sendes ord for ord; RX-knappen avslutter sendingen. Tekst som ikke er sendt ennå, kan fortsatt endres.',
+  'Začít vysílat. Co píšete, se odesílá slovo po slově; tlačítko RX vysílání ukončí. Dosud neodeslaný text lze ještě změnit.'),
+ 'jtty_end_tip':(
+  'Send the rest of the text, then receive again. Stop ends the transmission at once.',
+  'Invia il resto del testo, poi torna in ricezione. Stop termina subito la trasmissione.',
+  'Envoie le reste du texte, puis repasse en réception. Stop termine l’émission immédiatement.',
+  'Rest des Textes senden, danach wieder empfangen. Stop beendet die Aussendung sofort.',
+  'Sender resten av teksten og går så tilbake til mottak. Stop avslutter sendingen straks.',
+  'Odešle zbytek textu a pak znovu přijímá. Stop ukončí vysílání okamžitě.'),
+ 'jtty_state_text':('On air: sending text.','In trasmissione: invio del testo.','En émission : envoi du texte.','Auf Sendung: Text wird gesendet.','På lufta: sender tekst.','Vysílá se: odesílá se text.'),
+ 'jtty_state_wait':(
+  'On air: waiting for text. Without text the transmission ends after a minute.',
+  'In trasmissione: in attesa di testo. Senza testo la trasmissione termina dopo un minuto.',
+  'En émission : en attente de texte. Sans texte, l’émission se termine après une minute.',
+  'Auf Sendung: wartet auf Text. Ohne Text endet die Aussendung nach einer Minute.',
+  'På lufta: venter på tekst. Uten tekst avsluttes sendingen etter ett minutt.',
+  'Vysílá se: čeká se na text. Bez textu vysílání po minutě skončí.'),
+ 'jtty_state_end':(
+  'On air: sending the rest of the text, then RX.',
+  'In trasmissione: invio del resto del testo, poi RX.',
+  'En émission : envoi du reste du texte, puis RX.',
+  'Auf Sendung: Rest des Textes wird gesendet, danach RX.',
+  'På lufta: sender resten av teksten, deretter RX.',
+  'Vysílá se: odesílá se zbytek textu, pak RX.'),
+ 'jtty_idle_log':(
+  'JTTY: nothing typed for a minute; transmission ended.',
+  'JTTY: nessun testo per un minuto; trasmissione terminata.',
+  'JTTY : rien tapé pendant une minute ; émission terminée.',
+  'JTTY: eine Minute lang kein Text; Aussendung beendet.',
+  'JTTY: ingen tekst på ett minutt; sendingen er avsluttet.',
+  'JTTY: minutu žádný text; vysílání ukončeno.'),
+}.items()})

@@ -651,6 +651,7 @@ void MainWindow::setupCustomWidgets()
     setupRttyPage();
     setupBpsk31Page();
     setupMfskPage();
+    setupJttyPage();
     setupCwPage();
     setupHellPage();
     setupRadioTelescopePage();
@@ -1383,6 +1384,11 @@ void MainWindow::setupTextTerminalPages()
     m_mfskDisplayPage = wrapTextDisplayPageWithMap(m_mfskDisplayPage, uiText("tab_mfsk", "MFSK"), QStringLiteral("MFSK"));
     m_mainDisplayStack->addWidget(m_mfskDisplayPage);
 
+    m_jttyDisplayPage = createTextTerminalPage("JTTY terminal", &m_txtJttyRx, &m_txtJttyTx, &m_btnJttyClearRx, &m_btnJttyLoadTxText,
+                                               &m_btnJttyClearTx, &m_btnJttySend, &m_jttyMacroButtons, &m_jttyQsoForm);
+    m_jttyDisplayPage = wrapTextDisplayPageWithMap(m_jttyDisplayPage, QStringLiteral("JTTY"), QStringLiteral("JTTY"));
+    m_mainDisplayStack->addWidget(m_jttyDisplayPage);
+
     m_cwDisplayPage = createCwTerminalPage();
 
     /*
@@ -1684,6 +1690,7 @@ void MainWindow::setupTextTerminalPages()
     populateQsoFormDefaults(m_rttyQsoForm, RttyDecoder::modeName());
     populateQsoFormDefaults(m_bpsk31QsoForm, Bpsk31Decoder::modeName());
     populateQsoFormDefaults(m_mfskQsoForm, MfskDecoder::modeName());
+    populateQsoFormDefaults(m_jttyQsoForm, JttyDecoder::modeName());
     populateQsoFormDefaults(m_cwQsoForm, CwDecoder::modeName());
     populateQsoFormDefaults(m_hellQsoForm, HellschreiberDecoder::modeName());
 }
@@ -1700,6 +1707,7 @@ void MainWindow::updateCentralDisplayForMode(const QString &modeName)
     const bool textMode = (modeName == RttyDecoder::modeName() ||
                            modeName == Bpsk31Decoder::modeName() ||
                            modeName == MfskDecoder::modeName() ||
+                           modeName == JttyDecoder::modeName() ||
                            cwMode ||
                            modeName == HellschreiberDecoder::modeName() ||
                            RadioTelescopeMode::isMode(modeName) ||
@@ -1752,6 +1760,11 @@ void MainWindow::updateCentralDisplayForMode(const QString &modeName)
 
     if (modeName == MfskDecoder::modeName() && m_mfskDisplayPage != nullptr) {
         m_mainDisplayStack->setCurrentWidget(m_mfskDisplayPage);
+        return;
+    }
+
+    if (modeName == JttyDecoder::modeName() && m_jttyDisplayPage != nullptr) {
+        m_mainDisplayStack->setCurrentWidget(m_jttyDisplayPage);
         return;
     }
 
@@ -1819,7 +1832,7 @@ QStringList MainWindow::operatingModeNames()
 {
     const QStringList names = Ft8Mode::allModeNames() +
         QStringList{Js8Mode::familyName(), Q65Mode::familyName(), Msk144Mode::modeName(), WsprMode::modeName(),
-                    CwDecoder::modeName(), RttyDecoder::modeName(), Bpsk31Decoder::modeName(), MfskDecoder::modeName(),
+                    CwDecoder::modeName(), RttyDecoder::modeName(), Bpsk31Decoder::modeName(), MfskDecoder::modeName(), JttyDecoder::modeName(),
                     HellschreiberDecoder::modeName(), RadioTelescopeMode::modeName(), SstvModeDefinition::modeName(),
                     WeatherFaxDecoder::modeName()};
     return names;
@@ -1845,6 +1858,10 @@ QString MainWindow::shortModeLabel(const QString &modeName) const
 
     if (modeName == MfskDecoder::modeName()) {
         return "MFSK";
+    }
+
+    if (modeName == JttyDecoder::modeName()) {
+        return JttyDecoder::modeName();
     }
 
     if (modeName == CwDecoder::modeName()) {
@@ -3898,7 +3915,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         QWidget *viewport = qobject_cast<QWidget *>(watched);
         QPlainTextEdit *terminal = (viewport != nullptr) ? qobject_cast<QPlainTextEdit *>(viewport->parentWidget()) : nullptr;
         if (terminal == m_txtRttyRx || terminal == m_txtBpsk31Rx ||
-            terminal == m_txtMfskRx || terminal == m_txtCwRx || terminal == m_txtCwRxB) {
+            terminal == m_txtMfskRx || terminal == m_txtJttyRx || terminal == m_txtCwRx || terminal == m_txtCwRxB) {
             auto *mouse = static_cast<QMouseEvent *>(event);
             if (mouse != nullptr && mouse->button() == Qt::LeftButton) {
                 const QPoint pos = mouse->position().toPoint();
@@ -3923,6 +3940,7 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                         break;
                     }
                     QsoFormWidgets *form = qsoFormForTerminal(terminal);
+                    if (terminal == m_txtJttyRx) jttyTuneToLine(clickedCursor.block());   // the station's frequency with its call
                     if (form != nullptr && form->callsign != nullptr) {
                         form->callsign->setText(call);
                         if (form->mode != nullptr && form->mode->text().trimmed().isEmpty()) {

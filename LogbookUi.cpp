@@ -258,7 +258,7 @@ int MainWindow::pskHoldMs() const
     else if (Q65Mode::isFamilyMode(mode)) periodMs = (m_cmbQ65Period != nullptr ? m_cmbQ65Period->currentData().toInt() : 60) * 1000;
     else if (Msk144Mode::isMode(mode)) periodMs = (m_cmbMsk144Period != nullptr ? m_cmbMsk144Period->currentData().toInt() : 15) * 1000;
     else if (WsprMode::isMode(mode)) periodMs = 120000;
-    else if (mode == RttyDecoder::modeName() || mode == Bpsk31Decoder::modeName() || mode == MfskDecoder::modeName() ||
+    else if (mode == RttyDecoder::modeName() || mode == Bpsk31Decoder::modeName() || mode == MfskDecoder::modeName() || mode == JttyDecoder::modeName() ||
              mode == CwDecoder::modeName() || mode == HellschreiberDecoder::modeName())
         return 5000;
     else return 20000;
@@ -555,6 +555,9 @@ MainWindow::QsoFormWidgets *MainWindow::activeQsoForm() const
     if (modeName == MfskDecoder::modeName()) {
         return m_mfskQsoForm;
     }
+    if (modeName == JttyDecoder::modeName()) {
+        return m_jttyQsoForm;
+    }
     if (modeName == CwDecoder::modeName()) {
         return m_cwQsoForm;
     }
@@ -585,6 +588,9 @@ MainWindow::QsoFormWidgets *MainWindow::qsoFormForTerminal(QPlainTextEdit *termi
     if (terminal == m_txtMfskRx) {
         return m_mfskQsoForm;
     }
+    if (terminal == m_txtJttyRx) {
+        return m_jttyQsoForm;
+    }
     if (terminal == m_txtCwRx || terminal == m_txtCwRxB) {
         return m_cwQsoForm;
     }
@@ -612,6 +618,9 @@ QString MainWindow::currentAdifMode() const
             return m_cmbMfskVariant->currentData().toString().toUpper();
         }
         return "MFSK16";
+    }
+    if (modeName == JttyDecoder::modeName()) {
+        return JttyDecoder::modeName();
     }
     if (modeName == CwDecoder::modeName()) {
         return "CW";
@@ -651,6 +660,8 @@ void MainWindow::populateQsoFormDefaults(QsoFormWidgets *form, const QString &mo
         adifMode = (m_cmbBpsk31Variant != nullptr) ? m_cmbBpsk31Variant->currentData().toString().toUpper() : QString("BPSK31");
     } else if (modeName == MfskDecoder::modeName() || modeName.compare("MFSK", Qt::CaseInsensitive) == 0) {
         adifMode = (m_cmbMfskVariant != nullptr) ? m_cmbMfskVariant->currentData().toString().toUpper() : QString("MFSK16");
+    } else if (modeName == JttyDecoder::modeName()) {
+        adifMode = JttyDecoder::modeName();
     } else if (modeName == CwDecoder::modeName() || modeName.compare("CW", Qt::CaseInsensitive) == 0) {
         adifMode = "CW";
     } else if (modeName == HellschreiberDecoder::modeName() || modeName.compare("Hell", Qt::CaseInsensitive) == 0) {
@@ -847,7 +858,7 @@ void MainWindow::updateQsoFormBands()
     // The band field follows the rig (CAT) unless the operator typed a band:
     // only an empty field or one m³ filled itself is updated.
     const QString band = m_lastRigFrequencyHz > 0.0 ? bandFromFrequencyHz(m_lastRigFrequencyHz) : QString();
-    const QList<QsoFormWidgets *> forms = {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm};
+    const QList<QsoFormWidgets *> forms = {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_jttyQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm};
     for (QsoFormWidgets *form : forms) {
         if (form == nullptr || form->band == nullptr) continue;
         QLineEdit *edit = form->band;
@@ -863,7 +874,7 @@ void MainWindow::updateQsoFormBands()
 void MainWindow::updateQsoUtcFields()
 {
     const QString utc = QDateTime::currentDateTimeUtc().toString("yyyy-MM-dd HH:mm:ss 'UTC'");
-    const QList<QsoFormWidgets *> forms = {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm};
+    const QList<QsoFormWidgets *> forms = {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_jttyQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm};
     for (QsoFormWidgets *form : forms) {
         if (form != nullptr && form->utc != nullptr) {
             form->utc->setText(utc);
@@ -1154,6 +1165,7 @@ QString MainWindow::textAssistConsumerId(QPlainTextEdit *terminal) const
     if (terminal == m_txtRttyRx) return QStringLiteral("RTTY");
     if (terminal == m_txtBpsk31Rx) return QStringLiteral("PSK");
     if (terminal == m_txtMfskRx) return QStringLiteral("MFSK");
+    if (terminal == m_txtJttyRx) return QStringLiteral("JTTY");
     if (terminal == m_txtCwRx) return QStringLiteral("CW_A");
     if (terminal == m_txtCwRxB) return QStringLiteral("CW_B");
     return QString();
@@ -1164,6 +1176,7 @@ QPlainTextEdit *MainWindow::textAssistTerminal(const QString &consumerId) const
     if (consumerId == QStringLiteral("RTTY")) return m_txtRttyRx;
     if (consumerId == QStringLiteral("PSK")) return m_txtBpsk31Rx;
     if (consumerId == QStringLiteral("MFSK")) return m_txtMfskRx;
+    if (consumerId == QStringLiteral("JTTY")) return m_txtJttyRx;
     if (consumerId == QStringLiteral("CW_A")) return m_txtCwRx;
     if (consumerId == QStringLiteral("CW_B")) return m_txtCwRxB;
     return nullptr;
@@ -1180,6 +1193,7 @@ QString MainWindow::textAssistMode(QPlainTextEdit *terminal) const
         const QString variant = m_cmbMfskVariant != nullptr ? m_cmbMfskVariant->currentData().toString().trimmed().toUpper() : QString();
         return variant.isEmpty() ? QStringLiteral("MFSK16") : variant;
     }
+    if (terminal == m_txtJttyRx) return QStringLiteral("JTTY");
     if (terminal == m_txtCwRx || terminal == m_txtCwRxB) return QStringLiteral("CW");
     return currentAdifMode();
 }
@@ -1597,6 +1611,7 @@ void MainWindow::refreshLogbookHighlights(bool recentOnly)
     highlightCallsignsInTerminal(m_txtRttyRx, recentOnly);
     highlightCallsignsInTerminal(m_txtBpsk31Rx, recentOnly);
     highlightCallsignsInTerminal(m_txtMfskRx, recentOnly);
+    highlightCallsignsInTerminal(m_txtJttyRx, recentOnly);
     highlightCallsignsInTerminal(m_txtCwRx, recentOnly);
     highlightCallsignsInTerminal(m_txtCwRxB, recentOnly);
     refreshFt8DecodeWorkedHighlights();

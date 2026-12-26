@@ -546,6 +546,19 @@ void MainWindow::updateWaterfallMarkers()
         return;
     }
 
+    if (mode == JttyDecoder::modeName()) {
+        FrequencyMarker marker;   // one marker for the RX focus and TX, over the four tones
+        marker.frequencyHz = (m_spinJttyToneHz != nullptr) ? m_spinJttyToneHz->value() : 1500.0;
+        marker.bandwidthHz = 4.0 * M3Jtty::kToneSpacingHz;
+        marker.label = QStringLiteral("JTTY");
+        marker.color = QColor(80, 255, 120);
+        marker.width = 2;
+        marker.dashed = false;
+        m_waterfallWidget->setMarkers({marker});
+        m_waterfallWidget->setTextOverlays({});
+        return;
+    }
+
     if (mode == CwDecoder::modeName()) {
         QVector<FrequencyMarker> markers;
         FrequencyMarker rxA;
@@ -800,6 +813,12 @@ void MainWindow::handleWaterfallFrequencyClicked(double frequencyHz, Qt::MouseBu
 
         applyMfskSettings();
         appendLog(QString("MFSK center from waterfall: %1 Hz.").arg(newCenter));
+        return;
+    }
+
+    if (mode == JttyDecoder::modeName() && m_spinJttyToneHz != nullptr) {
+        jttySetCenterHz(roundedHz);
+        appendLog(QStringLiteral("JTTY frequency from waterfall: %1 Hz.").arg(m_spinJttyToneHz->value()));
         return;
     }
 

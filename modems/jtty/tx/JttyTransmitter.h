@@ -26,16 +26,18 @@ public:
     class Queue
     {
     public:
-        // Returns false when the transmission has ended (or the queue is full): the text was not taken.
+        // Also after close(), as long as the end is not decided. False: ended (or the queue is full), text not taken.
         bool append(const std::vector<M3Jtty::Frame> &frames);
         void close();                     // send what waits, then end; filler ends with the running frame
         struct Status
         {
             int queued = 0;               // text frames that have not begun
             int begun = 0;                // text frames begun since the start
+            int messageLength = 0;        // characters since the last end of message, as other receivers count them
             bool filler = false;          // a filler frame is on air
             bool open = false;
             bool idleLimit = false;       // ended because nothing was typed
+            bool ended = false;           // no further frame follows
             bool finished = false;
         };
         Status status() const;
@@ -50,6 +52,7 @@ public:
         std::deque<M3Jtty::Frame> m_frames;
         Status m_status;
         int m_fillerRun = 0;
+        static constexpr int kFillerEndsMessageAt = 50;   // WSJT-X shows 80 characters of a message, filler included
     };
 
     // @p open: stays on air (filler) until close(); otherwise it ends after the frames given.

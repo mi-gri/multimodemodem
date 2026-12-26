@@ -521,7 +521,7 @@ MainWindow::MainWindow(QWidget *parent)
     M3StartupTrace::mark("ctor setupUiState");
     setupCustomWidgets();
     M3StartupTrace::mark("ctor setupCustomWidgets");
-    for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx, m_txtCwRx, m_txtCwRxB}) {
+    for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx, m_txtJttyRx, m_txtCwRx, m_txtCwRxB}) {
         if (terminal == nullptr || terminal->document() == nullptr) continue;
         m_textTerminalGeneration.insert(terminal, 0);
         connect(terminal->document(), &QTextDocument::contentsChange, this,
@@ -656,7 +656,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_qrzLookupPanel = new QrzLookupPanel(m_tabQrz);
     qrzLayout->addWidget(m_qrzLookupPanel, 1);
     auto refreshStation = [this] { refreshQrzStationPanel(); };
-    for (auto *form : {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm})
+    for (auto *form : {m_rttyQsoForm, m_bpsk31QsoForm, m_mfskQsoForm, m_jttyQsoForm, m_cwQsoForm, m_hellQsoForm, m_msk144QsoForm, m_q65QsoForm, m_js8QsoForm})
         if (form && form->callsign) connect(form->callsign, &QLineEdit::textChanged, this, [refreshStation](const QString&) { refreshStation(); });
     if (m_editFt8DxCall) connect(m_editFt8DxCall, &QLineEdit::textChanged, this, [refreshStation](const QString&) { refreshStation(); });
     connect(ui->cmbMode, &QComboBox::currentTextChanged, this, [refreshStation](const QString&) { refreshStation(); });
@@ -710,6 +710,7 @@ MainWindow::~MainWindow()
     delete m_rttyQsoForm;
     delete m_bpsk31QsoForm;
     delete m_mfskQsoForm;
+    delete m_jttyQsoForm;
     delete m_cwQsoForm;
     delete m_hellQsoForm;
     delete m_msk144QsoForm;
@@ -718,6 +719,7 @@ MainWindow::~MainWindow()
     m_rttyQsoForm = nullptr;
     m_bpsk31QsoForm = nullptr;
     m_mfskQsoForm = nullptr;
+    m_jttyQsoForm = nullptr;
     m_cwQsoForm = nullptr;
     m_hellQsoForm = nullptr;
     m_msk144QsoForm = nullptr;

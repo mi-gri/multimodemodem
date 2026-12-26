@@ -14,6 +14,7 @@ static_assert(sizeof(kAlphabet) == 65, "64 characters");
 constexpr int kSpecialCalls = 2063592;    // 28-bit call field: special tokens and
 constexpr int kHashedCalls = 4194304;     // hashed calls come first; JTTY uses neither
 constexpr int kMaxNumber = 131071;        // 17 bits
+constexpr char kFillerCharacter = '<';    // five of them: nothing to send
 
 const char *const kControl[] = {"AGN?", "CALL?", "AGN CALL", "NR?", "AGN NR", "EXCH?", "STATE?", "SECTION?", "ZONE?",
                                 "GRID?", "RPRT?", "QSL TU", "TU", "QRZ?", "QSO B4", "WAIT", "NIL?", "OK?"};
@@ -427,11 +428,12 @@ std::string normalizeText(const std::string &raw)
     return text;
 }
 
-PackedMessage packText(const std::string &raw, bool endOfMessage)
+PackedMessage packText(const std::string &raw, bool endOfMessage, bool separate)
 {
     PackedMessage m;
     m.text = normalizeText(raw);
     if (m.text.empty()) return m;
+    if (separate) m.text.insert(m.text.begin(), ' ');
     const Packer packer(m.text);
     if (!packer.fits()) return m;
     const int size = int(m.text.size());
@@ -493,12 +495,12 @@ Frame fillerFrame()
 {
     Atom a;
     a.kind = Text;
-    a.text = "<<<<<";
+    a.text.assign(5, kFillerCharacter);
     Frame frame = 0;
     packAtom(a, false, &frame);
     return frame;
 }
 
-bool isFillerText(const std::string &text) { return text == "<<<<<"; }
+bool isFillerText(const std::string &text) { return text == std::string(5, kFillerCharacter); }
 
 } // namespace M3Jtty

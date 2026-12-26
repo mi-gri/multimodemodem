@@ -11,6 +11,7 @@
 #include "modems/cw/CwDecoder.h"
 #include "modems/hell/HellschreiberDecoder.h"
 #include "modems/mfsk/MfskDecoder.h"
+#include "modems/jtty/tx/JttyTransmitter.h"
 #include "modems/msk144/Msk144Mode.h"
 #include "modems/q65/Q65Mode.h"
 #include "modems/rtty/RttyDecoder.h"
@@ -147,6 +148,10 @@ M3TxBand::Span MainWindow::txAudioSpan() const
                           MfskDecoder::variantFromKey(m_cmbMfskVariant->currentData().toString()) == MfskDecoder::Variant::Mfsk32;
         const double half = wide ? 520.0 : 135.0;
         return {qMax(0.0, hz - half), hz + half};
+    }
+    if (mode == JttyDecoder::modeName()) {
+        const double hz = value(m_spinJttyToneHz, 1500.0);
+        return {qMax(0.0, JttyTransmitter::lowEdgeHz(hz)), JttyTransmitter::highEdgeHz(hz)};
     }
     if (mode == CwDecoder::modeName()) {
         const double hz = value(m_spinCwTxToneHz, m_settings.cwTxToneHz);

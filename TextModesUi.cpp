@@ -2209,7 +2209,8 @@ void MainWindow::refreshTextMacroButtons()
             const QString label = m_settings.textMacroLabels.value(i, QString("Macro %1").arg(i + 1));
             const QString text = m_settings.textMacroTexts.value(i);
             button->setText(label);
-            button->setToolTip(M3I18n::text(QStringLiteral("Transmit macro: %1\n\n%2")).arg(label, text));
+            button->setToolTip(M3I18n::text(QStringLiteral("Transmit macro: %1\n\n%2")).arg(label, text) +
+                               QStringLiteral("\n\n") + QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_F1 + i)).toString(QKeySequence::NativeText));
             button->setStatusTip(button->toolTip());
         }
     };
@@ -2253,6 +2254,7 @@ void MainWindow::refreshTextMacroButtons()
     }
     applyLabels(m_bpsk31MacroButtons);
     applyLabels(m_mfskMacroButtons);
+    applyLabels(m_jttyMacroButtons);
     if (cwContestActive) {
         applyRttyContestLabels(m_cwMacroButtons);
     } else {
@@ -2477,7 +2479,7 @@ void MainWindow::appendTextTerminal(QPlainTextEdit *terminal, const QString &pre
     }
     terminal->moveCursor(QTextCursor::End);
     terminal->ensureCursorVisible();
-    if (terminal == m_txtRttyRx || terminal == m_txtBpsk31Rx || terminal == m_txtMfskRx || terminal == m_txtCwRx || terminal == m_txtCwRxB) {
+    if (terminal == m_txtRttyRx || terminal == m_txtBpsk31Rx || terminal == m_txtMfskRx || terminal == m_txtJttyRx || terminal == m_txtCwRx || terminal == m_txtCwRxB) {
         scheduleTerminalHighlight(terminal);
     }
 }
@@ -2631,6 +2633,9 @@ void MainWindow::endTextTxHighlight()
 
 bool MainWindow::startTextModeTx(const QString &text)
 {
+    if (ui != nullptr && ui->cmbMode != nullptr && ui->cmbMode->currentText() == JttyDecoder::modeName())
+        return startJttyTx(expandTextTemplate(text), false);   // a macro: also while a JTTY transmission runs
+
     if (m_txRunning || m_txPreparationPending) {
         appendLog("Text TX blocked: another TX is active.");
         return false;

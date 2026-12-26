@@ -1628,6 +1628,32 @@ for _lang, (_heading, _body) in START_MENU_HELP.items():
     PAGES[_lang]['quickstart.html'] = (_title, _original + '\n<h2 id="start-menu">' + _heading + '</h2><p>' + _body + '</p>')
 
 
+# JTTY (P-60): a section at the end of the text modes page.
+JTTY_HELP = {
+    'en': ('JTTY',
+           'Keyboard to keyboard without time slots, compatible with WSJT-X. All JTTY signals in the passband are decoded; every station has its own line with UTC, audio frequency and SNR, and the line grows while the station sends. Click a callsign to put it into the QSO form and to move your frequency to that station.',
+           '<b>➤</b> goes on air. What you type below is sent word by word and appears in the terminal as it goes out; text that has not been sent yet can still be changed. <b>RX</b> sends the rest and receives again, <b>■ Stop</b> ends at once. Without text the transmission ends after a minute. A new line ends a message. A macro sent from receive returns to receive by itself; during a transmission it is added to the text. JTTY knows capital letters, digits and punctuation: Ä becomes AE, É becomes E, unknown characters become #.'),
+    'it': ('JTTY',
+           'Da tastiera a tastiera senza intervalli di tempo, compatibile con WSJT-X. Vengono decodificati tutti i segnali JTTY nella banda passante; ogni stazione ha la sua riga con UTC, frequenza audio e SNR, che cresce mentre la stazione trasmette. Un clic su un nominativo lo inserisce nel modulo QSO e sposta la tua frequenza su quella stazione.',
+           '<b>➤</b> va in trasmissione. Ciò che scrivi sotto viene inviato parola per parola e compare nel terminale quando esce; il testo non ancora inviato si può modificare. <b>RX</b> invia il resto e torna in ricezione, <b>■ Stop</b> termina subito. Senza testo la trasmissione termina dopo un minuto. Un a capo chiude il messaggio. Una macro inviata dalla ricezione torna da sola in ricezione; durante una trasmissione si aggiunge al testo. JTTY conosce lettere maiuscole, cifre e punteggiatura: Ä diventa AE, É diventa E, i caratteri sconosciuti diventano #.'),
+    'fr': ('JTTY',
+           'De clavier à clavier sans intervalles de temps, compatible avec WSJT-X. Tous les signaux JTTY de la bande passante sont décodés ; chaque station a sa propre ligne avec UTC, fréquence audio et SNR, qui s’allonge pendant l’émission. Un clic sur un indicatif l’inscrit dans le formulaire QSO et place votre fréquence sur cette station.',
+           '<b>➤</b> passe en émission. Ce que vous tapez en dessous est envoyé mot par mot et apparaît dans le terminal au fur et à mesure ; le texte pas encore envoyé peut être modifié. <b>RX</b> envoie le reste et repasse en réception, <b>■ Stop</b> termine immédiatement. Sans texte, l’émission se termine après une minute. Un retour à la ligne termine un message. Une macro envoyée depuis la réception y revient d’elle-même ; pendant une émission, elle s’ajoute au texte. JTTY connaît les majuscules, les chiffres et la ponctuation : Ä devient AE, É devient E, les caractères inconnus deviennent #.'),
+    'de': ('JTTY',
+           'Von Tastatur zu Tastatur ohne Slots, passend zu WSJT-X. Alle JTTY-Signale im Durchlassbereich werden dekodiert; jede Station hat ihre eigene Zeile mit UTC, Audiofrequenz und SNR, die während der Aussendung wächst. Ein Klick auf ein Rufzeichen übernimmt es in das QSO-Formular und setzt Ihre Frequenz auf diese Station.',
+           '<b>➤</b> geht auf Sendung. Was Sie unten tippen, wird Wort für Wort gesendet und erscheint im Terminal, sobald es hinausgeht; noch nicht gesendeter Text lässt sich weiter ändern. <b>RX</b> sendet den Rest und empfängt wieder, <b>■ Stop</b> beendet sofort. Ohne Text endet die Aussendung nach einer Minute. Eine neue Zeile beendet eine Nachricht. Ein Makro aus dem Empfang heraus kehrt von selbst zum Empfang zurück; während einer Aussendung wird es an den Text angehängt. JTTY kennt Großbuchstaben, Ziffern und Satzzeichen: Ä wird zu AE, É zu E, unbekannte Zeichen werden zu #.'),
+    'no': ('JTTY',
+           'Fra tastatur til tastatur uten slots, kompatibelt med WSJT-X. Alle JTTY-signaler i passbåndet dekodes; hver stasjon har sin egen linje med UTC, lydfrekvens og SNR, og linjen vokser mens stasjonen sender. Klikk på et kallesignal for å sette det inn i QSO-skjemaet og flytte frekvensen din til stasjonen.',
+           '<b>➤</b> går på lufta. Det du skriver nedenfor, sendes ord for ord og vises i terminalen når det går ut; tekst som ikke er sendt ennå, kan endres. <b>RX</b> sender resten og går tilbake til mottak, <b>■ Stop</b> avslutter straks. Uten tekst avsluttes sendingen etter ett minutt. En ny linje avslutter en melding. En makro sendt fra mottak går selv tilbake til mottak; under en sending legges den til teksten. JTTY kjenner store bokstaver, sifre og skilletegn: Ä blir AE, É blir E, ukjente tegn blir #.'),
+    'cs': ('JTTY',
+           'Z klávesnice na klávesnici bez slotů, kompatibilní s WSJT-X. Dekódují se všechny signály JTTY v propustném pásmu; každá stanice má vlastní řádek s UTC, zvukovým kmitočtem a SNR, který během vysílání roste. Kliknutím na značku ji převezmete do formuláře spojení a svůj kmitočet přesunete na tuto stanici.',
+           '<b>➤</b> začne vysílat. Co dole píšete, odesílá se slovo po slově a objeví se v terminálu, jakmile jde ven; dosud neodeslaný text lze měnit. <b>RX</b> odešle zbytek a znovu přijímá, <b>■ Stop</b> končí okamžitě. Bez textu vysílání po minutě skončí. Nový řádek ukončí zprávu. Makro odeslané z příjmu se samo vrátí na příjem; během vysílání se připojí k textu. JTTY zná velká písmena, číslice a interpunkci: Ä se změní na AE, É na E, neznámé znaky na #.'),
+}
+for _lang, (_heading, _receive, _send) in JTTY_HELP.items():
+    _title, _original = PAGES[_lang]['text_modes.html']
+    PAGES[_lang]['text_modes.html'] = (_title, _original + '\n<h2 id="jtty">' + _heading + '</h2><p>' + _receive + '</p><p>' + _send + '</p>')
+
+
 def main() -> int:
     for lang, pages in PAGES.items():
         for filename, (title, body) in pages.items():

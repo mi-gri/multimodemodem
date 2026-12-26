@@ -474,6 +474,7 @@ void AppSettings::load(const QString &path)
     if (mfskVariant != "MFSK16" && mfskVariant != "MFSK32") {
         mfskVariant = "MFSK16";
     }
+    jttyToneHz = qBound(200, settings.value("JTTY/toneHz", jttyToneHz).toInt(), 2900);
     mfskCenterHz = settings.value("MFSK/centerHz", mfskCenterHz).toInt();
     if (mfskCenterHz < 300 || mfskCenterHz > 3300) {
         mfskCenterHz = 1000;
@@ -1072,6 +1073,7 @@ bool AppSettings::save(const QString &targetPath) const
 
     settings.setValue("MFSK/variant", mfskVariant);
     settings.setValue("MFSK/centerHz", mfskCenterHz);
+    settings.setValue("JTTY/toneHz", jttyToneHz);
     settings.setValue("MFSK/afcEnabled", mfskAfcEnabled);
     settings.setValue("MFSK/afcRangeHz", mfskAfcRangeHz);
     settings.setValue("MFSK/noiseReductionEnabled", mfskNoiseReductionEnabled);
@@ -1324,7 +1326,7 @@ QStringList AppSettings::waterfallModeKeys()
     // B 23.12.: FT modes, JS8, the other operating modes, images last (M3StandardFrequencies::modes() likewise).
     return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("Q65"),
             QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("CW"), QStringLiteral("RTTY"),
-            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("HELL"), QStringLiteral("RT"),
+            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("JTTY"), QStringLiteral("HELL"), QStringLiteral("RT"),
             QStringLiteral("SSTV"), QStringLiteral("WEFAX")};
 }
 

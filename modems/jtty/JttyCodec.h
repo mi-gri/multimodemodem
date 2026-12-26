@@ -45,7 +45,8 @@ struct UnpackedFrame
 };
 
 std::string normalizeText(const std::string &raw);        // first kMaxMessageLength characters
-PackedMessage packText(const std::string &raw, bool endOfMessage = true);
+// @p separate: starts with a space, because the frame sent before it ended with a full word.
+PackedMessage packText(const std::string &raw, bool endOfMessage = true, bool separate = false);
 UnpackedFrame unpackFrame(Frame frame);
 
 std::array<int, kDataSymbols> encodeData(Frame frame);    // CRC and convolutional code, tones 0..3

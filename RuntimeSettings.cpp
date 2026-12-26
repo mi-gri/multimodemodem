@@ -410,7 +410,7 @@ void MainWindow::applyUiAppearanceSettings()
         M3Ui::applyUiTheme(*app, theme);
     }
     M3Ui::polishCockpitWidgetTree(this);
-    for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx,
+    for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx, m_txtJttyRx,
                                      m_txtCwRx, m_txtCwRxB}) {
         if (terminal != nullptr && !terminal->toPlainText().isEmpty()) {
             highlightCallsignsInTerminal(terminal);

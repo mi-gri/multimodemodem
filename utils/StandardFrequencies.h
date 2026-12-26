@@ -52,7 +52,7 @@ inline QStringList modes()
 {
     return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("Q65"),
             QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("CW"), QStringLiteral("RTTY"),
-            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
+            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("JTTY"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
             QStringLiteral("WEFAX")};
 }
 
@@ -70,6 +70,7 @@ inline QString listModeForName(const QString &modeName)
     if (u.startsWith(QLatin1String("RTTY"))) return QStringLiteral("RTTY");
     if (u.startsWith(QLatin1String("PSK"))) return QStringLiteral("PSK");
     if (u.startsWith(QLatin1String("MFSK"))) return QStringLiteral("MFSK");
+    if (u.startsWith(QLatin1String("JTTY"))) return QStringLiteral("JTTY");
     if (u.startsWith(QLatin1String("CW"))) return QStringLiteral("CW");
     if (u.contains(QLatin1String("HELL"))) return QStringLiteral("HELL");
     if (u.startsWith(QLatin1String("SSTV"))) return QStringLiteral("SSTV");
@@ -242,6 +243,18 @@ inline QVector<Entry> defaults()
         {21080000, "MFSK", "ALL", "", true},
         {24929000, "MFSK", "ALL", "", true},
         {28080000, "MFSK", "ALL", "", true},
+        // JTTY: WSJT-X 3.3.0-beta14 (models/FrequencyList.cpp).
+        {1839000, "JTTY", "ALL", "", true},
+        {3572000, "JTTY", "ALL", "", true},
+        {7078000, "JTTY", "ALL", "", true},
+        {10140000, "JTTY", "ALL", "", true},
+        {14090000, "JTTY", "ALL", "", true},
+        {18104000, "JTTY", "ALL", "", true},
+        {21090000, "JTTY", "ALL", "", true},
+        {24920000, "JTTY", "ALL", "", true},
+        {28090000, "JTTY", "ALL", "", true},
+        {50160000, "JTTY", "ALL", "", true},
+        {144160000, "JTTY", "ALL", "", true},
         // CW: IARU Region 1 QRP centres of activity (HF band plan 2020).
         {1836000, "CW", "ALL", "QRP", true},
         {3560000, "CW", "ALL", "QRP", true},

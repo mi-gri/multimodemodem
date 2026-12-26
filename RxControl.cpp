@@ -306,6 +306,9 @@ void MainWindow::setReceiverRunning(bool running)
         m_btnMfskClearRx->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
     }
 
+    // The JTTY marker may be moved while receiving; its text field stays usable during TX (text is typed while sending).
+    if (m_spinJttyToneHz != nullptr) m_spinJttyToneHz->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
+
     if (m_spinCwToneHz != nullptr) {
         m_spinCwToneHz->setEnabled(configurable);
         if (m_chkCwAutoWpmA != nullptr) m_chkCwAutoWpmA->setEnabled(configurable);
@@ -716,6 +719,12 @@ void MainWindow::handleModeChanged(const QString &modeName)
         }
         applyMfskSettings();
         setDecoderReady(QStringLiteral("MFSK"));
+    } else if (modeName == JttyDecoder::modeName()) {
+        if (m_pageJttySettings != nullptr) {
+            ui->stkModeSettings->setCurrentWidget(m_pageJttySettings);
+        }
+        applyJttySettings();
+        setDecoderReady(QStringLiteral("JTTY"));
     } else if (modeName == CwDecoder::modeName()) {
         if (m_pageCwSettings != nullptr) {
             ui->stkModeSettings->setCurrentWidget(m_pageCwSettings);
@@ -953,6 +962,8 @@ void MainWindow::startRx()
         applyBpsk31Settings();
     } else if (modeName == MfskDecoder::modeName()) {
         applyMfskSettings();
+    } else if (modeName == JttyDecoder::modeName()) {
+        applyJttySettings();
     } else if (modeName == CwDecoder::modeName()) {
         if (!fastResumeCwRtty) applyCwSettings();
     } else if (modeName == HellschreiberDecoder::modeName()) {
@@ -1031,6 +1042,9 @@ void MainWindow::startRx()
         if (!preserveTextTerminal && m_txtMfskRx != nullptr) {
             m_txtMfskRx->clear();
         }
+    } else if (modeName == JttyDecoder::modeName()) {
+        if (m_jttyDecoder != nullptr) QMetaObject::invokeMethod(m_jttyDecoder, &JttyDecoder::reset, Qt::QueuedConnection);
+        if (!preserveTextTerminal) clearJttyRxText();
     } else if (modeName == CwDecoder::modeName()) {
         if (fastResumeCwRtty) {
             invokeRxDecoder(m_cwDecoder, &CwDecoder::resumeAfterLocalTransmit);
@@ -1129,6 +1143,8 @@ void MainWindow::startRx()
                       .arg(m_spinMfskCenterHz != nullptr ? m_spinMfskCenterHz->value() : 1000)
                       .arg((m_chkMfskAfc != nullptr && m_chkMfskAfc->isChecked()) ? "ON" : "OFF")
                       .arg(m_spinMfskAfcRangeHz != nullptr ? m_spinMfskAfcRangeHz->value() : 50));
+    } else if (modeName == JttyDecoder::modeName()) {
+        appendLog(QStringLiteral("JTTY settings: %1 Hz, all signals in the passband are decoded.").arg(m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500));
     } else if (modeName == CwDecoder::modeName()) {
         appendLog(uiText("log_cw_settings_ab", "CW settings: RX A %1 Hz, %2 WPM/%3; RX B %4, %5 WPM/%6; TX %7 WPM.")
                       .arg(m_spinCwToneHz != nullptr ? m_spinCwToneHz->value() : 700)

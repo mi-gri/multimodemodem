@@ -87,7 +87,7 @@ QString BandSchedulerDialog::L(const QString &key, const QString &fallback) cons
 QStringList BandSchedulerDialog::defaultModes()
 {
     return { QStringLiteral("MeteoFax / HF WEFAX RX"), QStringLiteral("SSTV RX"),
-             QStringLiteral("RTTY Text"), QStringLiteral("PSK Text"), QStringLiteral("MFSK Text"),
+             QStringLiteral("RTTY Text"), QStringLiteral("PSK Text"), QStringLiteral("MFSK Text"), QStringLiteral("JTTY"),
              QStringLiteral("CW Morse"), QStringLiteral("Feld Hell"), QStringLiteral("FT4"), QStringLiteral("FT8"),
              QStringLiteral("JS8"), QStringLiteral("MSK144"), QStringLiteral("Q65"), QStringLiteral("WSPR") };
 }

@@ -1482,6 +1482,7 @@ void MainWindow::updateWeakSignalLiveInputs()
     if (m_q65Decoder) m_q65Decoder->setLiveInputEnabled(running && Q65Mode::isFamilyMode(mode));
     if (m_wsprDecoder) m_wsprDecoder->setLiveInputEnabled(running && WsprMode::isMode(mode));
     if (m_js8Decoder) m_js8Decoder->setLiveInputEnabled(running && Js8Mode::isMode(mode));
+    if (m_jttyDecoder) m_jttyDecoder->setLiveInputEnabled(running && mode == JttyDecoder::modeName());
     // FT4/FT8 likewise.  Only startRx()/stopRx() switched it before: after a
     // plan switch FT8 -> RTTY the FT decoder kept decoding in the background,
     // and after RX was restarted in WSPR (beacon TX) a later switch to FT8
