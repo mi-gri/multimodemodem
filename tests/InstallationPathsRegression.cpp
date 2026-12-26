@@ -1,4 +1,5 @@
 #include "../utils/InstallationPaths.h"
+#include <QDateTime>
 #include <QTemporaryDir>
 #include <QTextStream>
 
@@ -110,6 +111,30 @@ int main(int argc, char **argv) {
           M3Installation::settingsFileFor(portable, config, storage.filePath("elsewhere/day.mad")) == storage.filePath("elsewhere/day.m3cfg") &&
           read(storage.filePath("elsewhere/day.m3cfg")) == "day old" && !QFileInfo::exists(storage.filePath("elsewhere/day.mad")),
           "path to an old .mad file is converted");
+    {   // --emcomm looks a configuration up without creating, renaming or converting anything
+        const QString ro = storage.filePath("readonly"), prog = storage.filePath("readonly-program");
+        QDir().mkpath(ro + "/configs"); QDir().mkpath(prog);
+        const auto listing = [&] {
+            QStringList l;
+            for (const QString &d : {ro, ro + QStringLiteral("/configs"), prog})
+                for (const QFileInfo &f : QDir(d).entryInfoList(QDir::Files | QDir::Hidden, QDir::Name))
+                    l << f.absoluteFilePath() + '|' + QString::fromUtf8(read(f.absoluteFilePath())) + '|' + QString::number(f.lastModified().toMSecsSinceEpoch());
+            return l;
+        };
+        const auto find = [&](const QString &name) { return M3Installation::existingSettingsFile(prog, ro, name); };
+        check(find(QString()).isEmpty() && find("field").isEmpty() && listing().isEmpty(), "read-only lookup: nothing there, nothing created");
+        write(prog + "/settings.mad", "portable");
+        QStringList before = listing();
+        check(find(QString()) == prog + "/settings.mad" && find("field") == prog + "/settings.mad" && listing() == before, "read-only lookup: portable file used in place");
+        write(ro + "/settings.mad", "old default"); write(ro + "/configs/old.mad", "old named"); write(ro + "/configs/old.mad.instance", "x");
+        before = listing();
+        check(find(QString()) == ro + "/settings.mad" && find("old") == ro + "/configs/old.mad" && find("missing") == ro + "/settings.mad" &&
+              find(ro + "/configs/old.mad") == ro + "/configs/old.mad" && listing() == before, "read-only lookup: old .mad files neither renamed nor copied, missing name not created");
+        write(ro + "/settings.m3cfg", "default"); write(ro + "/configs/old.m3cfg", "named");
+        before = listing();
+        check(find(QString()) == ro + "/settings.m3cfg" && find("old") == ro + "/configs/old.m3cfg" && find(ro + "/configs/old.mad") == ro + "/configs/old.m3cfg" &&
+              find("missing") == ro + "/settings.m3cfg" && listing() == before, "read-only lookup: same order as a normal start");
+    }
     check(M3Installation::isValidConfigArgument("contest") && M3Installation::isValidConfigArgument("field-2026.day1") &&
           M3Installation::isValidConfigArgument("/tmp/x.m3cfg") && M3Installation::isValidConfigArgument("x.mad") &&
           !M3Installation::isValidConfigArgument("") && !M3Installation::isValidConfigArgument("..") &&

@@ -247,7 +247,8 @@ void MainWindow::showTxBlockedWarning(const QString &modeLabel,
     }
 }
 
-void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesSignal, qint64 latestKeyUtcMs)
+void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesSignal, qint64 latestKeyUtcMs,
+                             const std::optional<M3TxBand::Span> &signal)
 {
     // After the program was told to end nothing keys again (a dialog loop may still be unwinding); no completion.
     if (m_txBlockedForShutdown || m_shutdownInProgress || m_runtimeShutdownComplete) return;
@@ -306,7 +307,7 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         }
     }
     QString edgeRefusal;
-    if (carriesSignal && !txSignalInsideBandAt(authorizedDial + splitShift, &edgeRefusal, txVfoMode, -double(splitShift), authorizedDial)) {
+    if (carriesSignal && !txSignalInsideBandAt(authorizedDial + splitShift, &edgeRefusal, txVfoMode, -double(splitShift), authorizedDial, signal)) {
         appendLog(QStringLiteral("TX/PTT refused: ") + edgeRefusal, M3::LogLevel::Safety);
         completion(false); return;
     }
@@ -331,13 +332,13 @@ void MainWindow::keyPttForTx(std::function<void(bool)> completion, bool carriesS
         auto *controller = m_rigController;
         m_catCommand->request(controller, [controller, authorizedDial] { return controller->confirmTxDialForKeying(authorizedDial); },
             [] { return true; },
-            [this, completion, carriesSignal, latestKeyUtcMs](bool ok) {
+            [this, completion, carriesSignal, latestKeyUtcMs, signal](bool ok) {
                 if (!ok) {
                     appendLog(uiText("tx_ptt_dial_not_confirmed", "TX/PTT refused: the rig did not confirm the dial frequency right before keying (no answer, CAT busy or a different frequency)."), M3::LogLevel::Safety);
                     completion(false);
                     return;
                 }
-                keyPttForTx(completion, carriesSignal, latestKeyUtcMs);
+                keyPttForTx(completion, carriesSignal, latestKeyUtcMs, signal);
             });
         return;
     }
@@ -518,10 +519,11 @@ void MainWindow::requestRigPtt(bool enabled, std::function<void(bool)> completio
 // TX audio kept between 1500 and 2000 Hz, CAT shifted in 500 Hz steps). The
 // split is prepared before PTT and restored by unkeyPttAfterTx(); when the PTT
 // does not key, the dial is restored at once.
-void MainWindow::keyPttForTxWithSplit(bool split, int logicalTxHz, std::function<void(bool)> completion)
+void MainWindow::keyPttForTxWithSplit(bool split, int logicalTxHz, std::function<void(bool)> completion,
+                                      const std::optional<M3TxBand::Span> &signal)
 {
-    if(!split){keyPttForTx(std::move(completion));return;}
-    prepareFtSplitForTx([this,completion](bool ok){
+    if(!split){keyPttForTx(std::move(completion),true,0,signal);return;}
+    prepareFtSplitForTx([this,completion,signal](bool ok){
         if(!ok){
             appendLog(QStringLiteral("TX aborted: CAT split preparation failed or timed out."), M3::LogLevel::Error);
             completion(false);
@@ -530,7 +532,7 @@ void MainWindow::keyPttForTxWithSplit(bool split, int logicalTxHz, std::function
         keyPttForTx([this,completion](bool keyed){
             if(!keyed)restoreFtSplitAfterTx();
             completion(keyed);
-        });
+        },true,0,signal);
     },logicalTxHz);
 }
 
@@ -1495,6 +1497,9 @@ void MainWindow::startImageTx()
     // IC8TEM: Split Operation for MSK144 and Q65, as for FT4/FT8.
     const int weakSignalTxHz = msk144Mode ? (m_spinMsk144TxFreq ? m_spinMsk144TxFreq->value() : 1500)
                                           : (m_spinQ65TxFreq ? m_spinQ65TxFreq->value() : 1500);
+    // The band edge check before PTT judges the waveform that is really sent.
+    std::optional<M3TxBand::Span> signalRange;
+    if (M3TxBand::Span range; *prepared && (*prepared)->occupiedAudioRange(&range.lowHz, &range.highHz)) signalRange = range;
     keyPttForTxWithSplit(msk144Mode || q65Mode, weakSignalTxHz, [=](bool pttKeyed) mutable {
         if (generation != m_txRequestGeneration || m_shutdownInProgress ||
             preparedMode != ui->cmbMode->currentText()) return;
@@ -1560,7 +1565,7 @@ void MainWindow::startImageTx()
             QTimer::singleShot(m_fastResumeCwRttyRxPending ? 0 : 250, this, [this]() { startRx(); });
         }
     }
-    });
+    }, signalRange);
     };
     if (liveRxRunning && m_audioEngine != nullptr) {
         m_preserveTextTerminalOnNextRx = true;
@@ -2402,6 +2407,7 @@ void MainWindow::stopAllTransmissions()
     if (m_nativeWeakSignalTxPending) {
         cancelNativeWeakSignalPeriodTx(QStringLiteral("operator Stop"));
         m_js8PendingFrames.clear();
+        m_js8PendingTxHz = 0;
         m_js8PendingAutoClass = 0;
         m_js8PendingNeedsAutoReply = false;
     }

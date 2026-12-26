@@ -30,6 +30,7 @@ public:
     double progress() const override;
     QImage previewImage() const override;
     QString description() const override;
+    bool occupiedAudioRange(double *lowHz, double *highHz) const override;
     bool lowLatencyTx() const override;
     int trailingSilenceSamples() const override;
 

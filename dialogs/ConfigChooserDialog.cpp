@@ -34,6 +34,14 @@ QString tr(const char *key, const char *fallback)
     return M3I18n::translate(QString::fromLatin1(key), QString::fromUtf8(fallback));
 }
 
+// The default configuration for the menu; with --emcomm only looked up, never created or converted.
+QString defaultConfigFile()
+{
+    const QString program = QCoreApplication::applicationDirPath();
+    return M3Profile::isEmcomm() ? M3Installation::existingSettingsFile(program, M3Installation::configDirectory(), QString())
+                                 : M3Installation::defaultSettingsFile(program, M3Installation::configDirectory());
+}
+
 QString lastChoiceFile()
 {
     return QDir(M3Installation::configDirectory()).filePath(QStringLiteral(".last-config"));
@@ -46,6 +54,7 @@ QString showAtStartFile()
 
 bool lockedByAnotherInstance(const QString &settingsFile)
 {
+    if (M3Profile::isEmcomm()) return false;   // works on a private copy; the probe would create a lock file
     std::unique_ptr<QLockFile> probe;
     const auto result = M3InstanceLock::acquire(settingsFile, probe);
     return result == M3InstanceLock::Result::AlreadyRunning;   // the probe lock is released on return
@@ -58,7 +67,7 @@ QVector<Entry> entries()
     const QString configDir = M3Installation::configDirectory();
     QVector<Entry> list;
     Entry standard;
-    standard.settingsFile = M3Installation::defaultSettingsFile(QCoreApplication::applicationDirPath(), configDir);
+    standard.settingsFile = defaultConfigFile();
     standard.label = tr("cfgchooser_default", "Default configuration");
     standard.running = lockedByAnotherInstance(standard.settingsFile);
     list.append(standard);
@@ -86,7 +95,7 @@ QVector<Entry> entries()
 bool choose(QString *config)
 {
     // The language comes from the default configuration (the menu opens before any settings are read).
-    const QString defaultFile = M3Installation::defaultSettingsFile(QCoreApplication::applicationDirPath(), M3Installation::configDirectory());
+    const QString defaultFile = defaultConfigFile();
     M3I18n::setLanguageCode(QSettings(defaultFile, QSettings::IniFormat).value(QStringLiteral("UI/language"), QStringLiteral("en")).toString());
 
     const QVector<Entry> list = entries();
@@ -162,9 +171,11 @@ bool choose(QString *config)
 
     if (dialog.exec() != QDialog::Accepted || listWidget->currentItem() == nullptr) return false;
     const QString chosen = listWidget->currentItem()->data(Qt::UserRole).toString();
-    QFile file(lastChoiceFile());
-    QDir().mkpath(QFileInfo(file).absolutePath());
-    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(chosen.toUtf8());
+    if (!M3Profile::isEmcomm()) {
+        QFile file(lastChoiceFile());
+        QDir().mkpath(QFileInfo(file).absolutePath());
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) file.write(chosen.toUtf8());
+    }
     if (config != nullptr) *config = chosen;
     return true;
 }

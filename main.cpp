@@ -398,15 +398,18 @@ int main(int argc, char *argv[])
     // P-51: --cb marks its configuration; --emcomm works on a private copy that is deleted at the end. Then the notice.
     std::unique_ptr<QTemporaryDir> emcommDir;   // outlives the main window
     if (!M3Profile::isStandard()) {
-        const QString file = M3Installation::settingsFilePath();
         if (M3Profile::isCb()) {
+            const QString file = M3Installation::settingsFilePath();
             M3Installation::markCbConfigFile(file);
             QSettings cbSettings(file, QSettings::IniFormat);   // a new CB configuration starts in the operator's language
             if (!cbSettings.contains(QStringLiteral("UI/language"))) cbSettings.setValue(QStringLiteral("UI/language"), M3I18n::languageCode());
         } else {
             emcommDir = std::make_unique<QTemporaryDir>(QDir(QDir::tempPath()).filePath(QStringLiteral("m3-emcomm-XXXXXX")));
+            // Read-only: the operator's configuration is neither created nor renamed (P-BETA 26.12.).
+            const QString file = M3Installation::existingSettingsFile(QCoreApplication::applicationDirPath(), M3Installation::configDirectory(),
+                                                                       M3Installation::activeConfig());
             const QString copy = emcommDir->filePath(QStringLiteral("emcomm") + M3Installation::configExtension());
-            if (!emcommDir->isValid() || (QFileInfo::exists(file) && !QFile::copy(file, copy)))
+            if (!emcommDir->isValid() || (!file.isEmpty() && !QFile::copy(file, copy)))
                 return refuseStart(uiText("emcomm_no_copy", "EMCOMM mode could not create its temporary copy of the settings."));
             QFile::setPermissions(copy, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
             M3Installation::sessionSettingsFile() = copy;

@@ -677,6 +677,7 @@ void MainWindow::stopJs8Shell()
     if (m_nativeWeakSignalTxPending) {
         cancelNativeWeakSignalPeriodTx(QStringLiteral("operator STOP"));
         m_js8PendingFrames.clear();
+        m_js8PendingTxHz = 0;
         if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(uiText("js8_tx_cancelled", "Transmission cancelled."));
         return;
     }
@@ -1496,7 +1497,10 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
                 QColor(255, 80, 80));
     startImageTx();
     const bool started = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
-    if (!started && automatic) m_js8PendingFrames.clear();
+    if (!started && automatic) {
+        m_js8PendingFrames.clear();
+        m_js8PendingTxHz = 0;
+    }
     return started;
 }
 
@@ -1537,6 +1541,7 @@ void MainWindow::dropJs8PendingAutoTxIfNotPermitted(const QString &reason)
                                                                    {"stage", js8AutoStage()}});
     cancelNativeWeakSignalPeriodTx(reason);
     m_js8PendingFrames.clear();
+    m_js8PendingTxHz = 0;
     m_js8PendingAutoClass = 0;
     m_js8PendingNeedsAutoReply = false;
     const QString text = uiText("js8_auto_tx_dropped", "Automatic JS8 transmission not sent: the TX stage no longer allows it.");

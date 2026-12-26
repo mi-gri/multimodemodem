@@ -220,6 +220,32 @@ inline QString settingsFileFor(const QString &executableDir, const QString &conf
     return file;
 }
 
+// --emcomm: the existing file whose contents the private copy starts from, found in the same order as settingsFileFor()
+// but strictly read-only: nothing is created, renamed, converted or unlocked. Empty = there is none yet (defaults).
+inline QString existingSettingsFile(const QString &executableDir, const QString &configDir, const QString &config)
+{
+    const auto withLegacy = [](const QString &file) {
+        if (QFileInfo::exists(file)) return file;
+        if (!file.endsWith(configExtension(), Qt::CaseInsensitive)) return QString();
+        const QString legacy = file.left(file.size() - configExtension().size()) + legacyConfigExtension();
+        return QFileInfo::exists(legacy) ? legacy : QString();
+    };
+    QString found;
+    if (!config.isEmpty()) {
+        QString file = isConfigFileArgument(config) ? QFileInfo(config).absoluteFilePath()
+                                                    : QDir(configDir).filePath(QStringLiteral("configs/") + config + configExtension());
+        // A path to an old *.mad continues as *.m3cfg beside it once that exists.
+        if (file.endsWith(legacyConfigExtension(), Qt::CaseInsensitive))
+            file = file.left(file.size() - legacyConfigExtension().size()) + configExtension();
+        found = withLegacy(file);
+        if (!found.isEmpty()) return found;
+    }
+    found = withLegacy(QDir(configDir).filePath(QStringLiteral("settings") + configExtension()));
+    if (!found.isEmpty()) return found;
+    const QString besideProgram = QDir(executableDir).filePath(QStringLiteral("settings") + legacyConfigExtension());
+    return QFileInfo::exists(besideProgram) ? besideProgram : QString();
+}
+
 enum class ConfigConflict { None, NeedsCb, NotCb };
 
 // --config and --cb must match: a CB configuration only starts with --cb and an amateur one only without it.

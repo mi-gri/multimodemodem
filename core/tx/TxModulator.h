@@ -64,6 +64,19 @@ public:
     virtual QString description() const = 0;
 
     /**
+     * @brief Audio range the generated signal really occupies (tone and bandwidth fixed at its creation).
+     *
+     * The band edge check before PTT uses it instead of the controls, which may show another tone or have changed since
+     * (P-BETA 26.12.: JS8 heartbeats have their own tone). False: not known, the check takes the controls.
+     */
+    virtual bool occupiedAudioRange(double *lowHz, double *highHz) const
+    {
+        Q_UNUSED(lowHz)
+        Q_UNUSED(highHz)
+        return false;
+    }
+
+    /**
      * @brief True for strictly time-slotted transmitters that must minimize backend latency.
      *
      * UTC-slotted weak-signal modes cannot afford generic post-audio padding or

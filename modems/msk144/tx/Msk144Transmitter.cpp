@@ -87,6 +87,14 @@ QString Msk144Transmitter::description() const
         .arg(m_generatedShortMessage ? QStringLiteral(", MSK40 short frame") : QString());
 }
 
+// Same widths as the band edge check of the controls (MainWindow::txAudioSpan).
+bool Msk144Transmitter::occupiedAudioRange(double *lowHz, double *highHz) const
+{
+    *lowHz = m_txFrequencyHz > 1250.0 ? m_txFrequencyHz - 1250.0 : 0.0;
+    *highHz = m_txFrequencyHz + 1250.0;
+    return true;
+}
+
 bool Msk144Transmitter::lowLatencyTx() const { return true; }
 int Msk144Transmitter::trailingSilenceSamples() const { return 0; }
 bool Msk144Transmitter::generationSucceeded() const { return m_ok; }

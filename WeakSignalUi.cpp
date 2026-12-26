@@ -1365,6 +1365,7 @@ void MainWindow::handleNativeWeakSignalPeriodTxDue()
     if (Js8Mode::isMode(activeMode) && !m_nativeWeakSignalTxPending) {
         // The frames are on air now; a new Send builds the next message.
         m_js8PendingFrames.clear();
+        m_js8PendingTxHz = 0;
         if (m_lblJs8TxStatus != nullptr && !m_js8TxProgressTimer.isActive() && !js8StartFailed)
             m_lblJs8TxStatus->setText(M3I18n::text(QStringLiteral("JS8 TX: %1")).arg(m_js8PendingText));
     }

@@ -26,6 +26,14 @@ WsprTransmitter::WsprTransmitter(const QString &message, int sampleRate, double 
 
 int WsprTransmitter::sampleRate() const { return m_sampleRate; }
 bool WsprTransmitter::isFinished() const { return m_extraLeadSamples <= 0 && m_position >= m_samples.size(); }
+// Same widths as the band edge check of the controls (MainWindow::txAudioSpan).
+bool WsprTransmitter::occupiedAudioRange(double *lowHz, double *highHz) const
+{
+    *lowHz = m_audioHz - 5.0;
+    *highHz = m_audioHz + 10.0;
+    return true;
+}
+
 bool WsprTransmitter::lowLatencyTx() const { return true; }
 int WsprTransmitter::trailingSilenceSamples() const { return 0; }
 bool WsprTransmitter::generationSucceeded() const { return m_ok; }

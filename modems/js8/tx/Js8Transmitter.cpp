@@ -243,5 +243,13 @@ QString Js8Transmitter::description() const
         .arg(qRound(m_txFrequencyHz));
 }
 
+// Same widths as the band edge check of the controls (MainWindow::txAudioSpan).
+bool Js8Transmitter::occupiedAudioRange(double *lowHz, double *highHz) const
+{
+    *lowHz = m_txFrequencyHz;
+    *highHz = m_txFrequencyHz + Js8Mode::parameters(m_submode).bandwidthHz();
+    return true;
+}
+
 bool Js8Transmitter::lowLatencyTx() const { return true; }
 int Js8Transmitter::trailingSilenceSamples() const { return 0; }

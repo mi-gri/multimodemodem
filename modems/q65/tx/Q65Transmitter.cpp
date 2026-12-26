@@ -97,6 +97,14 @@ QString Q65Transmitter::description() const
         .arg(m_periodSeconds);
 }
 
+// Same widths as the band edge check of the controls (MainWindow::txAudioSpan).
+bool Q65Transmitter::occupiedAudioRange(double *lowHz, double *highHz) const
+{
+    *lowHz = m_txFrequencyHz;
+    *highHz = m_txFrequencyHz + 65.0 * Q65Mode::baud(m_periodSeconds) * Q65Mode::mshvToneSpacingMultiplier(m_submode);
+    return true;
+}
+
 bool Q65Transmitter::lowLatencyTx() const { return true; }
 int Q65Transmitter::trailingSilenceSamples() const { return 0; }
 bool Q65Transmitter::generationSucceeded() const { return m_ok; }

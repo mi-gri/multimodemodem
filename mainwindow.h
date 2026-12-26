@@ -1738,14 +1738,16 @@ private:
      * @brief Opens the configured RTS PTT line for image TX.
      */
     // carriesSignal = false: a bare PTT test without audio (only the dial permission applies).
-    void keyPttForTx(std::function<void(bool)> completion, bool carriesSignal = true, qint64 latestKeyUtcMs = 0);
+    // signal: audio range of the waveform that goes out (TxModulator::occupiedAudioRange); empty = from the controls.
+    void keyPttForTx(std::function<void(bool)> completion, bool carriesSignal = true, qint64 latestKeyUtcMs = 0,
+                     const std::optional<M3TxBand::Span> &signal = {});
     M3TxBand::Span txAudioSpan() const;       // audio frequencies of the next transmission in the active mode
     // @p rigModeOverride: the path keys in a mode of its own (serial CW), whatever CAT reports.
     bool txSignalInsideBand(QString *refusal, const QString &rigModeOverride = QString()) const;
     // audioShiftHz: the sound-card tone differs from the logical marker by this amount (split: audio = marker - CAT shift).
     // bandDial: the dial whose band was authorised (default: dial).
     bool txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride = QString(), double audioShiftHz = 0.0,
-                              double bandDial = -1.0) const;
+                              double bandDial = -1.0, const std::optional<M3TxBand::Span> &signal = {}) const;
     void stopCwSerialForShutdown();
     void endAutomaticFtActivity();
     void releasePttForShutdown();
@@ -1797,7 +1799,8 @@ private:
     int ftEffectiveTxAudioFrequency(int logicalFrequencyHz, int *rfShiftHz = nullptr) const;
     QString weakSignalSplitLabel(int logicalTxHz) const;
     void prepareFtSplitForTx(std::function<void(bool)> completion, int logicalTxHz = -1);
-    void keyPttForTxWithSplit(bool split, int logicalTxHz, std::function<void(bool)> completion);
+    void keyPttForTxWithSplit(bool split, int logicalTxHz, std::function<void(bool)> completion,
+                              const std::optional<M3TxBand::Span> &signal = {});
     void restoreFtSplitAfterTx();
 
     /**

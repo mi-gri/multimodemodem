@@ -111,7 +111,8 @@ M3TxBand::Span MainWindow::txAudioSpan() const
         return {hz, hz + (ft4 ? 84.0 : 50.0)};
     }
     if (Js8Mode::isMode(mode)) {
-        const double hz = value(m_spinJs8TxFreq, 1500.0);
+        // A heartbeat or an answer waiting for its slot has its own tone.
+        const double hz = m_js8PendingTxHz > 0 ? double(m_js8PendingTxHz) : value(m_spinJs8TxFreq, 1500.0);
         return {hz, hz + Js8Mode::parameters(currentJs8Submode()).bandwidthHz()};
     }
     if (Q65Mode::isFamilyMode(mode)) {
@@ -171,14 +172,18 @@ bool MainWindow::txSignalInsideBand(QString *refusal, const QString &rigModeOver
 }
 
 bool MainWindow::txSignalInsideBandAt(double dial, QString *refusal, const QString &rigModeOverride, double audioShiftHz,
-                                      double bandDial) const
+                                      double bandDial, const std::optional<M3TxBand::Span> &signal) const
 {
     if (M3Profile::isEmcomm()) return true;   // P-51: no band edges
     const QString rigMode = !rigModeOverride.isEmpty() ? rigModeOverride
                             : m_settings.hamlibCatEnabled ? m_lastRigModeName : QString();
-    M3TxBand::Span span = txAudioSpan();
-    span.lowHz += audioShiftHz;
-    span.highHz += audioShiftHz;
+    // A finished waveform tells its own sound-card tone, the split shift is already in it; the controls show the logical
+    // one and may have changed since the waveform was made.
+    M3TxBand::Span span = signal ? *signal : txAudioSpan();
+    if (!signal) {
+        span.lowHz += audioShiftHz;
+        span.highHz += audioShiftHz;
+    }
     double low = 0.0;
     double high = 0.0;
     const double authorisedDial = bandDial >= 0.0 ? bandDial : dial;
