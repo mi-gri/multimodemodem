@@ -207,7 +207,7 @@ Daniel Bahr is BSD 3-clause.  Details: `third_party/js8call_gpl/NOTICE.md`.
 ## WSJT-X 3.3.0-beta14 (JTTY)
 
 `modems/jtty` contains C++ ports of the JTTY source encoding, CRC, convolutional
-code and signal definition of WSJT-X 3.3.0-beta14 (`lib/jtty`, WSJT development
+code, signal definition, list decoder and multi-signal receiver of WSJT-X 3.3.0-beta14 (`lib/jtty`, WSJT development
 group, GPL-3.0-or-later; https://github.com/WSJTX/wsjtx, commit
 `70cbf732fa41e1fbe00746afaf083b750ef8fd7c`). The transmitter for text typed
 while sending is written for m³. No WSJT-X program or Fortran runtime is linked.

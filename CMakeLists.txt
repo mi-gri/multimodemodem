@@ -473,14 +473,21 @@ endif()
 # JS8 (JS8Call 2.2 protocol): native C++ receiver, transmitter and the
 # Varicode/JSC message layer of JS8Call (third_party/js8call_gpl).
 # -------------------------------------------------------------------------
+add_library(m3_jtty STATIC
+    modems/jtty/JttyCodec.h
+    modems/jtty/JttyCodec.cpp
+    modems/jtty/JttyFec.h
+    modems/jtty/JttyFec.cpp
+    modems/jtty/JttyReceiver.h
+    modems/jtty/JttyReceiver.cpp
+    modems/jtty/tx/JttyTransmitter.h
+    modems/jtty/tx/JttyTransmitter.cpp
+)
+target_link_libraries(m3_jtty PUBLIC ${QT}::Core ${QT}::Gui Threads::Threads "${M3_FFTW3_LIBRARY}")
 add_library(m3_js8 STATIC
     modems/js8/Js8Mode.h
     modems/js8/Js8Ldpc.h
     modems/js8/Js8Ldpc.cpp
-    modems/jtty/JttyCodec.h
-    modems/jtty/JttyCodec.cpp
-    modems/jtty/tx/JttyTransmitter.h
-    modems/jtty/tx/JttyTransmitter.cpp
     modems/js8/Js8NativeEngine.h
     modems/js8/Js8NativeEngine.cpp
     modems/js8/Js8Message.h
@@ -921,6 +928,7 @@ target_link_libraries(MultiModeModem PRIVATE
     m3_q65
     m3_weak_signal_codec
     m3_js8
+    m3_jtty
     m3_linear_resampler
     m3_rx_noise
     ${QT}::Widgets
@@ -1311,12 +1319,14 @@ if(BUILD_TESTING)
     target_link_libraries(m3_ft_double_message PRIVATE ${QT}::Core)
     set_target_properties(m3_ft_double_message PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
     add_test(NAME m3_ft_double_message COMMAND m3_ft_double_message)
-    add_executable(m3_jtty_codec tests/JttyCodecRegression.cpp modems/jtty/JttyCodec.cpp modems/jtty/tx/JttyTransmitter.cpp)
-    target_include_directories(m3_jtty_codec PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(m3_jtty_codec PRIVATE ${QT}::Gui)
-    set_target_properties(m3_jtty_codec PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-    add_test(NAME m3_jtty_codec COMMAND m3_jtty_codec)
-    set_tests_properties(m3_jtty_codec PROPERTIES TIMEOUT 30)
+    foreach(m3_jtty_test Codec Receiver)
+        string(TOLOWER ${m3_jtty_test} m3_jtty_name)
+        add_executable(m3_jtty_${m3_jtty_name} tests/Jtty${m3_jtty_test}Regression.cpp)
+        target_include_directories(m3_jtty_${m3_jtty_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+        target_link_libraries(m3_jtty_${m3_jtty_name} PRIVATE m3_jtty)
+        add_test(NAME m3_jtty_${m3_jtty_name} COMMAND m3_jtty_${m3_jtty_name})
+        set_tests_properties(m3_jtty_${m3_jtty_name} PROPERTIES TIMEOUT 60)
+    endforeach()
     add_executable(m3_ft_work_queue tests/FtWorkQueueRegression.cpp modems/ft8/FtDecodedText.cpp)
     target_include_directories(m3_ft_work_queue PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/modems/ft8)
     target_link_libraries(m3_ft_work_queue PRIVATE ${QT}::Core)
