@@ -1,6 +1,7 @@
 #include "../runtime/SessionDiagnostics.h"
 #include <QScopeGuard>
 #include "HamlibController.h"
+#include "../utils/PttMarker.h"
 #include "Ftx1Width.h"
 
 #include "../settings/AppSettings.h"
@@ -1828,7 +1829,14 @@ void HamlibController::applyPendingQsy()
 
 bool HamlibController::setPtt(bool enabled)
 {
+    // P-62: the marker is there before the radio can key, and goes only with a confirmed OFF (setPttImpl).
+    const bool keyable = m_config.pttEnabled && !m_config.readOnlyTest;
+    const bool markerBefore = M3PttMarker::isSet(m_pttMarkerPath);
+    if (enabled && keyable) M3PttMarker::set(m_pttMarkerPath);
     const bool ok = setPttImpl(enabled);
+    if (enabled && keyable && !ok && !markerBefore && m_pttOffConfirmed && !m_lastPtt)
+        M3PttMarker::clear(m_pttMarkerPath);   // refused before any command was sent
+    if (!enabled && keyable && !ok) M3PttMarker::set(m_pttMarkerPath);
     if (!enabled && ok && m_pttRecoveryActive && m_config.pttEnabled && !m_config.readOnlyTest) {
         // R-U-P016 4: an OFF confirmed outside the retry timer (Stop) ends the recovery at once.
         SessionDiagnostics::instance().record("cat.ptt.recovery", {{"attempt", m_pttRecoveryAttempt}, {"reopened", false}, {"ok", true}, {"by", "request"}});
@@ -1868,6 +1876,13 @@ void HamlibController::releasePttPendingFromLastSession()
 }
 
 bool HamlibController::setPttImpl(bool enabled)
+{
+    const bool ok = sendPtt(enabled);
+    if (!enabled && ok && m_config.pttEnabled && !m_config.readOnlyTest) M3PttMarker::clear(m_pttMarkerPath);
+    return ok;
+}
+
+bool HamlibController::sendPtt(bool enabled)
 {
     updateHamlibDiagnostics();
     SessionDiagnostics::instance().record("cat.setPtt",{{"enabled",enabled}});

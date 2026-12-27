@@ -17,6 +17,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/PttMarker.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -431,6 +432,7 @@ MainWindow::MainWindow(QWidget *parent)
     // in the UI/audio path; requests are queued and results come back via
     // signals.  This keeps FT/RTTY/SSTV/WEFAX audio timing independent of CAT.
     if (m_rigController != nullptr && m_rigThread != nullptr) {
+        m_rigController->setPttMarkerPath(M3PttMarker::defaultPath());
         m_rigController->moveToThread(m_rigThread);
         connect(m_rigThread, &QThread::finished,
                 m_rigController, &QObject::deleteLater);

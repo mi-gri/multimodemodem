@@ -20,6 +20,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/PttMarker.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -303,7 +304,9 @@ void MainWindow::releasePttForShutdown()
         if (m_ftTxWorker->thread() != nullptr && m_ftTxWorker->thread()->isRunning())
             QMetaObject::invokeMethod(m_ftTxWorker, "stopOutput", Qt::QueuedConnection);
     }
-    releaseTransmitterNow();
+    // P-62: not confirmed (also: the CAT worker hangs): the next start sends PTT OFF first.
+    if (releaseTransmitterNow() != PttReleaseResult::Released && HamlibController::pttEnabledFromSettings(m_settings))
+        M3PttMarker::set(M3PttMarker::defaultPath());
 }
 
 bool MainWindow::releaseDirectPtt()

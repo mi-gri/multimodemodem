@@ -19,6 +19,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/PttMarker.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -210,6 +211,11 @@ void MainWindow::invokeRigConfigureFromSettings()
     }
     // R-U-P014: a PTT OFF left unconfirmed by the last session blocks TX from the start (not only once the CAT worker
     // reports it); the worker releases first and reports the confirmation.
+    if (!m_pttMarkerRead && HamlibController::pttEnabledFromSettings(m_settings)) {
+        // P-62: the last session crashed while transmitting, or ended without a confirmed PTT OFF.
+        m_pttMarkerRead = true;
+        if (M3PttMarker::isSet(M3PttMarker::defaultPath())) m_settings.pttReleasePending = true;
+    }
     if (m_settings.pttReleasePending && HamlibController::pttEnabledFromSettings(m_settings) &&
         (m_lblPttUnconfirmed == nullptr || m_lblPttUnconfirmed->isHidden()))
         handlePttReleaseUnconfirmed(QStringLiteral("saved from the last session"));

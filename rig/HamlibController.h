@@ -71,6 +71,7 @@ public:
 
     void configure(const Config &config);
     void configureFromSettings(const AppSettings &settings);
+    void setPttMarkerPath(const QString &path) { m_pttMarkerPath = path; }   // before the CAT thread starts (P-62)
     static bool pttEnabledFromSettings(const AppSettings &settings);   // PTT keyed through this controller
     Config config() const { return m_config; }
 
@@ -157,6 +158,7 @@ private:
     // U-030: release recovery after a failed PTT OFF: retry OFF, else close the handle (no PTT command), reopen and send
     // OFF first; repeat until confirmed. Never keys.
     bool setPttImpl(bool enabled);
+    bool sendPtt(bool enabled);
     void releasePttPendingFromLastSession();
     void closeHandleWithoutPtt();
     void pttRecoveryTick();
@@ -226,6 +228,7 @@ private:
     void applyPendingQsy();
     bool m_lastPtt = false;
     bool m_pttOffConfirmed = true;
+    QString m_pttMarkerPath;   // file "PTT may be on" (utils/PttMarker.h)
     QString m_lastStatus;
     bool m_externalTransmit = false;
     bool m_txMetering = false;
