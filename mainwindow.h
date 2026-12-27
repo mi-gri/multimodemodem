@@ -933,6 +933,8 @@ private slots:
     void persistFtQueueKeeps();    // stations kept in the FT queue -> settings (restored on the same band)
     void restoreFtQueueKeeps();
     bool ftTargetWorksOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode) const;
+    bool ftQsoWithoutTx() const;                 // P-63: QSO active, but nothing planned, sent or waited for
+    void dropFtQsoWithoutTx(const QString &why);
     void requeueFtTargetWorkingOther(const FtQsoSequencer::ParsedMessage &parsed, const Ft8RxDecoder::Decode &decode);
     bool servableCallerWaiting() const;
     void restartAutoIdle();
@@ -2697,6 +2699,7 @@ private:
     bool m_wsprBoxUserAction = false;           // the beacon box is being clicked by the operator
     bool m_schedulerBoxUserAction = false;      // the QSY plan box is being clicked by the operator
     qint64 m_schedulerKeepWsprBeaconUntilMs = 0; // B 17.12.: operator's WSPR beacon goes on into the next WSPR entry
+    qint64 m_ftQsoWithoutTxSlotMs = 0;         // P-63: first slot in which the QSO had nothing planned
     bool m_ftQsoHeldForOperator = false;        // TX design rule 4: after CAT loss / unclear PTT only an operator gesture continues
     bool m_ftQsoHoldLogged = false;
     void holdFtQsoForOperator(const QString &why);   // drops armed/deferred FT plans, keeps the QSO

@@ -138,6 +138,22 @@ FtQsoSequencer::Decision FtQsoSequencer::evaluateDecode(const Decode &decode, co
                         .arg(decode.frequencyHz);
     }
 
+    // P-63: a station calls me with something that has no place at the start of a QSO (R-report without a report from me,
+    // only the callsigns): like any caller it gets its report. Without a message the QSO would block Auto and the queue.
+    const auto answerWithReport = [&d, &decode] {
+        d.reportSent = formatSignalReport(decode.snrDb, false);
+        d.refreshStandardMessages = true;
+        d.action = Action::ArmRow;
+        d.txRow = 2; // Tx3: DX MY -xx
+        d.tag = QStringLiteral("SEQ");
+        d.plan.row = d.txRow;
+        d.plan.tag = d.tag;
+        d.plan.reportSent = d.reportSent;
+        d.nextState = State::SendingReport;
+        d.logLine = QStringLiteral("FT sequencer: call without a running QSO; sending report.");
+        return d;
+    };
+
     if (parsed.rr73 || parsed.rrr || parsed.final73) {
         if (!parsed.report.isEmpty()) {
             d.reportReceived = cleanReport(parsed.report);
@@ -276,6 +292,7 @@ FtQsoSequencer::Decision FtQsoSequencer::evaluateDecode(const Decode &decode, co
                 return d;
             }
 
+            if (!context.qsoActive) return answerWithReport();   // P-63: there is no current message to repeat
             d.action = Action::RetryCurrent;
             d.plan.retry = true;
             d.logLine = QStringLiteral("FT sequencer: unexpected R-report for this phase; retrying current expected message.");
@@ -319,6 +336,7 @@ FtQsoSequencer::Decision FtQsoSequencer::evaluateDecode(const Decode &decode, co
         }
     }
 
+    if (!context.qsoActive) return answerWithReport();
     return d;
 }
 

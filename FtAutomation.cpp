@@ -1395,6 +1395,28 @@ void MainWindow::processFtCqWorkList()
 // The one dispatcher of the queue: takes the next entry in policy order that may be worked now (callers first, FIFO;
 // CQs by value; the operator's "Next" before all) and starts the QSO through the normal sequencer. All gates are the
 // ones that always applied (STOP latch, autoTxPermitted, stage, block lists ...).
+// P-63: a QSO in which nothing is planned, on air or awaited. It would block the queue, the CQ series and Auto for good.
+// A QSO held for the operator (CAT loss, unconfirmed PTT) is none: it waits on purpose.
+bool MainWindow::ftQsoWithoutTx() const
+{
+    return m_ftSession.qsoActive && !m_ftQsoHeldForOperator &&
+           (m_ftSession.state == Ft8SequencerState::Idle || m_ftSession.state == Ft8SequencerState::Completed) &&
+           !m_ft8PendingTxArmed && !m_hasDeferredFt8TxPlan && m_pendingFt8TxPlan.message.trimmed().isEmpty() && !m_pendingFt8TxPlan.tune &&
+           !m_pendingFt8PttPrearmed && !m_pendingFt8PttKeyed && !m_txPreparationPending && !m_txRunning && !m_ftTxWorkerRunning &&
+           !(m_txAudioEngine != nullptr && m_txAudioEngine->isRunning());
+}
+
+void MainWindow::dropFtQsoWithoutTx(const QString &why)
+{
+    const QString call = m_ftSession.dxCall.trimmed().toUpper();
+    appendLog(uiText("ft_empty_qso_log", "FT: the QSO with %1 has no message to send and is dropped; the queue goes on.").arg(call));
+    traceFtAutomation("qso.empty_dropped", why, {{"candidate_call", call}});
+    m_ftSession.clearQso();
+    if (m_ft8RxDecoder != nullptr)
+        QMetaObject::invokeMethod(m_ft8RxDecoder, "setQsoDeadlineActive", Qt::QueuedConnection, Q_ARG(bool, false));
+    updateFt8SequencerUi();
+}
+
 bool MainWindow::processWorkQueue()
 {
     {
@@ -2078,10 +2100,7 @@ bool MainWindow::activateQueuedCaller(const M3::FtQueueEntry &queued)
     m_ftTxOriginHint = uiText("ft_origin_queue", "caller queue: %1 called us and was waiting").arg(queued.call);
     processFt8SequencerDecode(queued.decode);
     m_ftTxOriginHint.clear();
-    const bool txFollows = m_ft8PendingTxArmed || m_hasDeferredFt8TxPlan || m_txRunning || m_ftTxWorkerRunning ||
-                           !m_pendingFt8TxPlan.message.trimmed().isEmpty();
-    if (!txFollows && m_ftSession.qsoActive && !m_ft8OperatorStopLatched &&
-        (m_ftSession.state == Ft8SequencerState::Idle || m_ftSession.state == Ft8SequencerState::Completed)) {
+    if (ftQsoWithoutTx() && !m_ft8OperatorStopLatched) {
         // The queued caller's last message (e.g. a late R-report) gave the sequencer nothing to send:
         // a QSO without a pending transmission would block CQ resume and Auto mode for good.
         appendLog(QString("FT caller queue: nothing to send to %1; the empty QSO is dropped.").arg(queued.call));

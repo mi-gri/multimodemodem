@@ -2314,6 +2314,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 # JTTY (P-60)
 KEYS.update({k: dict(zip(LANGS, v)) for k, v in {
  'logbook_backup_failed':('The backup of the logbook could not be written (%1); nothing was changed.','Impossibile scrivere la copia di sicurezza del logbook (%1); non è stato modificato nulla.','La sauvegarde du journal n’a pas pu être écrite (%1) ; rien n’a été modifié.','Die Sicherung des Logbuchs konnte nicht geschrieben werden (%1); es wurde nichts geändert.','Sikkerhetskopien av loggboken kunne ikke skrives (%1); ingenting ble endret.','Zálohu deníku se nepodařilo zapsat (%1); nic nebylo změněno.'),
+ 'ft_empty_qso_log':('FT: the QSO with %1 has no message to send and is dropped; the queue goes on.','FT: il QSO con %1 non ha alcun messaggio da inviare e viene chiuso; la coda prosegue.','FT : le QSO avec %1 n’a aucun message à envoyer et est abandonné ; la file continue.','FT: Für das QSO mit %1 gibt es nichts zu senden, es wird beendet; die Queue läuft weiter.','FT: QSO-en med %1 har ingen melding å sende og avsluttes; køen fortsetter.','FT: spojení s %1 nemá žádnou zprávu k odeslání a ukončí se; fronta pokračuje.'),
  'qso_snr_sent':('SNR sent','SNR inviato','SNR envoyé','SNR gesendet','SNR sendt','SNR odesláno'),
  'qso_snr_received':('SNR received','SNR ricevuto','SNR reçu','SNR empfangen','SNR mottatt','SNR přijato'),
  'jtty_no_report':(

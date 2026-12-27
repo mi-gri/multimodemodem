@@ -505,6 +505,12 @@ void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QStri
         slotStartUtcMs == m_ftSession.retryReplySlotUtcMs) {
         finishFt8ResponseWait(m_ftSession.retryGeneration, slotStartUtcMs);
     }
+    // P-63: whatever led to a QSO without a transmission, it ends with the second slot in a row in which nothing is planned.
+    if (phase == QStringLiteral("boundary")) {
+        if (!ftQsoWithoutTx()) m_ftQsoWithoutTxSlotMs = 0;
+        else if (m_ftQsoWithoutTxSlotMs == 0) m_ftQsoWithoutTxSlotMs = slotStartUtcMs;
+        else if (slotStartUtcMs > m_ftQsoWithoutTxSlotMs) { m_ftQsoWithoutTxSlotMs = 0; dropFtQsoWithoutTx(QStringLiteral("two_slots_idle")); }
+    }
     if (!m_workQueue.isEmpty()) {
         m_ft8FullAutoCqSelectionTimer.stop();
         processWorkQueue();

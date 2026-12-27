@@ -20,6 +20,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 - Received JS8 text is never shown as HTML.
 - Logbook: names and comments written in Latin-1 by other programs survive delete and import; a comment such as "tnx <3" no
   longer blocks the logbook; before the file is rewritten a backup is kept in "m3-logbook-backup" next to it (the newest ten).
+- FT8/FT4 Auto: an R-report of a station without a running QSO is answered with a report; a QSO without anything to send no
+  longer blocks the queue.
 - Ctrl+F1 to Ctrl+F6 send the six text macros in every text mode.
 - `--cb`: m³ for CB radio. CB callsigns are accepted; transmits only on 26.330-27.410 and 27.595-27.997 MHz, by hand and
   automatically; own configurations (listed and opened only with `--cb`) and own logbook; a notice at every start.
