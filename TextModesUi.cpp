@@ -2198,9 +2198,21 @@ void MainWindow::sendMfskTxText()
     startTextModeTx(text);
 }
 
+// A shared macro as JTTY sends it: a general CQ goes out as "CQ <call> CQ", one frame as from WSJT-X (P-64).
+// Anything beyond that (CQ DX, a locator, a name) stays as the operator wrote it.
+static QString jttyMacroTemplate(const QString &text, const QString &myCall)
+{
+    static const QString token = QStringLiteral("{MYCALL}");
+    QString plain = text.simplified().toUpper();
+    if (!myCall.trimmed().isEmpty())
+        plain.replace(QRegularExpression(QStringLiteral("(?<!\\S)%1(?!\\S)").arg(QRegularExpression::escape(myCall.trimmed().toUpper()))), token);
+    static const QRegularExpression generalCq(QStringLiteral("^(CQ )+(DE )?\\{MYCALL\\}( \\{MYCALL\\})*( PSE)?( K| CQ)?$"));
+    return generalCq.match(plain).hasMatch() ? QStringLiteral("CQ {MYCALL} CQ") : text;
+}
+
 void MainWindow::refreshTextMacroButtons()
 {
-    auto applyLabels = [this](const QList<QPushButton *> &buttons) {
+    auto applyLabels = [this](const QList<QPushButton *> &buttons, bool jtty = false) {
         for (int i = 0; i < buttons.size(); ++i) {
             QPushButton *button = buttons.at(i);
             if (button == nullptr) {
@@ -2208,7 +2220,8 @@ void MainWindow::refreshTextMacroButtons()
             }
 
             const QString label = m_settings.textMacroLabels.value(i, QString("Macro %1").arg(i + 1));
-            const QString text = m_settings.textMacroTexts.value(i);
+            const QString stored = m_settings.textMacroTexts.value(i);
+            const QString text = jtty ? jttyMacroTemplate(stored, m_settings.textMyCallsign) : stored;
             button->setText(label);
             button->setToolTip(M3I18n::text(QStringLiteral("Transmit macro: %1\n\n%2")).arg(label, text) +
                                QStringLiteral("\n\n") + QKeySequence(Qt::CTRL | Qt::Key(Qt::Key_F1 + i)).toString(QKeySequence::NativeText));
@@ -2255,7 +2268,7 @@ void MainWindow::refreshTextMacroButtons()
     }
     applyLabels(m_bpsk31MacroButtons);
     applyLabels(m_mfskMacroButtons);
-    applyLabels(m_jttyMacroButtons);
+    applyLabels(m_jttyMacroButtons, true);
     if (cwContestActive) {
         applyRttyContestLabels(m_cwMacroButtons);
     } else {
@@ -2648,7 +2661,7 @@ bool MainWindow::startTextModeTx(const QString &text)
             if (m_lblJttyStatus != nullptr) m_lblJttyStatus->setText(why);
             return false;
         }
-        const bool started = startJttyTx(expandTextTemplate(QString(text).replace(word, QStringLiteral("SNR"))), false);   // a macro: also while a JTTY transmission runs
+        const bool started = startJttyTx(expandTextTemplate(jttyMacroTemplate(text, m_settings.textMyCallsign).replace(word, QStringLiteral("SNR"))), false);   // a macro: also while a JTTY transmission runs
         if (started && m_jttyQsoForm != nullptr && (text.contains(QLatin1String("{RST}"), Qt::CaseInsensitive) || text.contains(QLatin1String("{RST_SENT}"), Qt::CaseInsensitive)))
             M3QsoReport::keep(m_jttyQsoForm->rstSent, m_jttyQsoForm->rstSent->text().trimmed());
         return started;

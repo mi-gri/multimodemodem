@@ -9,7 +9,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   signals in the passband are decoded, one line per station. ➤ goes on air and sends what you type, word by word; RX
   sends the rest and receives again, Stop ends at once; without text the transmission ends after a minute. Uses the six
   text macros of the other text modes. Separate RX and TX frequency: left click in the waterfall sets RX (green), right
-  click TX (red). Reports are SNR values in dB. No contest functions yet.
+  click TX (red). Reports are SNR values in dB. The CQ macro goes out in the short form "CQ <call> CQ" of WSJT-X (1.9 s).
+  No contest functions yet.
 - JS8, JTTY, MSK144 and Q65: the QSO form shows SNR sent and SNR received instead of RST and is filled in from the received signal and
   from the report the other station sends; an unknown SNR stays empty in the log instead of 599. The MSK144 and Q65
   standard messages send the measured SNR instead of a fixed report.
