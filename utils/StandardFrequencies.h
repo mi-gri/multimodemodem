@@ -52,7 +52,7 @@ inline QStringList modes()
 {
     return {QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("JS8"), QStringLiteral("Q65"),
             QStringLiteral("MSK144"), QStringLiteral("WSPR"), QStringLiteral("CW"), QStringLiteral("RTTY"),
-            QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("JTTY"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
+            QStringLiteral("JTTY"), QStringLiteral("PSK"), QStringLiteral("MFSK"), QStringLiteral("HELL"), QStringLiteral("SSTV"),
             QStringLiteral("WEFAX")};
 }
 
@@ -243,13 +243,13 @@ inline QVector<Entry> defaults()
         {21080000, "MFSK", "ALL", "", true},
         {24929000, "MFSK", "ALL", "", true},
         {28080000, "MFSK", "ALL", "", true},
-        // JTTY: WSJT-X 3.3.0-beta14 (models/FrequencyList.cpp).
-        {1839000, "JTTY", "ALL", "", true},
-        {3572000, "JTTY", "ALL", "", true},
-        {7078000, "JTTY", "ALL", "", true},
+        // JTTY: the list suggested by the WSJT-X team, https://www.dxzone.com/jtty-frequencies/ (25.09.2026, preliminary).
+        {1838000, "JTTY", "ALL", "", true},
+        {3575000, "JTTY", "ALL", "", true},
+        {7090000, "JTTY", "ALL", "", true},
         {10140000, "JTTY", "ALL", "", true},
         {14090000, "JTTY", "ALL", "", true},
-        {18104000, "JTTY", "ALL", "", true},
+        {18100000, "JTTY", "ALL", "", true},
         {21090000, "JTTY", "ALL", "", true},
         {24920000, "JTTY", "ALL", "", true},
         {28090000, "JTTY", "ALL", "", true},

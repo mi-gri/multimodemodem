@@ -19,6 +19,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/QsoReport.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -2634,7 +2635,24 @@ void MainWindow::endTextTxHighlight()
 bool MainWindow::startTextModeTx(const QString &text)
 {
     if (ui != nullptr && ui->cmbMode != nullptr && ui->cmbMode->currentText() == JttyDecoder::modeName())
-        return startJttyTx(expandTextTemplate(text), false);   // a macro: also while a JTTY transmission runs
+    {
+        // Reports are SNR values, as in WSJT-X: "UR RST {RST}" of the shared macros goes out as "UR SNR -05".
+        static const QRegularExpression word(QStringLiteral("\\bRST(?=\\s*:?\\s*\\{RST(_SENT|_RCVD)?\\})"), QRegularExpression::CaseInsensitiveOption);
+        const auto missing = [&text](const char *token, const QLineEdit *edit) {
+            return text.contains(QLatin1String(token), Qt::CaseInsensitive) && (edit == nullptr || edit->text().trimmed().isEmpty());
+        };
+        if (m_jttyQsoForm != nullptr && (missing("{RST}", m_jttyQsoForm->rstSent) || missing("{RST_SENT}", m_jttyQsoForm->rstSent) ||
+                                         missing("{RST_RCVD}", m_jttyQsoForm->rstReceived))) {
+            const QString why = uiText("jtty_no_report", "No SNR for this station yet: click its callsign in the received text or enter the SNR in the QSO form.");
+            appendLog(why);
+            if (m_lblJttyStatus != nullptr) m_lblJttyStatus->setText(why);
+            return false;
+        }
+        const bool started = startJttyTx(expandTextTemplate(QString(text).replace(word, QStringLiteral("SNR"))), false);   // a macro: also while a JTTY transmission runs
+        if (started && m_jttyQsoForm != nullptr && (text.contains(QLatin1String("{RST}"), Qt::CaseInsensitive) || text.contains(QLatin1String("{RST_SENT}"), Qt::CaseInsensitive)))
+            M3QsoReport::keep(m_jttyQsoForm->rstSent, m_jttyQsoForm->rstSent->text().trimmed());
+        return started;
+    }
 
     if (m_txRunning || m_txPreparationPending) {
         appendLog("Text TX blocked: another TX is active.");

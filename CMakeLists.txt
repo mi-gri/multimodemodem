@@ -566,6 +566,7 @@ add_executable(MultiModeModem
     callsign/QrzLookupPanel.cpp callsign/QrzLookupPanel.h widgets/FrequencyScaleTicks.h
     widgets/CurrentPageStack.h
     widgets/QuickButtonBar.h
+    utils/QsoReport.h
     mainwindow.h
     mainwindow.ui
     resources.qrc

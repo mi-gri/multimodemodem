@@ -1484,10 +1484,11 @@ void MainWindow::setupTextTerminalPages()
     connect(m_tableMsk144Rx, &QTableWidget::cellClicked, this, [this](int row, int) {
         if (m_tableMsk144Rx == nullptr || row < 0 || row >= m_tableMsk144Rx->rowCount()) return;
         QTableWidgetItem *msgItem = m_tableMsk144Rx->item(row, 4);
-        const QString call = (msgItem != nullptr) ? extractCallsignFromText(msgItem->text()) : QString();
+        const QString call = (msgItem != nullptr) ? weakSignalSender(msgItem->text()) : QString();
         if (call.isEmpty() || call == stationCallsign()) return;
         if (m_msk144QsoForm != nullptr && m_msk144QsoForm->callsign != nullptr) {
             m_msk144QsoForm->callsign->setText(call);
+            weakSignalFillReports(true, false);
         }
         if (m_editMsk144DxCall != nullptr) {
             m_editMsk144DxCall->setText(call);
@@ -1540,10 +1541,11 @@ void MainWindow::setupTextTerminalPages()
     connect(m_tableQ65Rx, &QTableWidget::cellClicked, this, [this](int row, int) {
         if (m_tableQ65Rx == nullptr || row < 0 || row >= m_tableQ65Rx->rowCount()) return;
         QTableWidgetItem *msgItem = m_tableQ65Rx->item(row, 4);
-        const QString call = (msgItem != nullptr) ? extractCallsignFromText(msgItem->text()) : QString();
+        const QString call = (msgItem != nullptr) ? weakSignalSender(msgItem->text()) : QString();
         if (call.isEmpty() || call == stationCallsign()) return;
         if (m_q65QsoForm != nullptr && m_q65QsoForm->callsign != nullptr) {
             m_q65QsoForm->callsign->setText(call);
+            weakSignalFillReports(false, false);
         }
         if (m_editQ65DxCall != nullptr) {
             m_editQ65DxCall->setText(call);
@@ -1832,7 +1834,7 @@ QStringList MainWindow::operatingModeNames()
 {
     const QStringList names = Ft8Mode::allModeNames() +
         QStringList{Js8Mode::familyName(), Q65Mode::familyName(), Msk144Mode::modeName(), WsprMode::modeName(),
-                    CwDecoder::modeName(), RttyDecoder::modeName(), Bpsk31Decoder::modeName(), MfskDecoder::modeName(), JttyDecoder::modeName(),
+                    CwDecoder::modeName(), RttyDecoder::modeName(), JttyDecoder::modeName(), Bpsk31Decoder::modeName(), MfskDecoder::modeName(),
                     HellschreiberDecoder::modeName(), RadioTelescopeMode::modeName(), SstvModeDefinition::modeName(),
                     WeatherFaxDecoder::modeName()};
     return names;

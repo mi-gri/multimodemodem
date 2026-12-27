@@ -20,6 +20,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/QsoReport.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -389,6 +390,10 @@ void MainWindow::setupMsk144Page()
     });
     connect(m_editMsk144DxCall, &QLineEdit::textChanged, this, [this, apply]() { apply(); refreshMsk144StandardMessages(); });
     connect(m_editMsk144DxGrid, &QLineEdit::textChanged, this, &MainWindow::refreshMsk144StandardMessages);
+    if (m_msk144QsoForm != nullptr) {
+        connect(m_msk144QsoForm->callsign, &QLineEdit::textChanged, this, [this]() { weakSignalFillReports(true, true); refreshMsk144StandardMessages(); });
+        connect(m_msk144QsoForm->rstSent, &QLineEdit::textChanged, this, &MainWindow::refreshMsk144StandardMessages);
+    }
     connect(m_btnMsk144GenerateStd, &QPushButton::clicked, this, &MainWindow::refreshMsk144StandardMessages);
     connect(m_btnMsk144Rx, &QPushButton::clicked, this, &MainWindow::startMsk144RxShell);
     connect(m_btnMsk144Tx, &QPushButton::clicked, this, &MainWindow::startMsk144TxShell);
@@ -740,6 +745,10 @@ void MainWindow::setupQ65Page()
     });
     connect(m_editQ65DxCall, &QLineEdit::textChanged, this, [this, apply]() { apply(); refreshQ65StandardMessages(); });
     connect(m_editQ65DxGrid, &QLineEdit::textChanged, this, &MainWindow::refreshQ65StandardMessages);
+    if (m_q65QsoForm != nullptr) {
+        connect(m_q65QsoForm->callsign, &QLineEdit::textChanged, this, [this]() { weakSignalFillReports(false, true); refreshQ65StandardMessages(); });
+        connect(m_q65QsoForm->rstSent, &QLineEdit::textChanged, this, &MainWindow::refreshQ65StandardMessages);
+    }
     connect(m_btnQ65GenerateStd, &QPushButton::clicked, this, &MainWindow::refreshQ65StandardMessages);
     connect(m_btnQ65Rx, &QPushButton::clicked, this, &MainWindow::startQ65RxShell);
     connect(m_btnQ65Tx, &QPushButton::clicked, this, &MainWindow::startQ65TxShell);
@@ -828,6 +837,46 @@ void MainWindow::applyMsk144Settings()
     updateWaterfallMarkers();
 }
 
+QString MainWindow::weakSignalSender(const QString &message) const
+{
+    const QString own = stationCallsign().trimmed().toUpper();
+    const QString from = M3QsoReport::parties(message).from;
+    if (!from.isEmpty()) return from == own ? QString() : from;
+    const QString call = extractCallsignFromText(message);
+    return call == own ? QString() : call;
+}
+
+// From the newest lines of the RX table: how I hear the station of the QSO form, and the report it sent to me.
+void MainWindow::weakSignalFillReports(bool msk144, bool newStation)
+{
+    const QsoFormWidgets *form = msk144 ? m_msk144QsoForm : m_q65QsoForm;
+    const QTableWidget *table = msk144 ? m_tableMsk144Rx : m_tableQ65Rx;
+    if (form == nullptr || table == nullptr) return;
+    const QString call = form->callsign->text().trimmed().toUpper();
+    const QString own = stationCallsign().trimmed().toUpper();
+    QString sent, received;
+    for (int row = call.isEmpty() ? -1 : table->rowCount() - 1; row >= 0 && (sent.isEmpty() || received.isEmpty()); --row) {
+        const QTableWidgetItem *snr = table->item(row, 1), *text = table->item(row, 4);
+        if (snr == nullptr || text == nullptr) continue;
+        const M3QsoReport::Parties parties = M3QsoReport::parties(text->text());
+        if (parties.from != call) continue;
+        if (sent.isEmpty()) sent = M3QsoReport::format(snr->text().toInt());
+        if (received.isEmpty() && !own.isEmpty() && parties.to == own) received = M3QsoReport::inText(text->text());
+    }
+    const auto fill = newStation ? &M3QsoReport::reset : &M3QsoReport::offer;
+    fill(form->rstSent, sent);
+    fill(form->rstReceived, received);
+}
+
+QString MainWindow::weakSignalReport(bool msk144, const QString &dxCall) const
+{
+    const QsoFormWidgets *form = msk144 ? m_msk144QsoForm : m_q65QsoForm;
+    static const QRegularExpression shape(QStringLiteral("^[+-]?\\d{1,2}$"));
+    if (form == nullptr || dxCall.isEmpty() || form->callsign->text().trimmed().toUpper() != dxCall) return QString();
+    const QString text = form->rstSent->text().trimmed();
+    return shape.match(text).hasMatch() ? M3QsoReport::format(qBound(-50, text.toInt(), 49)) : QString();
+}
+
 void MainWindow::refreshMsk144StandardMessages()
 {
     if (m_tableMsk144TxMessages == nullptr) {
@@ -840,6 +889,12 @@ void MainWindow::refreshMsk144StandardMessages()
     const bool contest = m_chkMsk144Contest != nullptr && m_chkMsk144Contest->isChecked();
     const bool sh = m_chkMsk144ShortMessages != nullptr && m_chkMsk144ShortMessages->isChecked();
 
+    // The measured SNR of the station (QSO form); the fixed values only while it is unknown.
+    QString report = weakSignalReport(true, dxCall);
+    if (sh && !report.isEmpty()) report = M3QsoReport::format(M3QsoReport::shortMessageStep(report.toInt()));
+    const QString plain = report.isEmpty() ? QStringLiteral("-01") : report;
+    const QString roger = QLatin1Char('R') + (report.isEmpty() ? QStringLiteral("+00") : report);
+
     QStringList msgs;
     msgs << QStringLiteral("CQ %1 %2").arg(myCall, myGrid.isEmpty() ? QStringLiteral("JN61") : myGrid);
     if (!dxCall.isEmpty()) {
@@ -849,13 +904,13 @@ void MainWindow::refreshMsk144StandardMessages()
             msgs << QStringLiteral("%1 %2 RRR").arg(dxCall, myCall);
             msgs << QStringLiteral("CQ %1 %2").arg(myCall, myGrid.isEmpty() ? QStringLiteral("JN61") : myGrid);
         } else if (sh) {
-            msgs << QStringLiteral("%1 %2 -01").arg(dxCall, myCall);
-            msgs << QStringLiteral("<%1 %2> R+00").arg(dxCall, myCall);
+            msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, plain);
+            msgs << QStringLiteral("<%1 %2> %3").arg(dxCall, myCall, roger);
             msgs << QStringLiteral("<%1 %2> RRR").arg(dxCall, myCall);
             msgs << QStringLiteral("<%1 %2> 73").arg(dxCall, myCall);
         } else {
-            msgs << QStringLiteral("%1 %2 -01").arg(dxCall, myCall);
-            msgs << QStringLiteral("%1 %2 R+00").arg(dxCall, myCall);
+            msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, plain);
+            msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, roger);
             msgs << QStringLiteral("%1 %2 RRR").arg(dxCall, myCall);
             msgs << QStringLiteral("%1 %2 73").arg(dxCall, myCall);
         }
@@ -940,7 +995,7 @@ void MainWindow::handleMsk144DecodeReady(const Msk144Decode &decode)
                   .arg(decode.dfHz)
                   .arg(decode.message));
 
-    const QString call = extractCallsignFromText(decode.message);
+    const QString call = weakSignalSender(decode.message);
     if (!call.isEmpty()) {
         if (m_editMsk144DxCall != nullptr && m_editMsk144DxCall->text().trimmed().isEmpty() && call != stationCallsign()) {
             m_editMsk144DxCall->setText(call);
@@ -950,6 +1005,7 @@ void MainWindow::handleMsk144DecodeReady(const Msk144Decode &decode)
             m_msk144QsoForm->callsign->setText(call);
         }
     }
+    weakSignalFillReports(true, false);
     refreshMsk144StandardMessages();
     updateMsk144SequencerFromDecode(decode.message, decode.snrDb);
 }
@@ -1106,8 +1162,10 @@ void MainWindow::refreshQ65StandardMessages()
     msgs << QStringLiteral("CQ %1 %2").arg(myCall, myGrid.isEmpty() ? QStringLiteral("JN61") : myGrid);
     if (!dxCall.isEmpty()) {
         msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, myGrid.isEmpty() ? QStringLiteral("JN61") : myGrid);
-        msgs << QStringLiteral("%1 %2 -10").arg(dxCall, myCall);
-        msgs << QStringLiteral("%1 %2 R-10").arg(dxCall, myCall);
+        const QString measured = weakSignalReport(false, dxCall);
+        const QString report = measured.isEmpty() ? QStringLiteral("-10") : measured;
+        msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, report);
+        msgs << QStringLiteral("%1 %2 R%3").arg(dxCall, myCall, report);
         msgs << QStringLiteral("%1 %2 RR73").arg(dxCall, myCall);
         msgs << QStringLiteral("%1 %2 73").arg(dxCall, myCall);
         if (!dxGrid.isEmpty()) msgs << QStringLiteral("%1 %2 %3").arg(dxCall, myCall, dxGrid);
@@ -1398,13 +1456,14 @@ void MainWindow::handleQ65DecodeReady(const Q65Decode &decode)
                   .arg(decode.dtSeconds, 0, 'f', 1)
                   .arg(decode.dfHz)
                   .arg(decode.message));
-    const QString call = extractCallsignFromText(decode.message);
+    const QString call = weakSignalSender(decode.message);
     if (!call.isEmpty() && call != stationCallsign()) {
         if (m_editQ65DxCall != nullptr && m_editQ65DxCall->text().trimmed().isEmpty()) m_editQ65DxCall->setText(call);
         if (m_q65QsoForm != nullptr && m_q65QsoForm->callsign != nullptr && m_q65QsoForm->callsign->text().trimmed().isEmpty()) {
             m_q65QsoForm->callsign->setText(call);
         }
     }
+    weakSignalFillReports(false, false);
     refreshQ65StandardMessages();
     updateQ65SequencerFromDecode(decode.message, decode.snrDb);
 }

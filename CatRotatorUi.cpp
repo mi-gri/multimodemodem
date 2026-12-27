@@ -644,7 +644,7 @@ int MainWindow::qsoSignalPeakAudioCenterHz() const
     }
     if (mode == Bpsk31Decoder::modeName()) return m_spinBpsk31ToneHz != nullptr ? m_spinBpsk31ToneHz->value() : 1000;
     if (mode == MfskDecoder::modeName()) return m_spinMfskCenterHz != nullptr ? m_spinMfskCenterHz->value() : 1000;
-    if (mode == JttyDecoder::modeName()) return jttyCenterHz();
+    if (mode == JttyDecoder::modeName()) return jttyCenterHz(false);
     if (mode == HellschreiberDecoder::modeName()) return m_spinHellToneHz != nullptr ? m_spinHellToneHz->value() : 1000;
     if (Msk144Mode::isMode(mode)) return m_spinMsk144RxFreq != nullptr ? m_spinMsk144RxFreq->value() : 1500;
     if (Q65Mode::isFamilyMode(mode)) return m_spinQ65RxFreq != nullptr ? m_spinQ65RxFreq->value() : 1500;

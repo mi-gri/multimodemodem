@@ -547,14 +547,20 @@ void MainWindow::updateWaterfallMarkers()
     }
 
     if (mode == JttyDecoder::modeName()) {
-        FrequencyMarker marker;   // one marker for the RX focus and TX, over the four tones
-        marker.frequencyHz = (m_spinJttyToneHz != nullptr) ? m_spinJttyToneHz->value() : 1500.0;
-        marker.bandwidthHz = 4.0 * M3Jtty::kToneSpacingHz;
-        marker.label = QStringLiteral("JTTY");
-        marker.color = QColor(80, 255, 120);
-        marker.width = 2;
-        marker.dashed = false;
-        m_waterfallWidget->setMarkers({marker});
+        // RX focus and TX, each over the four tones.
+        FrequencyMarker rx;
+        rx.frequencyHz = (m_spinJttyToneHz != nullptr) ? m_spinJttyToneHz->value() : 1500.0;
+        rx.bandwidthHz = 4.0 * M3Jtty::kToneSpacingHz;
+        rx.label = QStringLiteral("RX");
+        rx.color = QColor(80, 255, 120);
+        rx.width = 2;
+        rx.dashed = false;
+        FrequencyMarker tx = rx;
+        tx.frequencyHz = (m_spinJttyTxToneHz != nullptr) ? m_spinJttyTxToneHz->value() : 1500.0;
+        tx.label = QStringLiteral("TX");
+        tx.color = QColor(255, 80, 80);
+        tx.dashed = true;
+        m_waterfallWidget->setMarkers({rx, tx});
         m_waterfallWidget->setTextOverlays({});
         return;
     }
@@ -816,9 +822,12 @@ void MainWindow::handleWaterfallFrequencyClicked(double frequencyHz, Qt::MouseBu
         return;
     }
 
-    if (mode == JttyDecoder::modeName() && m_spinJttyToneHz != nullptr) {
-        jttySetCenterHz(roundedHz);
-        appendLog(QStringLiteral("JTTY frequency from waterfall: %1 Hz.").arg(m_spinJttyToneHz->value()));
+    if (mode == JttyDecoder::modeName() && m_spinJttyToneHz != nullptr && m_spinJttyTxToneHz != nullptr) {
+        const bool tx = button == Qt::RightButton;
+        jttySetCenterHz(roundedHz, tx);
+        appendLog(QStringLiteral("JTTY %1 frequency from waterfall: %2 Hz.")
+                      .arg(tx ? QStringLiteral("TX") : QStringLiteral("RX"))
+                      .arg((tx ? m_spinJttyTxToneHz : m_spinJttyToneHz)->value()));
         return;
     }
 

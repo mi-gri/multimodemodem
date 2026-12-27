@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // JTTY of MainWindow: page, receiver, one terminal line per station, and transmitting while the text is typed.
 #include "mainwindow.h"
+#include "utils/QsoReport.h"
 #include "ui_mainwindow.h"
 
 #include "audio/AudioEngine.h"
@@ -14,6 +15,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -51,6 +53,29 @@ QString plainText(const QString &text)
     return out;
 }
 
+// SNR of a received line ("19:31:07 1500  -5  DL1ABC DE K1XYZ") as a report ("-05"), if @p call is the station sending it.
+QString reportFromLine(const QString &line, const QString &call)
+{
+    const QStringList words = line.toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    bool ok = false;
+    const int snr = words.value(2).toInt(&ok);
+    if (!ok || call.isEmpty() || words.value(0).count(QLatin1Char(':')) != 2) return QString();
+    bool named = false, sender = false;
+    for (int i = 3; i < words.size(); ++i) {
+        if (words.at(i - 1) == QLatin1String("DE")) { named = true; sender = sender || words.at(i) == call; }
+    }
+    if (!named) sender = words.mid(3).contains(call);   // "CQ W9XYZ CQ"
+    return sender ? M3QsoReport::format(snr) : QString();
+}
+
+// The report @p call sends to me in a received line ("... DO3BOX DE K1XYZ UR SNR -05"); empty without one.
+QString reportToMe(const QString &line, const QString &call, const QString &myCall)
+{
+    if (myCall.isEmpty() || reportFromLine(line, call).isEmpty()) return QString();
+    const QString text = line.toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts).mid(3).join(QLatin1Char(' '));
+    return text.split(QLatin1Char(' ')).contains(myCall) ? M3QsoReport::inText(text) : QString();
+}
+
 // A new line at the end of the terminal.
 QTextBlock newLine(QPlainTextEdit *terminal, const QString &start)
 {
@@ -80,15 +105,22 @@ void MainWindow::setupJttyPage()
     grid->setContentsMargins(8, 8, 8, 8);
     grid->setHorizontalSpacing(6);
     grid->setVerticalSpacing(6);
-    m_spinJttyToneHz = new QSpinBox(group);
-    m_spinJttyToneHz->setObjectName(QStringLiteral("jttyTone"));
-    m_spinJttyToneHz->setRange(200, 2900);
-    m_spinJttyToneHz->setSingleStep(10);
-    m_spinJttyToneHz->setSuffix(QStringLiteral(" Hz"));
-    m_spinJttyToneHz->setValue(m_settings.jttyToneHz);
-    m_spinJttyToneHz->setToolTip(uiText("jtty_tone_tip", "Lowest tone of your transmission and of the station you listen to most closely. All other JTTY signals in the passband are decoded as well. Click the waterfall or a callsign in the received text to set it."));
-    grid->addWidget(new QLabel(QStringLiteral("RX/TX"), group), 0, 0);
+    const auto toneBox = [this, group](const QString &name, int hz, const QString &tip) {
+        auto *box = new QSpinBox(group);
+        box->setObjectName(name);
+        box->setRange(200, 2900);
+        box->setSingleStep(10);
+        box->setSuffix(QStringLiteral(" Hz"));
+        box->setValue(hz);
+        box->setToolTip(tip);
+        return box;
+    };
+    m_spinJttyToneHz = toneBox(QStringLiteral("jttyTone"), m_settings.jttyToneHz, uiText("jtty_tone_tip", "Lowest tone of the station you listen to most closely. All other JTTY signals in the passband are decoded as well. Left-click the waterfall or click a callsign in the received text to set it; your TX frequency stays."));
+    m_spinJttyTxToneHz = toneBox(QStringLiteral("jttyTxTone"), m_settings.jttyTxToneHz, uiText("jtty_tx_tone_tip", "Lowest tone of your transmission. Right-click the waterfall to set it."));
+    grid->addWidget(new QLabel(QStringLiteral("RX"), group), 0, 0);
     grid->addWidget(m_spinJttyToneHz, 0, 1);
+    grid->addWidget(new QLabel(QStringLiteral("TX"), group), 1, 0);
+    grid->addWidget(m_spinJttyTxToneHz, 1, 1);
     grid->setColumnStretch(1, 1);
     outer->addWidget(group);
     placeQsoFormInModePanel(outer, m_jttyQsoForm);
@@ -103,7 +135,8 @@ void MainWindow::setupJttyPage()
         if (auto *page = qobject_cast<QVBoxLayout *>(m_btnJttySend->parentWidget()->layout())) page->addWidget(m_lblJttyStatus);
     }
 
-    connect(m_spinJttyToneHz, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) { applyJttySettings(); });
+    for (QSpinBox *box : {m_spinJttyToneHz, m_spinJttyTxToneHz})
+        connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int) { applyJttySettings(); });
     connect(m_btnJttyClearRx, &QPushButton::clicked, this, &MainWindow::clearJttyRxText);
     connect(m_btnJttyClearTx, &QPushButton::clicked, m_txtJttyTx, &QPlainTextEdit::clear);
     connect(m_txtJttyTx, &QPlainTextEdit::textChanged, this, [this]() { m_jttyLastKey.start(); });
@@ -113,6 +146,21 @@ void MainWindow::setupJttyPage()
     });
     for (int i = 0; i < m_jttyMacroButtons.size(); ++i)
         connect(m_jttyMacroButtons.at(i), &QPushButton::clicked, this, [this, i]() { sendTextMacro(i); });
+    if (m_jttyQsoForm != nullptr) {
+        // Another station: its report comes from its newest received line; the reports of the last one must not remain.
+        connect(m_jttyQsoForm->callsign, &QLineEdit::textChanged, this, [this](const QString &text) {
+            const QString call = text.trimmed().toUpper();
+            const QString myCall = stationCallsign().trimmed().toUpper();
+            QString sent, received;
+            for (QTextBlock line = m_txtJttyRx->document()->lastBlock(); line.isValid() && call.size() >= 3; line = line.previous()) {
+                if (sent.isEmpty()) sent = reportFromLine(line.text(), call);
+                if (received.isEmpty()) received = reportToMe(line.text(), call, myCall);
+                if (!sent.isEmpty() && !received.isEmpty()) break;
+            }
+            M3QsoReport::reset(m_jttyQsoForm->rstSent, sent);
+            M3QsoReport::reset(m_jttyQsoForm->rstReceived, received);
+        });
+    }
     m_jttyTxTimer.setInterval(kTickMs);
     connect(&m_jttyTxTimer, &QTimer::timeout, this, &MainWindow::jttyTxTick);
     m_jttyLastKey.start();
@@ -167,22 +215,28 @@ void MainWindow::setupTextMacroShortcuts()
 
 void MainWindow::applyJttySettings()
 {
-    if (m_spinJttyToneHz == nullptr || m_jttyDecoder == nullptr) return;
+    if (m_spinJttyToneHz == nullptr || m_spinJttyTxToneHz == nullptr || m_jttyDecoder == nullptr) return;
     const int tone = m_spinJttyToneHz->value();
+    const int txTone = m_spinJttyTxToneHz->value();
     QMetaObject::invokeMethod(m_jttyDecoder, [decoder = m_jttyDecoder, tone]() { decoder->setFocusHz(tone); }, Qt::QueuedConnection);
-    if (m_settings.jttyToneHz != tone) {
+    if (m_settings.jttyToneHz != tone || m_settings.jttyTxToneHz != txTone) {
         m_settings.jttyToneHz = tone;
+        m_settings.jttyTxToneHz = txTone;
         savePersistentSettings();
     }
     updateWaterfallMarkers();
     updateTxPreview();
 }
 
-int MainWindow::jttyCenterHz() const { return (m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500) + kToneMiddleHz; }
-
-void MainWindow::jttySetCenterHz(int hz)
+int MainWindow::jttyCenterHz(bool tx) const
 {
-    if (m_spinJttyToneHz != nullptr) m_spinJttyToneHz->setValue(hz - kToneMiddleHz);
+    const QSpinBox *box = tx ? m_spinJttyTxToneHz : m_spinJttyToneHz;
+    return (box != nullptr ? box->value() : 1500) + kToneMiddleHz;
+}
+
+void MainWindow::jttySetCenterHz(int hz, bool tx)
+{
+    if (QSpinBox *box = tx ? m_spinJttyTxToneHz : m_spinJttyToneHz) box->setValue(hz - kToneMiddleHz);
 }
 
 // ---- receiving -------------------------------------------------------------------------------------------------------
@@ -239,7 +293,15 @@ void MainWindow::handleJttyMessage(const JttyMessage &m)
         line->shown = m.text;
         if (atEnd && bar != nullptr) bar->setValue(bar->maximum());
         scheduleTerminalHighlight(m_txtJttyRx);
+        if (m_jttyQsoForm != nullptr) {   // the station of my QSO: its SNR and the report it sends me
+            const QString call = m_jttyQsoForm->callsign->text().trimmed().toUpper();
+            M3QsoReport::offer(m_jttyQsoForm->rstSent, reportFromLine(line->block.text(), call));
+        }
     }
+    // Complete text only: "-1" may still become "-12".
+    if (m.ended && m_jttyQsoForm != nullptr && line->block.isValid())
+        M3QsoReport::offer(m_jttyQsoForm->rstReceived, reportToMe(line->block.text(), m_jttyQsoForm->callsign->text().trimmed().toUpper(),
+                                                                  stationCallsign().trimmed().toUpper()));
     if (m.ended) {
         SessionDiagnostics::instance().record("rx.text", {{"mode", "JTTY"}, {"text", m.text}, {"frequency", m.frequencyHz}, {"snr", m.snrDb}});
         if (m_settings.pskReporterEnabled && !m_offlineAnalysisActive) {
@@ -252,6 +314,9 @@ void MainWindow::handleJttyMessage(const JttyMessage &m)
 
 void MainWindow::jttyTuneToLine(const QTextBlock &line)
 {
+    if (m_jttyQsoForm != nullptr) {   // the same station clicked again: its SNR in this line
+        M3QsoReport::offer(m_jttyQsoForm->rstSent, reportFromLine(line.text(), m_jttyQsoForm->callsign->text().trimmed().toUpper()));
+    }
     if (m_spinJttyToneHz == nullptr || m_txRunning || m_txPreparationPending) return;
     const QStringList words = line.text().split(QLatin1Char(' '), Qt::SkipEmptyParts);
     bool ok = false;

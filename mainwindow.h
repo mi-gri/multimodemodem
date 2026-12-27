@@ -648,6 +648,9 @@ private slots:
      */
     void applyMsk144Settings();
     void refreshMsk144StandardMessages();
+    void weakSignalFillReports(bool msk144, bool newStation);   // MSK144/Q65: SNR sent and received in the QSO form
+    QString weakSignalReport(bool msk144, const QString &dxCall) const;   // SNR for the standard messages, empty = unknown
+    QString weakSignalSender(const QString &message) const;     // the station heard, never the own call
     void startMsk144RxShell();
     void startMsk144TxShell();
     void stopMsk144Shell();
@@ -1364,9 +1367,9 @@ private:
     void applyJttySettings();
     void clearJttyRxText();
     void handleJttyMessage(const JttyMessage &message);
-    int jttyCenterHz() const;                        // middle of the four tones
-    void jttySetCenterHz(int hz);
-    void jttyTuneToLine(const QTextBlock &line);     // frequency of a received line
+    int jttyCenterHz(bool tx) const;                 // middle of the four tones
+    void jttySetCenterHz(int hz, bool tx);
+    void jttyTuneToLine(const QTextBlock &line);     // RX frequency of a received line
     bool startJttyTx(const QString &text, bool open);   // open: stay on air for typing; otherwise RX after the text
     void endJttyTx();                                // send the rest of the text, then RX
     void jttyTxTick();
@@ -2287,7 +2290,8 @@ private:
 
     QWidget *m_jttyDisplayPage = nullptr;
     QWidget *m_pageJttySettings = nullptr;
-    QSpinBox *m_spinJttyToneHz = nullptr;
+    QSpinBox *m_spinJttyToneHz = nullptr;            // RX focus
+    QSpinBox *m_spinJttyTxToneHz = nullptr;
     QLabel *m_lblJttyStatus = nullptr;
     QPlainTextEdit *m_txtJttyRx = nullptr;
     QPlainTextEdit *m_txtJttyTx = nullptr;
@@ -2535,7 +2539,10 @@ private:
         int snrDb = -28;
         QDateTime utc;
         double offsetHz = 0.0;
+        QString reportToMe;        // last SNR report this station sent to me
+        QDateTime reportUtc;
     };
+    void js8FillReports(bool newStation);   // SNR sent and received in the QSO form
     QWidget *m_js8DisplayPage = nullptr;
     QWidget *m_pageJs8Settings = nullptr;
     QTableWidget *m_tableJs8Band = nullptr;

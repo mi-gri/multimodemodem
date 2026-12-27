@@ -2,6 +2,7 @@
 // JS8 pages of the main window: band activity, heard stations, conversation,
 // message entry and the RX/TX settings.  Protocol work lives in modems/js8.
 #include "mainwindow.h"
+#include "utils/QsoReport.h"
 #include "ui_mainwindow.h"
 
 #include "audio/AudioEngine.h"
@@ -276,7 +277,6 @@ void MainWindow::setupJs8DisplayPage()
             const auto heard = m_js8Heard.constFind(call);
             if (heard != m_js8Heard.constEnd()) {
                 if (m_js8QsoForm->grid != nullptr && !heard->grid.isEmpty()) m_js8QsoForm->grid->setText(heard->grid);
-                if (m_js8QsoForm->rstSent != nullptr) m_js8QsoForm->rstSent->setText(QString::asprintf("%+03d", heard->snrDb));
             }
         }
         refreshQrzStationPanel();
@@ -296,10 +296,10 @@ void MainWindow::setupJs8DisplayPage()
         m_editJs8To->setText(call);
         if (m_js8QsoForm != nullptr) {
             if (m_js8QsoForm->callsign != nullptr) m_js8QsoForm->callsign->setText(call);
+            js8FillReports(false);
             const auto heard = m_js8Heard.constFind(call);
             if (heard != m_js8Heard.constEnd()) {
                 if (m_js8QsoForm->grid != nullptr && !heard->grid.isEmpty()) m_js8QsoForm->grid->setText(heard->grid);
-                if (m_js8QsoForm->rstSent != nullptr) m_js8QsoForm->rstSent->setText(QString::asprintf("%+03d", heard->snrDb));
             }
         }
     };
@@ -503,6 +503,7 @@ void MainWindow::setupJs8Page()
     autoGrid->setColumnStretch(3, 1);
 
     QWidget *qsoPanel = createQsoFormPanel(m_pageJs8Settings, QStringLiteral("JS8"), &m_js8QsoForm);
+    connect(m_js8QsoForm->callsign, &QLineEdit::textChanged, this, [this]() { js8FillReports(true); });
 
     setupGrid->setColumnStretch(1, 1);
     autoGroup->setProperty("modeSetup", true);   // -> Parameters tab
@@ -880,6 +881,7 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
         h.snrDb = decode.snrDb;
         h.utc = decode.utc;
         h.offsetHz = decode.frequencyHz;
+        js8FillReports(false);
         // PSK Reporter, as JS8Call: every station heard, with its grid when known.
         reportPskSpot(from, h.grid, decode.frequencyHz, QStringLiteral("JS8"), decode.snrDb, true, false);
         if (m_js8Heard.size() > kJs8MaxHeard) {
@@ -946,8 +948,34 @@ QStringList MainWindow::js8RecentCalls() const
 
 static bool js8DoubtfulDecode(const QString &call, int snrDb);   // the grey display below
 
+// The SNR of the station in the QSO form as I hear it, and the SNR it reported to me; both no older than an hour.
+void MainWindow::js8FillReports(bool newStation)
+{
+    if (m_js8QsoForm == nullptr) return;
+    QString sent, received;
+    const auto heard = m_js8Heard.constFind(m_js8QsoForm->callsign->text().trimmed().toUpper());
+    if (heard != m_js8Heard.constEnd()) {
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        if (heard->utc.isValid() && heard->utc.msecsTo(now) <= kJs8HeardAgingMs) sent = M3QsoReport::format(heard->snrDb);
+        if (heard->reportUtc.isValid() && heard->reportUtc.msecsTo(now) <= kJs8HeardAgingMs) received = heard->reportToMe;
+    }
+    const auto fill = newStation ? &M3QsoReport::reset : &M3QsoReport::offer;
+    fill(m_js8QsoForm->rstSent, sent);
+    fill(m_js8QsoForm->rstReceived, received);
+}
+
 void MainWindow::js8ProcessCommand(const Js8Command &command)
 {
+    // "DO3BOX SNR -05" and the answer to my heartbeat: how the station hears me.
+    if (!command.from.isEmpty() && command.to.trimmed().toUpper() == stationCallsign().trimmed().toUpper() &&
+        (command.command == QStringLiteral(" SNR") || command.command == QStringLiteral(" HEARTBEAT SNR"))) {
+        const QString report = M3QsoReport::inText(command.extra);
+        if (const auto heard = m_js8Heard.find(command.from); heard != m_js8Heard.end() && !report.isEmpty()) {
+            heard->reportToMe = report;
+            heard->reportUtc = command.utc.isValid() ? command.utc : QDateTime::currentDateTimeUtc();
+            js8FillReports(false);
+        }
+    }
     SessionDiagnostics::instance().record("rx.js8.command", {{"from", command.from}, {"to", command.to},
                                                              {"command", command.command}, {"text", command.text}});
     // Grids from heartbeats, CQs and " GRID" messages go to the heard list.

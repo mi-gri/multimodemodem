@@ -450,8 +450,10 @@ QWidget *MainWindow::createQsoFormPanel(QWidget *parent, const QString &modeLabe
     form->addButton->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
     form->callsign->setPlaceholderText(M3I18n::placeholder(QStringLiteral("Call")));
-    form->rstSent->setPlaceholderText("599");
-    form->rstReceived->setPlaceholderText("599");
+    const bool snrReport = modeLabel == JttyDecoder::modeName() || modeLabel == QStringLiteral("JS8") ||
+                           modeLabel == QStringLiteral("MSK144") || modeLabel == QStringLiteral("Q65");   // reports in dB
+    form->rstSent->setPlaceholderText(snrReport ? QStringLiteral("-10") : QStringLiteral("599"));
+    form->rstReceived->setPlaceholderText(form->rstSent->placeholderText());
     form->band->setPlaceholderText("20m");
     form->mode->setPlaceholderText(modeLabel);
     form->grid->setPlaceholderText(M3I18n::placeholder(QStringLiteral("JN61")));
@@ -469,6 +471,10 @@ QWidget *MainWindow::createQsoFormPanel(QWidget *parent, const QString &modeLabe
     auto *lblBand = new QLabel("Band", box);
     auto *lblSent = new QLabel("RST sent", box);
     auto *lblRecv = new QLabel("RST received", box);
+    if (snrReport) {
+        lblSent->setText(uiText("qso_snr_sent", "SNR sent"));
+        lblRecv->setText(uiText("qso_snr_received", "SNR received"));
+    }
     auto *lblMode = new QLabel("Mode", box);
     auto *lblGrid = new QLabel("Grid", box);
     auto *lblUtc = new QLabel("UTC save time", box);
@@ -505,6 +511,10 @@ QWidget *MainWindow::createQsoFormPanel(QWidget *parent, const QString &modeLabe
     grid->setColumnStretch(2, 0);
     grid->setColumnStretch(3, 1);
 
+    // Before the defaults: they depend on which form this is (SNR or RST).
+    if (qsoForm != nullptr) {
+        *qsoForm = form;
+    }
     populateQsoFormDefaults(form, ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString());
 
     connect(form->addButton, &QPushButton::clicked,
@@ -530,10 +540,6 @@ QWidget *MainWindow::createQsoFormPanel(QWidget *parent, const QString &modeLabe
     connect(form->band, &QLineEdit::textChanged, this, [this](const QString &) {
         updateCatRotatorTextQsoTarget(QStringLiteral("text-mode QSO band changed"));
     });
-
-    if (qsoForm != nullptr) {
-        *qsoForm = form;
-    }
 
     return box;
 }
@@ -676,10 +682,11 @@ void MainWindow::populateQsoFormDefaults(QsoFormWidgets *form, const QString &mo
         adifMode = currentAdifMode().isEmpty() ? shortModeLabel(modeName).toUpper() : currentAdifMode();
     }
 
-    if (form->rstSent != nullptr && form->rstSent->text().trimmed().isEmpty()) {
+    const bool snrReport = form == m_jttyQsoForm || form == m_js8QsoForm || form == m_msk144QsoForm || form == m_q65QsoForm;   // no made-up value: filled from the received line
+    if (!snrReport && form->rstSent != nullptr && form->rstSent->text().trimmed().isEmpty()) {
         form->rstSent->setText("599");
     }
-    if (form->rstReceived != nullptr && form->rstReceived->text().trimmed().isEmpty()) {
+    if (!snrReport && form->rstReceived != nullptr && form->rstReceived->text().trimmed().isEmpty()) {
         form->rstReceived->setText("599");
     }
     if (form->mode != nullptr) {
@@ -923,10 +930,11 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
         return false;
     }
 
-    if (entry.rstSent.isEmpty()) {
+    const bool snrReport = form == m_jttyQsoForm || form == m_js8QsoForm || form == m_msk144QsoForm || form == m_q65QsoForm;   // an unknown SNR stays empty in the log
+    if (!snrReport && entry.rstSent.isEmpty()) {
         entry.rstSent = QStringLiteral("599");
     }
-    if (entry.rstReceived.isEmpty()) {
+    if (!snrReport && entry.rstReceived.isEmpty()) {
         entry.rstReceived = QStringLiteral("599");
     }
     if (entry.mode.isEmpty()) {

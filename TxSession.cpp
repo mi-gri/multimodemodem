@@ -20,6 +20,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/QsoReport.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
 #include "utils/BandPolicy.h"
@@ -701,7 +702,7 @@ std::unique_ptr<TxModulator> MainWindow::buildCurrentTxModulator(const QString &
 
     if (modeName == JttyDecoder::modeName()) {
         auto jtty = std::make_unique<JttyTransmitter>(m_jttyTxFrames, m_jttyTxOpen, txSampleRate,
-                                                      m_spinJttyToneHz != nullptr ? double(m_spinJttyToneHz->value()) : 1500.0);
+                                                      m_spinJttyTxToneHz != nullptr ? double(m_spinJttyTxToneHz->value()) : 1500.0);
         if (!jtty->generationSucceeded()) {
             appendLog(jtty->errorString(), M3::LogLevel::Error);
             return nullptr;
@@ -846,7 +847,7 @@ void MainWindow::updateTxPreview()
          */
         m_txPreparedImage = QImage();
     } else if (modeName == JttyDecoder::modeName()) {
-        m_lblTxMode->setText(M3I18n::text(QStringLiteral("JTTY TX: %1 Hz")).arg(m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500));
+        m_lblTxMode->setText(M3I18n::text(QStringLiteral("JTTY TX: %1 Hz")).arg(m_spinJttyTxToneHz != nullptr ? m_spinJttyTxToneHz->value() : 1500));
         m_txPreparedImage = QImage();
     } else if (modeName == CwDecoder::modeName()) {
         const int tone = m_spinCwToneHz != nullptr ? m_spinCwToneHz->value() : 700;
@@ -1589,6 +1590,12 @@ void MainWindow::startImageTx()
         if (restartRx) {
             QTimer::singleShot(m_fastResumeCwRttyRxPending ? 0 : 250, this, [this]() { startRx(); });
         }
+    } else if (msk144Mode || q65Mode) {
+        // A report on air is the one for the log ("Q65-60A TX: K1XYZ DO3BOX -05, 60 s").
+        const QString sentText = description.section(QStringLiteral(": "), 1);
+        if (const QsoFormWidgets *form = msk144Mode ? m_msk144QsoForm : m_q65QsoForm;
+            form != nullptr && M3QsoReport::parties(sentText.section(QLatin1Char(','), 0, 0)).to == form->callsign->text().trimmed().toUpper())
+            M3QsoReport::keep(form->rstSent, M3QsoReport::inText(sentText.section(QLatin1Char(','), 0, 0)));
     }
     }, signalRange);
     };
@@ -2096,6 +2103,10 @@ void MainWindow::handleTxStopped()
         m_js8TxEnd = naturalFinish ? Js8TxEnd::Complete : Js8TxEnd::Stopped;   // the audio path says how it ended
         m_js8LastTxEndUtcMs = QDateTime::currentMSecsSinceEpoch();   // the real end (Stop: now, not the planned slots)
         m_js8LastTxTo = m_js8PendingTo;
+        // A report on air is the one for the log.
+        if (naturalFinish && m_js8QsoForm != nullptr && !m_js8PendingTo.isEmpty() && m_js8PendingText.contains(QStringLiteral(" SNR ")) &&
+            m_js8QsoForm->callsign->text().trimmed().toUpper() == m_js8PendingTo)
+            M3QsoReport::keep(m_js8QsoForm->rstSent, M3QsoReport::inText(m_js8PendingText.section(QStringLiteral(" SNR "), 1)));
         // The message is out: its text leaves the editor (unless the operator typed something else meanwhile).
         if (naturalFinish && m_editJs8Tx != nullptr && !m_js8EditorSentText.isEmpty() && m_editJs8Tx->text() == m_js8EditorSentText)
             m_editJs8Tx->clear();   // Stop keeps it
@@ -2545,7 +2556,7 @@ double MainWindow::tuneToneHz() const
     else if (mode == CwDecoder::modeName() && m_spinCwTxToneHz) hz = m_spinCwTxToneHz->value();
     else if (mode == Bpsk31Decoder::modeName() && m_spinBpsk31ToneHz) hz = m_spinBpsk31ToneHz->value();
     else if (mode == MfskDecoder::modeName() && m_spinMfskCenterHz) hz = m_spinMfskCenterHz->value();
-    else if (mode == JttyDecoder::modeName()) hz = jttyCenterHz();
+    else if (mode == JttyDecoder::modeName()) hz = jttyCenterHz(true);
     else if (mode == HellschreiberDecoder::modeName() && m_spinHellToneHz) hz = m_spinHellToneHz->value();
     else if (Msk144Mode::isMode(mode) && m_spinMsk144TxFreq) hz = m_spinMsk144TxFreq->value();
     else if (Q65Mode::isFamilyMode(mode) && m_spinQ65TxFreq) hz = m_spinQ65TxFreq->value();

@@ -8,7 +8,11 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 - New mode JTTY (compatible with WSJT-X 3.3.0-beta14, whose format may still change): free text without time slots. All
   signals in the passband are decoded, one line per station. ➤ goes on air and sends what you type, word by word; RX
   sends the rest and receives again, Stop ends at once; without text the transmission ends after a minute. Uses the six
-  text macros of the other text modes. No contest functions yet.
+  text macros of the other text modes. Separate RX and TX frequency: left click in the waterfall sets RX (green), right
+  click TX (red). Reports are SNR values in dB. No contest functions yet.
+- JS8, JTTY, MSK144 and Q65: the QSO form shows SNR sent and SNR received instead of RST and is filled in from the received signal and
+  from the report the other station sends; an unknown SNR stays empty in the log instead of 599. The MSK144 and Q65
+  standard messages send the measured SNR instead of a fixed report.
 - Ctrl+F1 to Ctrl+F6 send the six text macros in every text mode.
 - `--cb`: m³ for CB radio. CB callsigns are accepted; transmits only on 26.330-27.410 and 27.595-27.997 MHz, by hand and
   automatically; own configurations (listed and opened only with `--cb`) and own logbook; a notice at every start.

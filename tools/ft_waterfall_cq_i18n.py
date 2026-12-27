@@ -2313,13 +2313,29 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 }.items()})
 # JTTY (P-60)
 KEYS.update({k: dict(zip(LANGS, v)) for k, v in {
+ 'qso_snr_sent':('SNR sent','SNR inviato','SNR envoyé','SNR gesendet','SNR sendt','SNR odesláno'),
+ 'qso_snr_received':('SNR received','SNR ricevuto','SNR reçu','SNR empfangen','SNR mottatt','SNR přijato'),
+ 'jtty_no_report':(
+  'No SNR for this station yet: click its callsign in the received text or enter the SNR in the QSO form.',
+  'Nessun SNR per questa stazione: fai clic sul suo nominativo nel testo ricevuto o inserisci l’SNR nel modulo QSO.',
+  'Pas encore de SNR pour cette station : cliquez sur son indicatif dans le texte reçu ou saisissez le SNR dans le formulaire QSO.',
+  'Noch kein SNR für diese Station: Rufzeichen im Empfangstext anklicken oder den SNR im QSO-Formular eintragen.',
+  'Ingen SNR for denne stasjonen ennå: klikk på kallesignalet i den mottatte teksten eller skriv inn SNR i QSO-skjemaet.',
+  'Pro tuto stanici zatím není SNR: klikněte na její značku v přijatém textu nebo zadejte SNR ve formuláři spojení.'),
  'jtty_tone_tip':(
-  'Lowest tone of your transmission and of the station you listen to most closely. All other JTTY signals in the passband are decoded as well. Click the waterfall or a callsign in the received text to set it.',
-  'Tono più basso della tua trasmissione e della stazione che ascolti con più attenzione. Anche tutti gli altri segnali JTTY nella banda passante vengono decodificati. Si imposta con un clic sul waterfall o su un nominativo nel testo ricevuto.',
-  'Tonalité la plus basse de votre émission et de la station que vous écoutez en priorité. Tous les autres signaux JTTY de la bande passante sont aussi décodés. Un clic sur le waterfall ou sur un indicatif du texte reçu la règle.',
-  'Tiefster Ton Ihrer Aussendung und der Station, auf die m³ besonders hört. Alle anderen JTTY-Signale im Durchlassbereich werden ebenfalls dekodiert. Ein Klick in den Wasserfall oder auf ein Rufzeichen im Empfangstext stellt ihn ein.',
-  'Laveste tone i din egen sending og hos stasjonen du lytter mest til. Alle andre JTTY-signaler i passbåndet dekodes også. Klikk i vannfallet eller på et kallesignal i den mottatte teksten for å stille den inn.',
-  'Nejnižší tón vašeho vysílání a stanice, kterou posloucháte nejpozorněji. Dekódují se i všechny ostatní signály JTTY v propustném pásmu. Nastaví se kliknutím do vodopádu nebo na značku v přijatém textu.'),
+  'Lowest tone of the station you listen to most closely. All other JTTY signals in the passband are decoded as well. Left-click the waterfall or click a callsign in the received text to set it; your TX frequency stays.',
+  'Tono più basso della stazione che ascolti con più attenzione. Anche tutti gli altri segnali JTTY nella banda passante vengono decodificati. Si imposta con un clic sinistro sul waterfall o un clic su un nominativo nel testo ricevuto; la tua frequenza TX resta invariata.',
+  'Tonalité la plus basse de la station que vous écoutez en priorité. Tous les autres signaux JTTY de la bande passante sont aussi décodés. Un clic gauche sur le waterfall ou un clic sur un indicatif du texte reçu la règle ; votre fréquence TX ne change pas.',
+  'Tiefster Ton der Station, auf die m³ besonders hört. Alle anderen JTTY-Signale im Durchlassbereich werden ebenfalls dekodiert. Ein Linksklick in den Wasserfall oder ein Klick auf ein Rufzeichen im Empfangstext stellt ihn ein; Ihre TX-Frequenz bleibt.',
+  'Laveste tone hos stasjonen du lytter mest til. Alle andre JTTY-signaler i passbåndet dekodes også. Venstreklikk i vannfallet eller klikk på et kallesignal i den mottatte teksten for å stille den inn; TX-frekvensen din endres ikke.',
+  'Nejnižší tón stanice, kterou posloucháte nejpozorněji. Dekódují se i všechny ostatní signály JTTY v propustném pásmu. Nastaví se levým kliknutím do vodopádu nebo kliknutím na značku v přijatém textu; váš kmitočet TX zůstává.'),
+ 'jtty_tx_tone_tip':(
+  'Lowest tone of your transmission. Right-click the waterfall to set it.',
+  'Tono più basso della tua trasmissione. Si imposta con un clic destro sul waterfall.',
+  'Tonalité la plus basse de votre émission. Un clic droit sur le waterfall la règle.',
+  'Tiefster Ton Ihrer Aussendung. Ein Rechtsklick in den Wasserfall stellt ihn ein.',
+  'Laveste tone i din egen sending. Høyreklikk i vannfallet for å stille den inn.',
+  'Nejnižší tón vašeho vysílání. Nastaví se pravým kliknutím do vodopádu.'),
  'jtty_send_tip':(
   'Go on air. What you type is sent word by word; the RX button ends the transmission. Text that has not been sent yet can still be changed.',
   'Vai in trasmissione. Ciò che scrivi viene inviato parola per parola; il pulsante RX termina la trasmissione. Il testo non ancora inviato si può ancora modificare.',

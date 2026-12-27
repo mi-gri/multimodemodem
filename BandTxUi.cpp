@@ -150,7 +150,7 @@ M3TxBand::Span MainWindow::txAudioSpan() const
         return {qMax(0.0, hz - half), hz + half};
     }
     if (mode == JttyDecoder::modeName()) {
-        const double hz = value(m_spinJttyToneHz, 1500.0);
+        const double hz = value(m_spinJttyTxToneHz, 1500.0);
         return {qMax(0.0, JttyTransmitter::lowEdgeHz(hz)), JttyTransmitter::highEdgeHz(hz)};
     }
     if (mode == CwDecoder::modeName()) {

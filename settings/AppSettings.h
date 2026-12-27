@@ -209,7 +209,8 @@ public:
 
     QString mfskVariant = "MFSK16";
     int mfskCenterHz = 1000;
-    int jttyToneHz = 1500;   // lowest tone of the JTTY marker (RX focus and TX)
+    int jttyToneHz = 1500;     // JTTY: lowest tone of the RX focus
+    int jttyTxToneHz = 1500;   // JTTY: lowest tone of the own signal
     bool mfskAfcEnabled = false;
     int mfskAfcRangeHz = 50;
     bool mfskNoiseReductionEnabled = false;

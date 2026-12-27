@@ -306,8 +306,8 @@ void MainWindow::setReceiverRunning(bool running)
         m_btnMfskClearRx->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
     }
 
-    // The JTTY marker may be moved while receiving; its text field stays usable during TX (text is typed while sending).
-    if (m_spinJttyToneHz != nullptr) m_spinJttyToneHz->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
+    // The JTTY markers may be moved while receiving; the text field stays usable during TX (text is typed while sending).
+    for (QSpinBox *box : {m_spinJttyToneHz, m_spinJttyTxToneHz}) if (box != nullptr) box->setEnabled(!m_txRunning && !m_offlineAnalysisActive);
 
     if (m_spinCwToneHz != nullptr) {
         m_spinCwToneHz->setEnabled(configurable);
@@ -1144,7 +1144,8 @@ void MainWindow::startRx()
                       .arg((m_chkMfskAfc != nullptr && m_chkMfskAfc->isChecked()) ? "ON" : "OFF")
                       .arg(m_spinMfskAfcRangeHz != nullptr ? m_spinMfskAfcRangeHz->value() : 50));
     } else if (modeName == JttyDecoder::modeName()) {
-        appendLog(QStringLiteral("JTTY settings: %1 Hz, all signals in the passband are decoded.").arg(m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500));
+        appendLog(QStringLiteral("JTTY settings: RX %1 Hz, TX %2 Hz, all signals in the passband are decoded.").arg(m_spinJttyToneHz != nullptr ? m_spinJttyToneHz->value() : 1500)
+                      .arg(m_spinJttyTxToneHz != nullptr ? m_spinJttyTxToneHz->value() : 1500));
     } else if (modeName == CwDecoder::modeName()) {
         appendLog(uiText("log_cw_settings_ab", "CW settings: RX A %1 Hz, %2 WPM/%3; RX B %4, %5 WPM/%6; TX %7 WPM.")
                       .arg(m_spinCwToneHz != nullptr ? m_spinCwToneHz->value() : 700)
