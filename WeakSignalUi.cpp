@@ -20,6 +20,7 @@
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
 #include "mainwindow.h"
+#include "utils/PlainLabel.h"
 #include "utils/QsoReport.h"
 #include <QScopedValueRollback>
 #include "dialogs/AutoModeNoticeDialog.h"
@@ -480,7 +481,7 @@ void MainWindow::setupMsk144Page()
     if (m_msk144Decoder != nullptr) {
         connect(m_msk144Decoder, &Msk144Decoder::decoded, this, &MainWindow::handleMsk144DecodeReady, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblMsk144Status != nullptr) m_lblMsk144Status->setText(s);
+            if (m_lblMsk144Status != nullptr) setPlainLabel(m_lblMsk144Status, s);
             appendLog(s);
         }, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::pingDetected, this, &MainWindow::handleMsk144Ping, Qt::QueuedConnection);
@@ -784,7 +785,7 @@ void MainWindow::setupQ65Page()
                 m_q65Decoder, &QObject::deleteLater);
         connect(m_q65Decoder, &Q65Decoder::decoded, this, &MainWindow::handleQ65DecodeReady, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblQ65Status != nullptr) m_lblQ65Status->setText(s);
+            if (m_lblQ65Status != nullptr) setPlainLabel(m_lblQ65Status, s);
             if(s.startsWith(QStringLiteral("Q65 audio")) || s.contains(QStringLiteral("backlog")) || s.contains(QStringLiteral("decode failed")))appendLog(s);
         }, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::periodReady, this, [this](int buffered, int period) {
@@ -827,7 +828,7 @@ void MainWindow::applyMsk144Settings()
     invokeRxDecoder(m_msk144Decoder, &Msk144Decoder::setMyCall, stationCallsign());
     invokeRxDecoder(m_msk144Decoder, &Msk144Decoder::setDxCall, m_editMsk144DxCall != nullptr ? m_editMsk144DxCall->text() : QString());
     if (m_lblMsk144Status != nullptr) {
-        m_lblMsk144Status->setText(M3I18n::text(QStringLiteral("MSK144 RX: %1 s, %2, RX %3 Hz, F Tol ±%4 Hz; TX %5 Hz"))
+        setPlainLabel(m_lblMsk144Status, M3I18n::text(QStringLiteral("MSK144 RX: %1 s, %2, RX %3 Hz, F Tol ±%4 Hz; TX %5 Hz"))
                                        .arg(period)
                                        .arg(depth <= 1 ? QStringLiteral("Fast") : (depth == 2 ? QStringLiteral("Normal") : QStringLiteral("Deep")))
                                        .arg(rxHz)
@@ -1043,7 +1044,7 @@ void MainWindow::updateMsk144SequencerFromDecode(const QString &message, int snr
         m_tableMsk144TxMessages->selectRow(row);
         QTableWidgetItem *item = m_tableMsk144TxMessages->item(row, 1);
         const QString selected = item != nullptr ? item->text().trimmed() : QString();
-        m_lblMsk144SequencerStatus->setText(M3I18n::text(QStringLiteral("Sequencer: %1 | Tx%2 %3 | SNR %4 dB"))
+        setPlainLabel(m_lblMsk144SequencerStatus, M3I18n::text(QStringLiteral("Sequencer: %1 | Tx%2 %3 | SNR %4 dB"))
                                                 .arg(reason)
                                                 .arg(row + 1)
                                                 .arg(selected)
@@ -1139,7 +1140,7 @@ void MainWindow::applyQ65Settings()
                               Qt::QueuedConnection);
 
     if (m_lblQ65Status != nullptr) {
-        m_lblQ65Status->setText(M3I18n::text(QStringLiteral("%1 RX: %2 s, %3, RX %4 Hz, DF ±%5 Hz; TX %6 Hz"))
+        setPlainLabel(m_lblQ65Status, M3I18n::text(QStringLiteral("%1 RX: %2 s, %3, RX %4 Hz, DF ±%5 Hz; TX %6 Hz"))
                                     .arg(Q65Mode::modeName(submode))
                                     .arg(period)
                                     .arg(depth <= 1 ? QStringLiteral("Fast") : (depth == 2 ? QStringLiteral("Normal") : QStringLiteral("Deep")))
@@ -1330,11 +1331,11 @@ void MainWindow::scheduleNativeWeakSignalPeriodTx()
         : M3I18n::text(QStringLiteral("%1 TX armed: UTC %2, period %3")).arg(label, boundary).arg(txFirst ? 1 : 2);
     appendLog(armed);
     if (js8 && m_lblJs8TxStatus != nullptr) {
-        m_lblJs8TxStatus->setText(armed + QStringLiteral(" – ") + m_js8PendingText);
+        setPlainLabel(m_lblJs8TxStatus, armed + QStringLiteral(" – ") + m_js8PendingText);
     } else if (msk144 && m_lblMsk144PeriodStatus != nullptr) {
         m_lblMsk144PeriodStatus->setText(armed);
     } else if (q65 && m_lblQ65Status != nullptr) {
-        m_lblQ65Status->setText(armed);
+        setPlainLabel(m_lblQ65Status, armed);
     }
     updateTxControlState();
 }
@@ -1425,7 +1426,7 @@ void MainWindow::handleNativeWeakSignalPeriodTxDue()
         m_js8PendingFrames.clear();
         m_js8PendingTxHz = 0;
         if (m_lblJs8TxStatus != nullptr && !m_js8TxProgressTimer.isActive() && !js8StartFailed)
-            m_lblJs8TxStatus->setText(M3I18n::text(QStringLiteral("JS8 TX: %1")).arg(m_js8PendingText));
+            setPlainLabel(m_lblJs8TxStatus, M3I18n::text(QStringLiteral("JS8 TX: %1")).arg(m_js8PendingText));
     }
     // Preserve a newly deferred period; only discard an unconsumed old plan.
     if (!m_nativeWeakSignalTxPending) {
@@ -1501,7 +1502,7 @@ void MainWindow::updateQ65SequencerFromDecode(const QString &message, int snrDb)
         m_tableQ65TxMessages->selectRow(row);
         QTableWidgetItem *item = m_tableQ65TxMessages->item(row, 1);
         const QString selected = item != nullptr ? item->text().trimmed() : QString();
-        m_lblQ65SequencerStatus->setText(M3I18n::text(QStringLiteral("Sequencer: %1 | Tx%2 %3 | SNR %4 dB"))
+        setPlainLabel(m_lblQ65SequencerStatus, M3I18n::text(QStringLiteral("Sequencer: %1 | Tx%2 %3 | SNR %4 dB"))
                                              .arg(reason)
                                              .arg(row + 1)
                                              .arg(selected)

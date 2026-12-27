@@ -40,6 +40,9 @@ QString localizedLogbookMessage(const QString &english, const AdifLogbook &book)
     if (const QString import = localizedImportProblem(english); !import.isEmpty()) return import;
     if (english.startsWith(QStringLiteral("Not enough free disk space")))
         return uiText("logbook_disk_full", "Not enough free disk space for the logbook; the QSO was not written.");
+    static const QRegularExpression backup(QStringLiteral("^The backup of the logbook could not be written \\((.*)\\); nothing was changed\\.$"));
+    if (const QRegularExpressionMatch m = backup.match(english); m.hasMatch())
+        return uiText("logbook_backup_failed", "The backup of the logbook could not be written (%1); nothing was changed.").arg(m.captured(1));
     if (english.contains(QStringLiteral("another program has not finished")))
         return uiText("logbook_foreign_unfinished", "The logbook %1 ends with a record another program has not finished; the QSO is kept and saved with the next attempt (Logbook window: Refresh).")
             .arg(QDir::toNativeSeparators(book.fileName()));

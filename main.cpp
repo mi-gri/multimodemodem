@@ -230,8 +230,10 @@ int main(int argc, char *argv[])
         return 0;
     }
 
+    // Compared line by line by the portable updater of the installed (older) version: exactly "MultiModeModem <version>"
+    // and "Build <number>" (tests/test_update_helpers.py).
     if (startupArguments.size() == 2 && startupArguments.at(1) == QStringLiteral("--build-info")) {
-        std::fprintf(stdout, "MultiModeModem %s (based on MadModem)\nBuild %s\nCommit %s\n", M3_VERSION_STRING, qPrintable(M3Identity::buildLabel()), M3_BUILD_COMMIT);
+        std::fprintf(stdout, "MultiModeModem %s\nBuild %s\nCommit %s\n", M3_VERSION_STRING, M3Build::number(), M3_BUILD_COMMIT);
         std::fflush(stdout);
         return 0;
     }

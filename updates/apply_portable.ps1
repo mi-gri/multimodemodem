@@ -27,7 +27,9 @@ try {
     if (-not $probe.WaitForExit(15000)) { $probe.Kill(); $probe.WaitForExit(); throw 'Updated program did not start.' }
     $probe.WaitForExit()
     $probe.Refresh()
-    if ($probe.ExitCode -ne 0 -or -not ((Get-Content -LiteralPath "$work\version.txt") -contains "MultiModeModem $Version")) { throw 'Updated program version check failed.' }
+    # --version names the origin after the number, --build-info does not.
+    $versionLines = @(Get-Content -LiteralPath "$work\version.txt")
+    if ($probe.ExitCode -ne 0 -or -not (($versionLines -contains "MultiModeModem $Version") -or ($versionLines -contains "MultiModeModem $Version (based on MadModem)"))) { throw 'Updated program version check failed.' }
     if ($BuildNumber -ne "0" -and -not ((Get-Content -LiteralPath "$work\version.txt") -contains "Build $BuildNumber")) { throw 'Updated program build check failed.' }
     $mutating = $false
     Start-Process -FilePath "$target\bin\MultiModeModem.exe" -WorkingDirectory "$target\bin"

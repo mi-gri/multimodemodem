@@ -71,7 +71,8 @@ if [[ "$build" != 0 ]]; then probe_arg=--build-info; fi
 for ((i=0;i<60;i++)); do kill -0 "$check_pid" 2>/dev/null || break; sleep .25; done
 if kill -0 "$check_pid" 2>/dev/null; then kill -9 "$check_pid" || true; wait "$check_pid" || true; exit 9; fi
 wait "$check_pid"
-grep -Fx "MultiModeModem $version" "$work/version.txt"
+# --version names the origin after the number, --build-info does not.
+grep -Fx -e "MultiModeModem $version" -e "MultiModeModem $version (based on MadModem)" "$work/version.txt"
 if [[ "$build" != 0 ]]; then grep -Fx "Build $build" "$work/version.txt"; fi
 mutating=false
 # Keep the complete previous copy and log for recovery, outside the app folder.

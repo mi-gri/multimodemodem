@@ -676,7 +676,9 @@ void MainWindow::setupCustomWidgets()
 
     QLabel *txModeCaption = new QLabel("TX mode", m_grpTxImage);
     txModeCaption->setVisible(false);
+    m_lblTxImageName->setTextFormat(Qt::PlainText);   // may show a message with received text
     m_lblTxMode = new QLabel("--", m_grpTxImage);
+    m_lblTxMode->setTextFormat(Qt::PlainText);
     m_lblTxMode->setWordWrap(true);
     m_lblTxMode->setVisible(false);
 

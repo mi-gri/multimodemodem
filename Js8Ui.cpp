@@ -2,6 +2,7 @@
 // JS8 pages of the main window: band activity, heard stations, conversation,
 // message entry and the RX/TX settings.  Protocol work lives in modems/js8.
 #include "mainwindow.h"
+#include "utils/PlainLabel.h"
 #include "utils/QsoReport.h"
 #include "ui_mainwindow.h"
 
@@ -197,7 +198,7 @@ void MainWindow::setupJs8DisplayPage()
         const QString report = js8ExpandMacro(QStringLiteral("SNR {RST}"));
         if (report.isEmpty()) {
             if (m_lblJs8TxStatus != nullptr)
-                m_lblJs8TxStatus->setText(uiText("js8_no_report", "No SNR report for the station in To yet: select a heard station or enter the report in the QSO form."));
+                setPlainLabel(m_lblJs8TxStatus, uiText("js8_no_report", "No SNR report for the station in To yet: select a heard station or enter the report in the QSO form."));
             return;
         }
         js8SendStationCommand(report);
@@ -241,7 +242,6 @@ void MainWindow::setupJs8DisplayPage()
     js8RefreshMacroButtons();
 
     m_lblJs8TxStatus = new QLabel(m_js8DisplayPage);
-    m_lblJs8TxStatus->setTextFormat(Qt::AutoText);
     m_lblJs8TxStatus->setWordWrap(true);
 
     layout->addWidget(vertical, 1);
@@ -432,7 +432,7 @@ void MainWindow::setupJs8Page()
     m_lblJs8Status->setWordWrap(true);
     grid->addWidget(m_lblJs8Status, row++, 0, 1, 4);
     if (!Js8Message::dictionaryAvailable())
-        m_lblJs8Status->setText(uiText("js8_no_dictionary", "JS8 word tables missing: free text cannot be compressed or read."));
+        setPlainLabel(m_lblJs8Status, uiText("js8_no_dictionary", "JS8 word tables missing: free text cannot be compressed or read."));
     grid->setColumnStretch(1, 1);
     grid->setColumnStretch(3, 1);
 
@@ -625,7 +625,7 @@ void MainWindow::setupJs8Page()
         connect(m_js8Thread, &QThread::finished, m_js8Decoder, &QObject::deleteLater);
         connect(m_js8Decoder, &Js8Decoder::decoded, this, &MainWindow::handleJs8Decode, Qt::QueuedConnection);
         connect(m_js8Decoder, &Js8Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblJs8Status != nullptr) m_lblJs8Status->setText(s);
+            if (m_lblJs8Status != nullptr) setPlainLabel(m_lblJs8Status, s);
             if (s.contains(QStringLiteral("overflow")) || s.contains(QStringLiteral("backlog")) || s.contains(QStringLiteral("failed")))
                 appendLog(s);
         }, Qt::QueuedConnection);
@@ -640,7 +640,7 @@ void MainWindow::setupJs8Page()
             SessionDiagnostics::instance().record("rx.status", {{"mode", "JS8"}, {"message", QStringLiteral("period decoded")},
                                                                 {"submode", Js8Mode::submodeName(sub)}, {"frames", count}});
             if (m_lblJs8Status != nullptr && submode == int(currentJs8Submode()))
-                m_lblJs8Status->setText(M3I18n::text(QStringLiteral("JS8 %1: %2 frame(s) in the last period"))
+                setPlainLabel(m_lblJs8Status, M3I18n::text(QStringLiteral("JS8 %1: %2 frame(s) in the last period"))
                                             .arg(Js8Mode::submodeName(currentJs8Submode()))
                                             .arg(count));
         }, Qt::QueuedConnection);
@@ -679,7 +679,7 @@ void MainWindow::stopJs8Shell()
         cancelNativeWeakSignalPeriodTx(QStringLiteral("operator STOP"));
         m_js8PendingFrames.clear();
         m_js8PendingTxHz = 0;
-        if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(uiText("js8_tx_cancelled", "Transmission cancelled."));
+        if (m_lblJs8TxStatus != nullptr) setPlainLabel(m_lblJs8TxStatus, uiText("js8_tx_cancelled", "Transmission cancelled."));
         return;
     }
     if (m_txRunning || m_txPreparationPending) { stopImageTx(); return; }
@@ -1084,7 +1084,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     } else if (action.toMe && !action.allCall && m_editJs8Tx != nullptr && m_editJs8Tx->text().trimmed().isEmpty()) {
         m_editJs8Tx->setText(action.reply);
         if (m_lblJs8TxStatus != nullptr)
-            m_lblJs8TxStatus->setText(uiText("js8_reply_prepared", "Reply prepared in the message field; press Send to transmit it (AUTO is off)."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_reply_prepared", "Reply prepared in the message field; press Send to transmit it (AUTO is off)."));
     }
 }
 
@@ -1309,7 +1309,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
     const bool pending = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
     if (!pending || m_js8EditorSentText.isEmpty() || m_js8PendingAutoClass != 0) return false;
     if (to != m_js8PendingSendTo) {
-        m_lblJs8TxStatus->setText(uiText("js8_update_other_to", "The message on air goes to %1; stop it first to send to another station.").arg(m_js8PendingSendTo));
+        setPlainLabel(m_lblJs8TxStatus, uiText("js8_update_other_to", "The message on air goes to %1; stop it first to send to another station.").arg(m_js8PendingSendTo));
         return true;
     }
     if (text == m_js8EditorSentText) return true;   // nothing changed
@@ -1317,7 +1317,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
         QString target, body;
         js8SplitTarget(text, to, &target, &body);
         if (target.startsWith(QLatin1Char('@')) && js8IsStationOnlyCommand(body)) {
-            m_lblJs8TxStatus->setText(uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
             return true;
         }
     }
@@ -1325,7 +1325,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
     const Js8Mode::Submode submode = currentJs8Submode();
     const auto frames = Js8Message::buildFrames(myCall, stationLocator(), to, text, submode, true);
     if (frames.isEmpty()) {
-        m_lblJs8TxStatus->setText(uiText("js8_cannot_encode", "This text cannot be sent in JS8."));
+        setPlainLabel(m_lblJs8TxStatus, uiText("js8_cannot_encode", "This text cannot be sent in JS8."));
         return true;
     }
     if (!m_js8Live) {
@@ -1344,7 +1344,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
         leadMs -= qMax(qint64{0}, m_nativeWeakSignalTxBoundaryUtcMs - QDateTime::currentMSecsSinceEpoch());
     QString why;
     if (!m_js8Live->replaceFrames(frames, int(leadMs * rate / 1000), &why)) {
-        m_lblJs8TxStatus->setText(why == QStringLiteral("late")
+        setPlainLabel(m_lblJs8TxStatus, why == QStringLiteral("late")
             ? uiText("js8_update_late", "Too late for the next frame; press Update again.")
             : uiText("js8_update_sent", "The part already sent cannot be changed; only the text not sent yet can be corrected or extended."));
         return true;
@@ -1364,7 +1364,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
     SessionDiagnostics::instance().record("js8.tx.update", {{"frames", int(frames.size())}, {"on_air", m_txRunning}});
     const QString done = uiText("js8_update_done", "JS8 message updated: %1 frame(s).").arg(frames.size());
     appendLog(done);
-    if (!m_txRunning) m_lblJs8TxStatus->setText(done + QStringLiteral(" \u2013 ") + m_js8PendingText);
+    if (!m_txRunning) setPlainLabel(m_lblJs8TxStatus, done + QStringLiteral(" \u2013 ") + m_js8PendingText);
     return true;
 }
 
@@ -1375,7 +1375,7 @@ void MainWindow::js8SendStationCommand(const QString &command)
 {
     const QString to = m_editJs8To != nullptr ? m_editJs8To->text().trimmed().toUpper() : QString();
     if (to.isEmpty() || to.startsWith(QLatin1Char('@')) || !Js8Message::isAcceptedCall(to)) {
-        m_lblJs8TxStatus->setText(uiText("js8_select_station", "Select a station first (click it in the heard list)."));
+        setPlainLabel(m_lblJs8TxStatus, uiText("js8_select_station", "Select a station first (click it in the heard list)."));
         return;
     }
     js8Send(command, to);
@@ -1398,7 +1398,7 @@ QString MainWindow::js8SendTarget(bool report)
         : Js8Message::isAcceptedCall(to);
     if (!valid) {
         if (report && m_lblJs8TxStatus != nullptr)
-            m_lblJs8TxStatus->setText(uiText("js8_target_invalid", "The target must be a callsign or an @group (e.g. @ALLCALL, @EMCOMM)."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_target_invalid", "The target must be a callsign or an @group (e.g. @ALLCALL, @EMCOMM)."));
         return QString();
     }
     return to;
@@ -1472,12 +1472,12 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     }
     const QString myCall = stationCallsign().trimmed().toUpper();
     if (myCall.isEmpty()) {
-        m_lblJs8TxStatus->setText(uiText("js8_need_call", "Enter your callsign in the settings first."));
+        setPlainLabel(m_lblJs8TxStatus, uiText("js8_need_call", "Enter your callsign in the settings first."));
         return false;
     }
     if (m_txRunning || m_nativeWeakSignalTxPending || m_txPreparationPending) {
         if (!automatic)
-            m_lblJs8TxStatus->setText(uiText("js8_tx_busy", "A transmission is already running or armed; press STOP to cancel it."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_tx_busy", "A transmission is already running or armed; press STOP to cancel it."));
         return false;
     }
     if (!automatic) {
@@ -1486,14 +1486,14 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
         QString target, body;
         js8SplitTarget(text, to, &target, &body);
         if (target.startsWith(QLatin1Char('@')) && js8IsStationOnlyCommand(body)) {
-            m_lblJs8TxStatus->setText(uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_group_command_refused", "This command can only be sent to one station, not to a group or @ALLCALL: select a station first."));
             return false;
         }
     }
     const Js8Mode::Submode submode = currentJs8Submode();
     const auto frames = Js8Message::buildFrames(myCall, stationLocator(), to, text, submode, true);
     if (frames.isEmpty()) {
-        m_lblJs8TxStatus->setText(uiText("js8_cannot_encode", "This text cannot be sent in JS8."));
+        setPlainLabel(m_lblJs8TxStatus, uiText("js8_cannot_encode", "This text cannot be sent in JS8."));
         return false;
     }
     m_js8PendingFrames = frames;
@@ -1508,12 +1508,11 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     }
     m_js8PendingNeedsAutoReply = automatic && needsAutoReply;
     m_js8TxProgressTimer.stop();
-    m_lblJs8TxStatus->setTextFormat(Qt::AutoText);
     m_js8PendingTxHz = txHz;
     m_js8LastTxText = Js8Message::normalizeText(text);
     const int hz = txHz > 0 ? txHz : (m_spinJs8TxFreq != nullptr ? m_spinJs8TxFreq->value() : 1500);
     const Js8Mode::Parameters p = Js8Mode::parameters(submode);
-    m_lblJs8TxStatus->setText(M3I18n::text(QStringLiteral("JS8 TX: %1 frame(s), %2 s: %3"))
+    setPlainLabel(m_lblJs8TxStatus, M3I18n::text(QStringLiteral("JS8 TX: %1 frame(s), %2 s: %3"))
                                   .arg(frames.size())
                                   .arg(frames.size() * p.periodSeconds)
                                   .arg(m_js8PendingText));
@@ -1573,7 +1572,7 @@ void MainWindow::dropJs8PendingAutoTxIfNotPermitted(const QString &reason)
     m_js8PendingAutoClass = 0;
     m_js8PendingNeedsAutoReply = false;
     const QString text = uiText("js8_auto_tx_dropped", "Automatic JS8 transmission not sent: the TX stage no longer allows it.");
-    if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(text);
+    if (m_lblJs8TxStatus != nullptr) setPlainLabel(m_lblJs8TxStatus, text);
     appendLog(text);
 }
 
@@ -1712,7 +1711,7 @@ void MainWindow::js8Tick()
         m_js8WatchdogTripped = true;
         m_js8TxQueue.clear();
         const QString text = uiText("js8_watchdog_tripped", "Automatic JS8 transmissions stopped by the idle watchdog. Any operator action resumes them.");
-        if (m_lblJs8TxStatus != nullptr) m_lblJs8TxStatus->setText(text);
+        if (m_lblJs8TxStatus != nullptr) setPlainLabel(m_lblJs8TxStatus, text);
         appendLog(text);
     }
     // What the selected stage would send now, also where automatic TX is not permitted (js8Stage is 0 then).
@@ -1969,7 +1968,7 @@ void MainWindow::js8RunMacro(int index, bool editOnly)
     const QString text = js8ExpandMacro(source);
     if (text.isEmpty()) {
         if (source.contains(QStringLiteral("{RST}"), Qt::CaseInsensitive) && m_lblJs8TxStatus != nullptr)
-            m_lblJs8TxStatus->setText(uiText("js8_no_report", "No SNR report for the station in To yet: select a heard station or enter the report in the QSO form."));
+            setPlainLabel(m_lblJs8TxStatus, uiText("js8_no_report", "No SNR report for the station in To yet: select a heard station or enter the report in the QSO form."));
         return;
     }
     if (editOnly) {

@@ -2313,6 +2313,7 @@ KEYS.update({k:dict(zip(LANGS,v)) for k,v in {
 }.items()})
 # JTTY (P-60)
 KEYS.update({k: dict(zip(LANGS, v)) for k, v in {
+ 'logbook_backup_failed':('The backup of the logbook could not be written (%1); nothing was changed.','Impossibile scrivere la copia di sicurezza del logbook (%1); non è stato modificato nulla.','La sauvegarde du journal n’a pas pu être écrite (%1) ; rien n’a été modifié.','Die Sicherung des Logbuchs konnte nicht geschrieben werden (%1); es wurde nichts geändert.','Sikkerhetskopien av loggboken kunne ikke skrives (%1); ingenting ble endret.','Zálohu deníku se nepodařilo zapsat (%1); nic nebylo změněno.'),
  'qso_snr_sent':('SNR sent','SNR inviato','SNR envoyé','SNR gesendet','SNR sendt','SNR odesláno'),
  'qso_snr_received':('SNR received','SNR ricevuto','SNR reçu','SNR empfangen','SNR mottatt','SNR přijato'),
  'jtty_no_report':(

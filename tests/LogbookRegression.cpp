@@ -1,3 +1,4 @@
+#include <QDir>
 #include "logbook/AdifLogbook.h"
 #include <QCoreApplication>
 #include <QTemporaryDir>
@@ -56,6 +57,37 @@ int main(int argc, char **argv) {
         QFile file(largePath);
         check(file.open(QIODevice::ReadOnly) && file.read(largePrefix.size()) == largePrefix,
               "streamed append preserves the entire prefix");
+    }
+    {   // P-62: Latin-1/Windows-1252 values survive a rewrite of the whole file; a backup is made before it
+        const QString latinPath = dir.filePath("latin.adi");
+        const QByteArray original = "from another program \xE4\n<EOH>\n<CALL:6>DL1AAA <NAME:6>J\xFCrgen <QTH:4>K\xF6ln <COMMENT:3>5 \x80 <MODE:3>FT8 <EOR>\n"
+                                    "<CALL:6>DL2BBB <NAME:7>J\xC3\xBCrgen <MODE:3>FT8 <EOR>\n<CALL:6>F4AAAA <NAME:4>Ren\xE9 <MODE:3>FT8 <EOR>\n";
+        const auto put = [](const QString &file, const QByteArray &bytes) { QFile f(file); if (f.open(QIODevice::WriteOnly)) f.write(bytes); };
+        const auto get = [](const QString &file) { QFile f(file); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray(); };
+        put(latinPath, original);
+        AdifLogbook latin(latinPath);
+        const QString jurgen = QString::fromUtf8("J\xC3\xBCrgen"), koeln = QString::fromUtf8("K\xC3\xB6ln"), rene = QString::fromUtf8("Ren\xC3\xA9");
+        check(latin.load() && latin.count() == 3 && latin.records().at(0).name == jurgen && latin.records().at(0).qth == koeln &&
+              latin.records().at(0).comment == QString::fromUtf8("5 \xE2\x82\xAC") && latin.records().at(1).name == jurgen && latin.records().at(2).name == rene, "Latin-1 and UTF-8 values read");
+        const QString importPath = dir.filePath("import.adi");
+        put(importPath, "<CALL:6>DL3CCC <NAME:6>G\xFCnter <COMMENT:6>tnx <3 <MODE:3>FT8 <EOR>\n");
+        int count = 0; QString why;
+        check(latin.importAdif(importPath, &count, &why) && count == 1, "import with a Latin-1 name and the comment \"tnx <3\"");
+        const QDir backups(dir.filePath("m3-logbook-backup"));
+        const QStringList kept = backups.entryList({"latin.adi.*.bak"}, QDir::Files, QDir::Name);
+        check(kept.size() == 1 && get(backups.filePath(kept.value(0))) == original, "backup before the rewrite holds the original bytes");
+        AdifLogbook after(latinPath);
+        check(after.load() && after.count() == 4 && after.writeBlock() == AdifLogbook::WriteBlock::None && after.records().at(0).name == jurgen &&
+              after.records().at(0).qth == koeln && after.records().at(2).name == rene && after.records().at(3).name == QString::fromUtf8("G\xC3\xBCnter") &&
+              after.records().at(3).comment == "tnx <3" && !get(latinPath).contains("\xEF\xBF\xBD"), "all values intact after the rewrite, logbook not blocked");
+        for (int i = 0; i < 12; ++i) check(after.save(), "rewrite");
+        check(backups.entryList({"latin.adi.*.bak"}, QDir::Files).size() == 10, "the newest ten backups are kept");
+        // a tag cut off inside a value is still found
+        const auto blocked = [&](const QByteArray &bytes) { const QString file = dir.filePath("cut.adi"); put(file, bytes); AdifLogbook book(file); book.load(); return book.writeBlock() == AdifLogbook::WriteBlock::Merged; };
+        check(blocked("<CALL:8>DL1<call:5>K1ABC <mode:3>FT8 <eor>\n") && blocked("<CALL:6>DL1AAA <COMMENT:9>tnx <MODE:3>FT8 <EOR>\n") &&
+              blocked("<CALL:6>DL1AAA <COMMENT:7>tnx <eor>\n<CALL:6>DL2AAA <EOR>\n") && blocked("<CALL:5>DL<CA<EOR>\n"), "cut-off records still block");
+        check(!blocked("<CALL:6>DL1AAA <COMMENT:6>tnx <3 <MODE:3>FT8 <EOR>\n") && !blocked("<CALL:6>DL1AAA <COMMENT:6>tnx <3<EOR>\n") &&
+              !blocked("<CALL:6>DL1AAA <COMMENT:5>a <b <EOR>\n"), "\"<\" in a comment does not block");
     }
     const auto legacyFields = AdifLogbook::parseAdif("<CALL:6>IZ6NNH <APP_MADMODEM_QSO_ID:3>abc <EOR>");   // m3-compat
     check(legacyFields.size() == 1 && legacyFields[0].adifFields.value("APP_M3_QSO_ID") == "abc" &&
