@@ -336,7 +336,11 @@ FtQsoSequencer::Decision FtQsoSequencer::evaluateDecode(const Decode &decode, co
         }
     }
 
-    if (!context.qsoActive) return answerWithReport();
+    if (!context.qsoActive) {
+        // B 27.12.: only the two callsigns; with any other text behind them the message is not answered.
+        if (parsed.parts.size() == 2) return answerWithReport();
+        return makeNoop(context.state, parsed, Action::Ignore);
+    }
     return d;
 }
 
