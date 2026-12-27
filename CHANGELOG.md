@@ -17,6 +17,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   updater did not accept). The update to 0.26.12 has this fault: portable copies of older versions get 0.26.12 by hand only.
 - CAT PTT: if m³ crashes while transmitting or ends without a confirmed PTT OFF, the next start sends PTT OFF first and
   blocks TX until the radio confirms it. If the file that remembers this cannot be written, PTT ON is refused.
+- Ham Radio Deluxe: a late or stray reply never confirms PTT OFF; after a timeout the connection is dropped and PTT OFF is
+  sent again on a new one. PTT OFF counts only when the TX button in HRD also reads back as released.
 - Received JS8 text is never shown as HTML.
 - Logbook: names and comments written in Latin-1 by other programs survive delete and import; a comment such as "tnx <3" no
   longer blocks the logbook; before the file is rewritten a backup is kept in "m3-logbook-backup" next to it (the newest ten).

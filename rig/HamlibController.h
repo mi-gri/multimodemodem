@@ -202,6 +202,8 @@ private:
                         QString *errorMessage = nullptr);
     bool hrdSendSimpleCommand(const QString &command, QString *errorMessage = nullptr);
     bool hrdWriteAll(const QByteArray &data);
+    void hrdDropConnection(const QString &command, const QString &reason);
+    bool hrdConfirmPttOff(const QString &button, QString *errorMessage);
     bool hrdReadResponse(const QString &command, QString *reply, QString *errorMessage);
     int hrdFindButton(const QStringList &patterns) const;
 

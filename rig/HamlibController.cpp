@@ -2362,14 +2362,20 @@ bool HamlibController::connectHrd()
         m_hrdAltPttButton = hrdFindButton(QStringList() << QStringLiteral("TX~Data") << QStringLiteral("TX~Alt"));
     }
 
+    if (m_hrdSocket->state() != QTcpSocket::ConnectedState) {   // given up by one of the commands above
+        emitError(QStringLiteral("HRD CAT handshake failed at %1:%2: no complete answer").arg(host).arg(port));
+        setStatus(QStringLiteral("HRD CAT handshake failed"));
+        return false;
+    }
     m_backendConnected.store(true);
     setStatus(QStringLiteral("HRD CAT connected"));
 
     if (m_config.catEnabled) {
         m_pollTimer->start();
-        pollHrd();
+        // Not with a PTT OFF outstanding: that comes first.
+        if (!m_pttRecoveryActive && !m_config.releasePttOnConnect && !m_lastPtt) pollHrd();
     }
-    return true;
+    return m_hrdSocket->state() == QTcpSocket::ConnectedState;
 }
 
 void HamlibController::disconnectHrd()
@@ -2451,7 +2457,15 @@ bool HamlibController::setHrdPtt(bool enabled)
     QString error;
     const QString command = QStringLiteral("set button-select %1 %2")
                                 .arg(m_hrdButtons.value(button), enabled ? QStringLiteral("1") : QStringLiteral("0"));
-    const bool accepted = hrdSendSimpleCommand(command, &error);
+    QElapsedTimer sending;
+    sending.start();
+    bool accepted = hrdSendSimpleCommand(command, &error);
+    if (!accepted && !enabled && sending.elapsed() < 1000 && m_hrdSocket->state() != QTcpSocket::ConnectedState && connectHrd()) {
+        // The link was given up before OFF was answered (stray data, closed by HRD): once more at once on the new one.
+        accepted = m_hrdPttButton == button && hrdSendSimpleCommand(command, &error);
+    }
+    // P-62: replies carry no reference to their command. OFF counts only if the button also reads back as released.
+    if (accepted && !enabled) accepted = hrdConfirmPttOff(m_hrdButtons.value(button), &error);
     m_pttOffConfirmed = !enabled && accepted;
     if (m_pttOffConfirmed) QTimer::singleShot(0, this, &HamlibController::afterVerifiedRelease);
     if (!accepted) {
@@ -2518,14 +2532,50 @@ bool HamlibController::hrdSendCommand(const QString &command,
         frame.append(utf16);
     }
 
-    if (!hrdWriteAll(frame)) {
-        if (errorMessage != nullptr) {
-            *errorMessage = m_hrdSocket->errorString();
-        }
-        return false;
+    // P-62: a reply has no reference to its command. Whatever is there before the command is sent belongs to an earlier
+    // one, and after a failure a late reply may still come: in both cases the connection is given up, never read on.
+    m_hrdSocket->waitForReadyRead(0);
+    const QByteArray stale = m_hrdSocket->readAll();
+    QString error;
+    if (m_hrdSocket->state() != QTcpSocket::ConnectedState) {
+        error = QStringLiteral("HRD closed the connection");
+    } else if (m_hrdProtocol == 4 ? !stale.trimmed().isEmpty() : !stale.isEmpty()) {
+        error = QStringLiteral("unexpected data from HRD before the command");
+    } else if (!hrdWriteAll(frame)) {
+        error = m_hrdSocket->errorString();
+    } else if (hrdReadResponse(command, reply, &error)) {
+        return true;
     }
+    if (reply != nullptr) reply->clear();
+    hrdDropConnection(command, error);
+    if (errorMessage != nullptr) *errorMessage = error;
+    return false;
+}
 
-    return hrdReadResponse(command, reply, errorMessage);
+void HamlibController::hrdDropConnection(const QString &command, const QString &reason)
+{
+    SessionDiagnostics::instance().record("cat.hrd.dropped", {{"command", command}, {"reason", reason}});
+    m_hrdSocket->abort();   // the next command (also a repeated PTT OFF) connects again
+}
+
+// "get button-select" answers 0 or 1, never OK: a stray OK that was taken for the reply to PTT OFF shows up here.
+bool HamlibController::hrdConfirmPttOff(const QString &button, QString *errorMessage)
+{
+    const QString command = QStringLiteral("get button-select %1").arg(button);
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        if (attempt > 0) QThread::msleep(100);   // the button follows the radio with a delay
+        QString reply;
+        if (!hrdSendCommand(command, &reply, true, errorMessage)) return false;
+        if (reply == QStringLiteral("0")) return true;
+        if (reply != QStringLiteral("1")) {
+            const QString reason = QStringLiteral("unexpected reply '%1' to %2").arg(reply.left(40), command);
+            hrdDropConnection(command, reason);
+            if (errorMessage != nullptr) *errorMessage = reason;
+            return false;
+        }
+    }
+    if (errorMessage != nullptr) *errorMessage = QStringLiteral("the TX button in HRD is still on");
+    return false;
 }
 
 bool HamlibController::hrdWriteAll(const QByteArray &data)
@@ -2566,9 +2616,16 @@ bool HamlibController::hrdReadResponse(const QString &command, QString *reply, Q
         if (m_hrdProtocol == 4) {
             // HRD v4 is a CR/LF-delimited text protocol.  A non-empty TCP
             // fragment is not a complete reply: TCP may split even "OK".
-            if (buffer.contains('\r') || buffer.contains('\n')) {
+            if (buffer.startsWith('\n')) buffer.remove(0, 1);   // rest of the CR/LF of the last reply
+            qsizetype end = 0;
+            while (end < buffer.size() && buffer.at(end) != '\r' && buffer.at(end) != '\n') ++end;
+            if (end < buffer.size()) {
+                if (!buffer.mid(end).trimmed().isEmpty()) {
+                    if (errorMessage != nullptr) *errorMessage = QStringLiteral("more than one HRD reply to a command");
+                    return false;
+                }
                 if (reply != nullptr) {
-                    *reply = QString::fromLocal8Bit(buffer).trimmed();
+                    *reply = QString::fromLocal8Bit(buffer.left(end)).trimmed();
                 }
                 return true;
             }
@@ -2582,7 +2639,11 @@ bool HamlibController::hrdReadResponse(const QString &command, QString *reply, Q
                 }
                 return false;
             }
-            if (static_cast<quint32>(buffer.size()) >= totalSize) {
+            if (static_cast<quint32>(buffer.size()) > totalSize) {
+                if (errorMessage != nullptr) *errorMessage = QStringLiteral("more than one HRD reply to a command");
+                return false;
+            }
+            if (static_cast<quint32>(buffer.size()) == totalSize) {
                 const QByteArray payloadBytes = buffer.mid(16, static_cast<int>(totalSize) - 16);
                 QString text = QString::fromUtf16(reinterpret_cast<const char16_t *>(payloadBytes.constData()),
                                                   payloadBytes.size() / static_cast<int>(sizeof(char16_t)));
