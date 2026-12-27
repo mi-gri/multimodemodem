@@ -305,8 +305,12 @@ void MainWindow::releasePttForShutdown()
             QMetaObject::invokeMethod(m_ftTxWorker, "stopOutput", Qt::QueuedConnection);
     }
     // P-62: not confirmed (also: the CAT worker hangs): the next start sends PTT OFF first.
-    if (releaseTransmitterNow() != PttReleaseResult::Released && HamlibController::pttEnabledFromSettings(m_settings))
-        M3PttMarker::set(M3PttMarker::defaultPath());
+    if (releaseTransmitterNow() != PttReleaseResult::Released && HamlibController::pttEnabledFromSettings(m_settings)) {
+        if (!M3PttMarker::set(M3PttMarker::defaultPath()) && !m_settings.pttReleasePending) {   // then at least in the settings
+            m_settings.pttReleasePending = true;
+            m_settings.save();
+        }
+    }
 }
 
 bool MainWindow::releaseDirectPtt()

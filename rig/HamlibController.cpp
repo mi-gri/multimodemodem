@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QTcpSocket>
+#include <QDir>
 #include <QThread>
 #include <QtGlobal>
 
@@ -1832,7 +1833,12 @@ bool HamlibController::setPtt(bool enabled)
     // P-62: the marker is there before the radio can key, and goes only with a confirmed OFF (setPttImpl).
     const bool keyable = m_config.pttEnabled && !m_config.readOnlyTest;
     const bool markerBefore = M3PttMarker::isSet(m_pttMarkerPath);
-    if (enabled && keyable) M3PttMarker::set(m_pttMarkerPath);
+    if (enabled && keyable && !M3PttMarker::set(m_pttMarkerPath) && m_pttMarkerRequired) {
+        SessionDiagnostics::instance().record("cat.ptt.on_blocked", {{"marker", "not_writable"}});
+        emitError(QStringLiteral("PTT ON refused: the safety file %1 cannot be written (disk full or folder not writable?). "
+                                 "Without it a crash while transmitting would go unnoticed.").arg(QDir::toNativeSeparators(m_pttMarkerPath)));
+        return false;
+    }
     const bool ok = setPttImpl(enabled);
     if (enabled && keyable && !ok && !markerBefore && m_pttOffConfirmed && !m_lastPtt)
         M3PttMarker::clear(m_pttMarkerPath);   // refused before any command was sent

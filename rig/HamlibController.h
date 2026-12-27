@@ -71,7 +71,7 @@ public:
 
     void configure(const Config &config);
     void configureFromSettings(const AppSettings &settings);
-    void setPttMarkerPath(const QString &path) { m_pttMarkerPath = path; }   // before the CAT thread starts (P-62)
+    void setPttMarkerPath(const QString &path) { m_pttMarkerPath = path; m_pttMarkerRequired = true; }   // before the CAT thread starts (P-62)
     static bool pttEnabledFromSettings(const AppSettings &settings);   // PTT keyed through this controller
     Config config() const { return m_config; }
 
@@ -228,6 +228,7 @@ private:
     void applyPendingQsy();
     bool m_lastPtt = false;
     bool m_pttOffConfirmed = true;
+    bool m_pttMarkerRequired = false;   // no PTT ON without the marker
     QString m_pttMarkerPath;   // file "PTT may be on" (utils/PttMarker.h)
     QString m_lastStatus;
     bool m_externalTransmit = false;
