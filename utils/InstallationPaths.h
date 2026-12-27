@@ -82,6 +82,13 @@ inline QString &sessionSettingsFile()
     return file;
 }
 
+// --emcomm: the file that copy was made from (empty: there was none, or not --emcomm).
+inline QString &sessionSettingsSource()
+{
+    static QString file;
+    return file;
+}
+
 // A CB configuration is marked in the file itself, so one given as a path is recognised too.
 inline bool isCbConfigFile(const QString &file)
 {

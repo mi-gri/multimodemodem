@@ -415,6 +415,7 @@ int main(int argc, char *argv[])
                 return refuseStart(uiText("emcomm_no_copy", "EMCOMM mode could not create its temporary copy of the settings."));
             QFile::setPermissions(copy, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
             M3Installation::sessionSettingsFile() = copy;
+            M3Installation::sessionSettingsSource() = file;   // whose radio may still be keyed (utils/PttMarker.h)
         }
         const QString language = QSettings(M3Installation::settingsFilePath(), QSettings::IniFormat).value(QStringLiteral("UI/language")).toString();
         if (!language.isEmpty()) M3I18n::setLanguageCode(language);
