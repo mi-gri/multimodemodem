@@ -60,6 +60,10 @@ constexpr int kJs8MaxQueue = 6;
 constexpr qint64 kJs8AllCallReplyMs = 15 * 60 * 1000;   // one @ALLCALL/HB answer per station
 constexpr qint64 kJs8DirectedReplyWindowMs = 10 * 60 * 1000;   // automatic directed answers per station ...
 constexpr int kJs8DirectedReplyLimit = 4;                       // ... at most this many per window
+// P-62 no. 4: all automatic JS8 transmissions together (answers, heartbeats, CQ), whoever caused them. The limit is also
+// the longest single one: 12 frames in Normal speed.
+constexpr qint64 kJs8AutoTxWindowMs = 10 * 60 * 1000;
+constexpr qint64 kJs8AutoTxLimitMs = 3 * 60 * 1000;
 constexpr qint64 kJs8HeardAgingMs = 60 * 60 * 1000;     // HEARING?/QUERY CALL look back one hour
 
 QSettings js8Settings() { return QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat); }
@@ -1197,6 +1201,8 @@ void MainWindow::js8BeginTxProgress(qint64 startUtcMs)
     const Js8Mode::Parameters parameters = Js8Mode::parameters(submode);
     m_js8TxPeriodMs = parameters.periodSeconds * 1000;
     m_js8TxSignalMs = parameters.startDelayMs + qint64(79) * parameters.nsps * 1000 / 12000;   // 79 symbols at 12 kHz
+    if (m_js8PendingAutoClass > 0)
+        m_js8AutoTx.append({startUtcMs, qint64(m_js8TxPeriodMs) * qMax(1, int(m_js8PendingFrames.size()))});
     m_js8TxStartUtcMs = startUtcMs;
     m_js8TxEnd = Js8TxEnd::OnAir;
     m_js8TxEndElapsedMs = -1;
@@ -1689,6 +1695,34 @@ int MainWindow::js8WaterfallPeriodMs() const
     return Js8Mode::parameters(currentJs8Submode()).periodSeconds * 1000;
 }
 
+// May an automatic transmission of this length start now? After every own transmission one whole period is for listening.
+MainWindow::Js8AutoGate MainWindow::js8AutoGate(int periodSeconds, int frames, qint64 nowMs)
+{
+    const qint64 periodMs = qint64(qMax(1, periodSeconds)) * 1000;
+    const qint64 needMs = periodMs * qMax(1, frames);
+    if (needMs > kJs8AutoTxLimitMs) return Js8AutoGate::TooLong;
+    // Armed now, it goes out at the next boundary: the period running now must have begun after the last transmission.
+    if (m_js8LastTxEndUtcMs > 0 && m_js8LastTxEndUtcMs <= nowMs && nowMs / periodMs == m_js8LastTxEndUtcMs / periodMs)
+        return Js8AutoGate::Wait;
+    qint64 usedMs = 0;
+    for (int i = m_js8AutoTx.size() - 1; i >= 0; --i) {
+        // An entry from the future: the clock was set back; it would count for too long.
+        if (nowMs - m_js8AutoTx.at(i).first > kJs8AutoTxWindowMs || m_js8AutoTx.at(i).first > nowMs + kJs8AutoTxLimitMs) m_js8AutoTx.removeAt(i);
+        else usedMs += m_js8AutoTx.at(i).second;
+    }
+    if (usedMs + needMs <= kJs8AutoTxLimitMs) {
+        m_js8AutoLimitLogged = false;
+        return Js8AutoGate::Send;
+    }
+    if (!m_js8AutoLimitLogged) {
+        m_js8AutoLimitLogged = true;
+        appendLog(uiText("js8_auto_limit_log", "JS8: automatic transmissions paused, at most %1 min within %2 min.")
+                      .arg(kJs8AutoTxLimitMs / 60000).arg(kJs8AutoTxWindowMs / 60000));
+        SessionDiagnostics::instance().record("js8.auto_limit", {{"used_ms", usedMs}, {"need_ms", needMs}, {"queued", int(m_js8TxQueue.size())}});
+    }
+    return Js8AutoGate::Wait;
+}
+
 void MainWindow::js8Tick()
 {
     const QDateTime nowUtc = QDateTime::currentDateTimeUtc();
@@ -1764,6 +1798,17 @@ void MainWindow::js8Tick()
         js8NoteSkipped(next.reason == QLatin1String("heartbeat") ? QStringLiteral("HB") : next.reason, QStringLiteral("stage"), uiText("js8_skip_stage", "the TX stage no longer allows it"));
         m_js8TxQueue.removeFirst();
         return;
+    }
+    const Js8Mode::Submode submode = currentJs8Submode();
+    const int frames = int(Js8Message::buildFrames(stationCallsign().trimmed().toUpper(), stationLocator(), QString(), next.text, submode, true).size());
+    switch (js8AutoGate(Js8Mode::parameters(submode).periodSeconds, frames, now)) {
+    case Js8AutoGate::Wait: return;   // stays queued, at most five minutes (above)
+    case Js8AutoGate::TooLong:
+        appendLog(uiText("js8_auto_too_long", "JS8: automatic transmission dropped, %1 frames are too long: %2").arg(frames).arg(next.text.left(60)), M3::LogLevel::Safety);
+        SessionDiagnostics::instance().record("js8.auto_too_long", {{"frames", frames}, {"reason", next.reason}});
+        m_js8TxQueue.removeFirst();
+        return;
+    case Js8AutoGate::Send: break;
     }
     if (js8Transmit(next.text, QString(), true, next.txHz, next.autoClass, next.autoClass >= 3 && !next.lowPriority)) {
         m_js8TxQueue.removeFirst();
