@@ -1538,7 +1538,7 @@ QString MainWindow::ftCqTargetHint() const
     const Form form = FtStandardMessageSet::cqForm(target, stationCallsign());
     if (form == Form::Invalid || form == Form::TooLong)
         return uiText("ft_cq_target_too_long", "CQ %1 %2 does not fit: only 13 characters without a standard message.").arg(target, stationCallsign().trimmed().toUpper()) +
-            QLatin1Char(' ') + uiText("ft_cq_target_general", "A general CQ is sent.");
+            QLatin1Char(' ') + uiText("ft_cq_target_general", "A general CQ is sent and nothing is filtered by the destination.");
     QStringList hints;
     if (form == Form::FreeText)
         hints << uiText("ft_cq_target_free_text", "CQ %1 goes out as free text without locator; other programs may not recognise it as a CQ.").arg(target);

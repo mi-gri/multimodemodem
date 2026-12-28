@@ -1200,6 +1200,9 @@ QString MainWindow::ftCqTargetSkipReason(const QString &call) const
 {
     const QString destination = m_settings.ft8CqTarget.trimmed().toUpper();
     if (!m_settings.ftAutoQsoOnlyCqTarget || destination.isEmpty()) return QString();
+    // The destination does not fit beside my callsign: a general CQ goes out, so everybody may answer (B 28.12.).
+    const auto form = FtStandardMessageSet::cqForm(destination, stationCallsign());
+    if (form == FtStandardMessageSet::CqForm::TooLong || form == FtStandardMessageSet::CqForm::Invalid) return QString();
     const FtCqDirective::Target target = ftCqTargetFor(destination);
     if (target.scope == FtCqDirective::Scope::Any) return QString();
     const FtCqDirective::DxRule rule = m_settings.ftAutoQsoCqDxRule == QStringLiteral("country")
