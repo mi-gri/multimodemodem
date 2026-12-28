@@ -311,6 +311,9 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # The signing key belongs into this environment, not into the repository secrets (docs/DISTRIBUTION.md, "Protect the
+    # key"). Until it is set up GitHub creates it without rules and the repository secret is used as before.
+    environment: release-signing
     permissions:
       contents: write
     steps:

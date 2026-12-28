@@ -46,9 +46,17 @@ build number, so m3 also requires that this signed line matches exactly the
 version and build it offers; an older signed package of the same version cannot
 be presented as a newer build. `sha256sum -c` skips the line.
 
-- **Secret:** repository secret `M3_UPDATE_SIGNING_KEY` holds the private key in
-  PEM form. Without it, or with a key whose public half is not listed in
+- **Secret:** `M3_UPDATE_SIGNING_KEY` holds the private key in PEM form, as a secret of
+  the environment `release-signing` (or, not protected, of the repository). Without it, or with a key whose public half is not listed in
   `UpdateSigningKeys.h`, the publish job stops before anything is uploaded.
+- **Protect the key:** a repository secret can be read by any workflow of anyone with
+  write access, and a push to `main` is signed without a question. In the repository
+  settings, Environments > `release-signing`: required reviewer (the maintainer, self-review
+  allowed), deployment branches and tags limited to `main`, `release/**` and tags `v*`,
+  administrators may not bypass. Add `M3_UPDATE_SIGNING_KEY` there from the offline backup,
+  let one release run through, then delete the repository secret. From then on every
+  publish job waits for the approval; builds and tests run without it. Branches whose
+  workflow does not name the environment (`release/0.26.12`) can no longer publish then.
 - **Create a key:** `openssl genpkey -algorithm ed25519 -out key.pem`; the public
   key in hex is `openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n'`.
   Keep an offline backup of the private key: losing it means clients only accept
