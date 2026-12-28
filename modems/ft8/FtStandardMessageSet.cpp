@@ -8,6 +8,7 @@
 // Compiled once instead of on every call (several run per decode).
 namespace {
 const QRegularExpression kRegexCqTarget(QStringLiteral("^[A-Z]{1,4}$"));
+const QRegularExpression kRegexCqTargetDigits(QStringLiteral("^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9]{2,4}$"));   // 9A, 4X, EA8
 }
 
 namespace {
@@ -70,14 +71,18 @@ void FtStandardMessageSet::rebuild(const Inputs &inputs)
     }
 
     const QString target = inputs.cqTarget.trimmed().toUpper();
-    const QString cq = kRegexCqTarget.match(target).hasMatch()
+    const CqForm form = cqForm(target, m_myCall);
+    const QString cq = form == CqForm::Standard || form == CqForm::FreeText
         ? QStringLiteral("CQ %1").arg(target) : QStringLiteral("CQ");
     const bool hisStd = m_dxCall.isEmpty() || isStandardCall(m_dxCall);
     const bool myStd = isStandardCall(m_myCall);
     const QString hashedDx = QStringLiteral("<%1>").arg(dx);
     const QString hashedMy = QStringLiteral("<%1>").arg(m_myCall);
+    // Free text has no room for the locator.
+    const QString cqMessage = myStd && form != CqForm::FreeText ? QStringLiteral("%1 %2 %3").arg(cq, m_myCall, m_myGrid)
+                                                               : QStringLiteral("%1 %2").arg(cq, m_myCall);
     if (hisStd && myStd) {
-        m_messages << QStringLiteral("%1 %2 %3").arg(cq, m_myCall, m_myGrid)
+        m_messages << cqMessage
                    << QStringLiteral("%1 %2 %3").arg(dx, m_myCall, m_myGrid)
                    << QStringLiteral("%1 %2 %3").arg(dx, m_myCall, m_report)
                    << QStringLiteral("%1 %2 %3").arg(dx, m_myCall, m_rReport)
@@ -86,7 +91,7 @@ void FtStandardMessageSet::rebuild(const Inputs &inputs)
     } else if (myStd) {
         // WSJT-X genStdMsgs, non-standard DX call: hash it where a grid or
         // report is needed; RR73/73 go as type 4 with my call hashed.
-        m_messages << QStringLiteral("%1 %2 %3").arg(cq, m_myCall, m_myGrid)
+        m_messages << cqMessage
                    << QStringLiteral("%1 %2 %3").arg(hashedDx, m_myCall, m_myGrid)
                    << QStringLiteral("%1 %2 %3").arg(hashedDx, m_myCall, m_report)
                    << QStringLiteral("%1 %2 %3").arg(hashedDx, m_myCall, m_rReport)
@@ -95,13 +100,25 @@ void FtStandardMessageSet::rebuild(const Inputs &inputs)
     } else {
         // Non-standard own call (WSJT-X): CQ without grid, answer without
         // grid, reports with my call hashed, RR73/73 with the DX hashed.
-        m_messages << QStringLiteral("%1 %2").arg(cq, m_myCall)
+        m_messages << cqMessage
                    << QStringLiteral("%1 %2").arg(hashedDx, m_myCall)
                    << QStringLiteral("%1 %2 %3").arg(dx, hashedMy, m_report)
                    << QStringLiteral("%1 %2 %3").arg(dx, hashedMy, m_rReport)
                    << QStringLiteral("%1 %2 RR73").arg(hashedDx, m_myCall)
                    << QStringLiteral("%1 %2 73").arg(hashedDx, m_myCall);
     }
+}
+
+FtStandardMessageSet::CqForm FtStandardMessageSet::cqForm(const QString &targetText, const QString &myCall)
+{
+    const QString target = targetText.trimmed().toUpper();
+    const QString call = myCall.trimmed().toUpper();
+    if (target.isEmpty()) return CqForm::General;
+    const bool letters = kRegexCqTarget.match(target).hasMatch();
+    if (!letters && !kRegexCqTargetDigits.match(target).hasMatch()) return CqForm::Invalid;
+    if (letters && (call.isEmpty() || isStandardCall(call))) return CqForm::Standard;
+    constexpr int kFreeTextLength = 13;
+    return 4 + target.size() + call.size() <= kFreeTextLength ? CqForm::FreeText : CqForm::TooLong;
 }
 
 bool FtStandardMessageSet::isStandardCall(const QString &call)

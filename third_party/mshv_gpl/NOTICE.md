@@ -26,3 +26,6 @@ the 174/91 LDPC table, CRC14 polynomial handling, and the 77-bit message
 unpacker through GenFt8.  It does not compile the full original MSHV QObject
 receiver tree; the original MSHV decoder files remain under reference/ for
 traceability and future deeper porting.
+
+m³ change (P-67): `port/HvPackUnpackMsg/pack_unpack_msg77.cpp` packs a CQ whose destination has letters and digits
+("CQ 9A K1ABC") as free text instead of a standard message with an unreadable hashed destination.

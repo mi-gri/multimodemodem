@@ -1201,6 +1201,21 @@ inline FtCqDirective::Station ftCqStationForCall(const QString &call)
     return station;
 }
 
+// DXCC number of a destination in a directed CQ ("CQ PA", "CQ 9A"). Letters must be a prefix exactly as in cty (TEST, POTA
+// and WW are none); with a digit the longest prefix counts (HB9 is not in the list, HB is).
+inline QString ftCqPrefixDxcc(const QString &token)
+{
+    static const QRegularExpression shape(QStringLiteral("^(?=.*[A-Z])[A-Z0-9]{1,4}$")), digit(QStringLiteral("[0-9]"));
+    if (!shape.match(token).hasMatch()) return QString();
+    const CtyCountryFile &cty = CtyCountryFile::instance();
+    const bool exact = !cty.primaryPrefixForFilterToken(token).isEmpty();
+    if (!exact && !digit.match(token).hasMatch()) return QString();
+    const CtyCountryFile::LookupResult found = cty.lookupCallsign(token);
+    return found.valid ? found.entity.dxcc.trimmed() : QString();
+}
+
+inline FtCqDirective::Target ftCqTargetFor(const QString &modifier) { return FtCqDirective::targetFor(modifier, ftCqPrefixDxcc); }
+
 // A caller that may start a QSO automatically must look like a real callsign:
 // prefix + number(s) + suffix in one '/'-part, and a DXCC entity in cty.dat.
 // Catches garbage such as 929OZS or QE0AHG (a-priori false decodes).

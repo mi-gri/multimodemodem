@@ -46,6 +46,10 @@ public:
     void rebuild(const Inputs &inputs);
 
     QString message(int row) const;
+    /// How a CQ with this destination goes out: as a standard message with locator; as free text of at most 13 characters
+    /// without locator (destination with a digit, or an own callsign that is not standard); not at all.
+    enum class CqForm { General, Standard, FreeText, TooLong, Invalid };
+    static CqForm cqForm(const QString &target, const QString &myCall);
     /// WSJT-X stdCall(): fits the 28-bit standard call field.
     static bool isStandardCall(const QString &call);
     QStringList messages() const { return m_messages; }

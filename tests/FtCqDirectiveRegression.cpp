@@ -37,6 +37,12 @@ int main()
     check(fits(usa, f, dl, DxRule::Continent) == Fit::No, "F inside CQ USA");
     check(fits(dx, f, dl, DxRule::Continent) == Fit::No, "EU caller accepted for my CQ DX");
     check(fits(dx, ja, dl, DxRule::Continent) == Fit::Yes, "JA caller refused for my CQ DX");
+    // P-67: country prefixes, resolved by the caller.
+    const PrefixToDxcc cty = [](const QString &p) { return p == "PA" ? QString("263") : p == "UA" ? QString("54") : p == "UA9" ? QString("15") : p == "DE" || p == "DL" ? QString("230") : QString(); };
+    check(fits(targetFor("PA", cty), dl, f, DxRule::Continent) == Fit::No && fits(targetFor("DL", cty), dl, f, DxRule::Continent) == Fit::Yes, "CQ PA / CQ DL");
+    check(targetFor("PA").scope == Scope::Any && targetFor("TEST", cty).scope == Scope::Any && targetFor("DE", cty).scope == Scope::Any, "not a country: for everybody");
+    check(targetFor("UA", cty).dxcc.contains("15") && targetFor("UA9", cty).dxcc == QStringList{"15"}, "letters: whole country, digit: one entity");
+    check(targetFor("DX", cty).scope == Scope::Dx && targetFor("AS", cty).scope == Scope::Continent, "DX and continents come first");
     std::cout << "PASS modifier/DX continent+country/continent/DXCC/unknown/own destination\n";
     return 0;
 }

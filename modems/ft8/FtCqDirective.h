@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+#include <functional>
 
 /**
  * @brief Directed CQ handling for FT8/FT4 ("CQ DX", "CQ NA", "CQ USA" ...).
@@ -11,7 +13,7 @@
  * ADIF DXCC number of both stations.  Used by Auto QSO to skip directed CQs
  * the own station does not fit, and to work only stations inside the own CQ
  * destination.  Unknown modifiers (POTA, TEST, WW, frequencies ...) and
- * stations without a cty.dat entry never block a QSO.
+ * stations without a cty.dat entry never block a QSO. Any DXCC prefix (PA, DL, 9A) is resolved by a function of the caller.
  */
 namespace FtCqDirective {
 
@@ -48,7 +50,30 @@ inline QString modifier(const QStringList &parts, const QString &cqCall)
     return token;
 }
 
-inline Target targetFor(const QString &modifierText)
+/// DXCC number (ADIF, text) of a country prefix; empty if there is none.
+using PrefixToDxcc = std::function<QString(const QString &)>;
+
+/// A prefix written with letters only means the whole country as operators see it: "CQ EA" is also for the Canary Islands,
+/// "CQ UA" for all of Russia. A prefix with a digit (EA8, UA9) names one entity.
+inline QStringList countryOf(const QString &prefix, const QString &dxcc)
+{
+    static const QRegularExpression digit(QStringLiteral("[0-9]"));
+    static const QList<QStringList> groups = {
+        {QStringLiteral("291"), QStringLiteral("6"), QStringLiteral("110")},                            // USA, Alaska, Hawaii
+        {QStringLiteral("54"), QStringLiteral("15"), QStringLiteral("126")},                            // Russia, Kaliningrad
+        {QStringLiteral("281"), QStringLiteral("21"), QStringLiteral("29"), QStringLiteral("32")},      // Spain and its islands
+        {QStringLiteral("272"), QStringLiteral("149"), QStringLiteral("256")},                          // Portugal, Azores, Madeira
+        {QStringLiteral("248"), QStringLiteral("225")},                                                 // Italy, Sardinia
+        {QStringLiteral("227"), QStringLiteral("214")},                                                 // France, Corsica
+        {QStringLiteral("224"), QStringLiteral("5")},                                                   // Finland, Aland
+        {QStringLiteral("236"), QStringLiteral("40"), QStringLiteral("45")}};                           // Greece, Crete, Dodecanese
+    if (!digit.match(prefix).hasMatch())
+        for (const QStringList &group : groups)
+            if (group.first() == dxcc) return group;
+    return {dxcc};
+}
+
+inline Target targetFor(const QString &modifierText, const PrefixToDxcc &prefixToDxcc = {})
 {
     const QString m = modifierText.trimmed().toUpper();
     Target t;
@@ -71,6 +96,13 @@ inline Target targetFor(const QString &modifierText)
     } else if (m == QStringLiteral("ZL")) {
         t.scope = Scope::Dxcc;
         t.dxcc = QStringList{QStringLiteral("170")};
+    } else if (prefixToDxcc && !m.isEmpty() && m != QStringLiteral("DE") && m != QStringLiteral("UK")) {
+        // "CQ DE K1ABC" is "from", and UK is Uzbekistan by prefix but hardly ever meant so: both for everybody.
+        const QString dxcc = prefixToDxcc(m);
+        if (!dxcc.isEmpty()) {
+            t.scope = Scope::Dxcc;
+            t.dxcc = countryOf(m, dxcc);
+        }
     }
     return t;
 }

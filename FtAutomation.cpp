@@ -1185,7 +1185,7 @@ QString MainWindow::ftCqDirectiveSkipReason(const QStringList &cqParts, const QS
 {
     if (!m_settings.ftAutoQsoRespectCqDirective) return QString();
     const QString directive = FtCqDirective::modifier(cqParts, cqCall);
-    const FtCqDirective::Target target = FtCqDirective::targetFor(directive);
+    const FtCqDirective::Target target = ftCqTargetFor(directive);
     if (target.scope == FtCqDirective::Scope::Any) return QString();
     const FtCqDirective::DxRule rule = m_settings.ftAutoQsoCqDxRule == QStringLiteral("country")
         ? FtCqDirective::DxRule::Country : FtCqDirective::DxRule::Continent;
@@ -1200,7 +1200,7 @@ QString MainWindow::ftCqTargetSkipReason(const QString &call) const
 {
     const QString destination = m_settings.ft8CqTarget.trimmed().toUpper();
     if (!m_settings.ftAutoQsoOnlyCqTarget || destination.isEmpty()) return QString();
-    const FtCqDirective::Target target = FtCqDirective::targetFor(destination);
+    const FtCqDirective::Target target = ftCqTargetFor(destination);
     if (target.scope == FtCqDirective::Scope::Any) return QString();
     const FtCqDirective::DxRule rule = m_settings.ftAutoQsoCqDxRule == QStringLiteral("country")
         ? FtCqDirective::DxRule::Country : FtCqDirective::DxRule::Continent;

@@ -14,6 +14,7 @@
 //#include <QtGui>
 
 #include "pack_unpack_msg77.h"
+#include <QRegularExpression>
 #include "../config_str_exc.h"
 
 //static const QString c_77_04(){return " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/";}//for the future [-Wclazy-non-pod-global-static]
@@ -2280,6 +2281,14 @@ void PackUnpackMsg77::packtext77(QString c13,int &i3,int &n3,bool *c71)
     SetArrayBits(n3,3,c71,co_t);
     SetArrayBits(i3,3,c71,co_t);
 }
+// m3 P-67: "CQ 9A K1ABC". The standard message has no code for a destination with letters and digits; packed as one the
+// destination became the hashed callsign <CQ_9A>, which nobody can read (WSJT-X does the same). It fits as free text.
+static bool cqAsFreeText(const QString &msg)
+{
+    static const QRegularExpression form("^CQ (?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{2,4} [A-Z0-9/]{3,}$");
+    const QString text = msg.trimmed();
+    return text.size() <= 13 && form.match(text).hasMatch();
+}
 void PackUnpackMsg77::pack77(QString msg,int &i3,int n3,bool *c77)
 {
     int nwords = 0;
@@ -2345,6 +2354,7 @@ void PackUnpackMsg77::pack77(QString msg,int &i3,int n3,bool *c77)
     split77(msg,nwords,/*nw,*/w);
     i3=-1;
     n3=-1;
+    if (cqAsFreeText(msg)) goto c800;   // m3 P-67
     if (msg.mid(0,3)=="CQ " || msg.mid(0,3)=="DE " || msg.mid(0,4)=="QRZ ") goto c100;
     //! Check 0.1 (DXpedition mode)
     pack77_01(nwords,w,i3,n3,c77);  //c++   ==.EQ. !=.NE. >.GT. <.LT. >=.GE. <=.LE.

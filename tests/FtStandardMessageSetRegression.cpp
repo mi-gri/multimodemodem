@@ -31,5 +31,17 @@ int main()
     check(set("PA/DO3BOX", "G4XEE") == QStringList{"CQ PA/DO3BOX", "<G4XEE> PA/DO3BOX", "G4XEE <PA/DO3BOX> -12",
                                                    "G4XEE <PA/DO3BOX> R-12", "<G4XEE> PA/DO3BOX RR73", "<G4XEE> PA/DO3BOX 73"},
           "non-standard own call (WSJT-X)");
+    // P-67: any destination for the CQ.
+    auto cq = [](const char *my, const char *target) {
+        FtStandardMessageSet::Inputs in;
+        in.myCall = QString::fromLatin1(my); in.myGrid = QStringLiteral("JO30"); in.cqTarget = QString::fromLatin1(target);
+        return FtStandardMessageSet(in).message(0);
+    };
+    using Form = FtStandardMessageSet::CqForm;
+    check(cq("DO3BOX", "pa") == "CQ PA DO3BOX JO30" && cq("DO3BOX/P", "DL") == "CQ DL DO3BOX/P JO30", "destination of letters: standard message");
+    check(cq("DO3BOX", "4X") == "CQ 4X DO3BOX" && cq("DL75WAU", "DL") == "CQ DL DL75WAU", "free text without locator");
+    check(cq("DO3BOX", "3DA0") == "CQ DO3BOX JO30" && cq("II4GCLB", "TEST") == "CQ II4GCLB" && cq("DO3BOX", "290") == "CQ DO3BOX JO30", "does not fit or no destination: general CQ");
+    check(FtStandardMessageSet::cqForm("EA8", "DO3BOX") == Form::FreeText && FtStandardMessageSet::cqForm("3DA0", "DO3BOX") == Form::TooLong &&
+          FtStandardMessageSet::cqForm("ABCDE", "DO3BOX") == Form::Invalid && FtStandardMessageSet::cqForm("", "DO3BOX") == Form::General, "forms");
     return ok ? 0 : 1;
 }

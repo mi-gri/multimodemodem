@@ -26,6 +26,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   longer blocks the logbook; before the file is rewritten a backup is kept in "m3-logbook-backup" next to it (the newest ten).
 - FT8/FT4 Auto: an R-report of a station without a running QSO is answered with a report; a QSO without anything to send no
   longer blocks the queue.
+- FT8/FT4: the CQ destination can be typed (CQ DL, CQ PA ...); own ones stay in the list. Country prefixes are looked up in the
+  country file for "Work only stations in my CQ destination" and for skipping directed CQs of others. A prefix with a digit
+  (CQ 9A, CQ 4X) goes out as free text without locator if it fits into 13 characters.
 - Logbook: a QSO that cannot be saved is copied to a file in the data folder at once and saved at the next start; before, it
   was lost when the desktop session ended or the program crashed.
 - Wavelog/Cloudlog: the file with QSOs not yet uploaded is never replaced when it cannot be read or another m³ is using it;

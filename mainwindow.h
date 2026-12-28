@@ -2759,6 +2759,10 @@ private:
     QLabel *m_lblFt8WindowStatus = nullptr;
     QPushButton *m_btnFt8GenerateStd = nullptr;
     QComboBox *m_cmbFtCqTarget = nullptr;
+    QLabel *m_lblFtCqTargetHint = nullptr;   // P-67: what differs for this destination; hidden without anything to say
+    void commitFtCqTarget(const QString &text);   // typed destination: checked, kept in the list, used
+    QString ftCqTargetHint() const;
+    void updateFtCqTargetHint(const QString &refused = QString());
     QPushButton *m_btnFt8Rx = nullptr;
     QPushButton *m_btnFt8Tx = nullptr;
     QPushButton *m_btnFt8Stop = nullptr;

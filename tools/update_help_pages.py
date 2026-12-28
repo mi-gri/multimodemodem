@@ -217,7 +217,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          'such as DX, USA or JA. Inspect the prepared message before enabling TX. The Open logbook '
                          'button in the FT panel, or Ctrl+L, opens recorded contacts. A pending message is not proof '
                          'that audio was transmitted: check the TX state and Runtime log if a slot is missed. Stop '
-                         'cancels transmission and pending starts.</p>'),
+                         'cancels transmission and pending starts.</p><p>You can also type a destination, a continent or a country prefix (DL, PA, 9A), and press Enter; it stays in the list. Prefixes are looked up in the country file, also for skipping directed CQs of other stations. A prefix with a digit goes out as free text without locator.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>Two selected receivers</h2><p>Left-click the waterfall for green RX A; right-click to enable '
@@ -478,7 +478,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          'esempio DX, USA o JA. Controlla il messaggio prima di abilitare TX. Apri logbook nel '
                          'pannello FT, oppure Ctrl+L, mostra i contatti registrati. Un messaggio in attesa non prova '
                          'che sia stato trasmesso audio: controlla stato TX e Log runtime se salta un periodo. Stop '
-                         'annulla trasmissione e partenze in attesa.</p>'),
+                         'annulla trasmissione e partenze in attesa.</p><p>Puoi anche scrivere una destinazione, un continente o un prefisso di paese (DL, PA, 9A), e premere Invio; resta nell’elenco. I prefissi vengono cercati nel file dei paesi, anche per saltare i CQ diretti di altre stazioni. Un prefisso con una cifra viene inviato come testo libero senza locatore.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>Due ricevitori selezionati</h2><p>Il clic sinistro sul waterfall sceglie RX A verde; il clic '
@@ -740,7 +740,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          'par exemple DX, USA ou JA. Contrôlez le message avant TX. Ouvrir le journal dans le panneau '
                          'FT, ou Ctrl+L, affiche les contacts enregistrés. Un message en attente ne prouve pas une '
                          'émission audio : consultez l’état TX et le journal d’exécution en cas de période manquée. '
-                         'Stop annule TX et les départs en attente.</p>'),
+                         'Stop annule TX et les départs en attente.</p><p>Vous pouvez aussi saisir une destination, un continent ou un préfixe de pays (DL, PA, 9A), puis Entrée ; elle reste dans la liste. Les préfixes sont cherchés dans le fichier des pays, aussi pour ignorer les CQ dirigés d’autres stations. Un préfixe avec un chiffre est émis en texte libre sans locator.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>Deux récepteurs sélectionnés</h2><p>Le clic gauche sur le waterfall sélectionne RX A vert ; '
@@ -1001,7 +1001,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          'wie DX, USA oder JA vor. Nachricht vor TX prüfen. Logbuch öffnen im FT-Feld oder Strg+L '
                          'zeigt gespeicherte Kontakte. Eine wartende Nachricht beweist keine Audioaussendung: Bei '
                          'ausgelassenen Perioden TX-Status und Laufzeitprotokoll prüfen. Stop beendet TX und '
-                         'ausstehende Starts.</p>'),
+                         'ausstehende Starts.</p><p>Sie können ein Ziel auch eintippen, einen Kontinent oder eine Länderkennung (DL, PA, 9A), und mit der Eingabetaste übernehmen; es bleibt in der Liste. Die Kennung wird in der Länderdatei nachgeschlagen, auch um gerichtete CQs anderer Stationen zu überspringen. Eine Kennung mit Ziffer geht als Freitext ohne Locator hinaus.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>Zwei ausgewählte Empfänger</h2><p>Linksklick im Wasserfall wählt den grünen RX A; Rechtsklick '
@@ -1242,7 +1242,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          '<h2>CQ og loggbok</h2><p>CQ-målvelgeren forbereder et generelt eller rettet oppkall som DX, '
                          'USA eller JA. Kontroller meldingen før TX. Åpne loggbok i FT-panelet eller Ctrl+L viser '
                          'lagrede kontakter. En ventende melding beviser ikke at lyd ble sendt: sjekk TX-status og '
-                         'kjøretidsloggen ved hopp over perioder. Stop avbryter TX og ventende starter.</p>'),
+                         'kjøretidsloggen ved hopp over perioder. Stop avbryter TX og ventende starter.</p><p>Du kan også skrive inn et mål, et kontinent eller et landprefiks (DL, PA, 9A), og trykke Enter; det blir i listen. Prefikset slås opp i landfilen, også for å hoppe over rettede CQ fra andre stasjoner. Et prefiks med siffer sendes som fritekst uten lokator.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>To valgte mottakere</h2><p>Venstreklikk i vannfallet velger grønn RX A; høyreklikk aktiverer '
@@ -1476,7 +1476,7 @@ PAGES: dict[str, dict[str, tuple[str, str]]] = {'en': {'waterfall.html': ('Water
                          '<h2>CQ a deník</h2><p>Volba cíle CQ připraví všeobecnou nebo směrovanou výzvu, například DX, '
                          'USA či JA. Před TX zkontrolujte zprávu. Otevřít deník v panelu FT nebo Ctrl+L zobrazí '
                          'uložená spojení. Čekající zpráva nedokazuje odvysílaný zvuk: při vynechání periody ověřte '
-                         'stav TX a běhový protokol. Stop zruší TX i čekající spuštění.</p>'),
+                         'stav TX a běhový protokol. Stop zruší TX i čekající spuštění.</p><p>Cíl můžete také napsat, kontinent nebo prefix země (DL, PA, 9A), a potvrdit klávesou Enter; zůstane v seznamu. Prefix se hledá v souboru zemí, také pro přeskakování směrovaných CQ jiných stanic. Prefix s číslicí se vysílá jako volný text bez lokátoru.</p>'),
         'cw.html': ('CW / Morse',
                     '<h1>CW / Morse</h1>\n'
                     '<h2>Dva zvolené přijímače</h2><p>Levým kliknutím na vodopád vyberete zelený RX A, pravým zapnete '

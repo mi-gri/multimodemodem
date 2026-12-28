@@ -956,12 +956,31 @@ void MainWindow::setupFt8Page()
          QStringLiteral("EU"), QStringLiteral("AF"), QStringLiteral("AS"), QStringLiteral("NA"),
          QStringLiteral("SA"), QStringLiteral("OC"), QStringLiteral("VK"), QStringLiteral("ZL")})
         m_cmbFtCqTarget->addItem(QStringLiteral("CQ %1").arg(target), target);
+    {   // destinations the operator typed before
+        const QStringList own = QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat).value(QStringLiteral("FT8/cqTargetList")).toStringList();
+        for (const QString &target : own + QStringList{m_settings.ft8CqTarget}) {
+            const auto form = FtStandardMessageSet::cqForm(target, QString());
+            if (form != FtStandardMessageSet::CqForm::General && form != FtStandardMessageSet::CqForm::Invalid && m_cmbFtCqTarget->findData(target) < 0)
+                m_cmbFtCqTarget->addItem(QStringLiteral("CQ %1").arg(target), target);
+        }
+    }
+    m_cmbFtCqTarget->setEditable(true);
+    m_cmbFtCqTarget->setInsertPolicy(QComboBox::NoInsert);
+    m_cmbFtCqTarget->setCompleter(nullptr);   // it would turn a typed "CQ D" into "CQ DX"
     m_cmbFtCqTarget->setCurrentIndex(qMax(0, m_cmbFtCqTarget->findData(m_settings.ft8CqTarget)));
     m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
-    m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help_tx6", "Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone."));
+    m_cmbFtCqTarget->setToolTip(uiText("ft_cq_target_help_tx6", "Saved CQ destination for the FT8/FT4 CQ (Tx6) and CQ repeat. Select General CQ to call everyone.") +
+        QLatin1Char('\n') + uiText("ft_cq_target_type_tip", "Or type a continent or a country prefix (DL, PA, 9A): up to 4 characters, then Enter."));
     cqTargetLayout->addWidget(new QLabel(uiText("ft_cq_target", "CQ destination"), cqTargetRow));
     cqTargetLayout->addWidget(m_cmbFtCqTarget, 1);
     txLayout->addWidget(cqTargetRow);
+    m_lblFtCqTargetHint = new QLabel(txGroup);
+    m_lblFtCqTargetHint->setObjectName(QStringLiteral("ftCqTargetHint"));
+    m_lblFtCqTargetHint->setTextFormat(Qt::PlainText);
+    m_lblFtCqTargetHint->setWordWrap(true);
+    m_lblFtCqTargetHint->hide();
+    txLayout->addWidget(m_lblFtCqTargetHint);
+    connect(m_cmbFtCqTarget->lineEdit(), &QLineEdit::editingFinished, this, [this]() { commitFtCqTarget(m_cmbFtCqTarget->currentText()); });
     connect(m_cmbFtCqTarget, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int) {
         m_settings.ft8CqTarget = m_cmbFtCqTarget->currentData().toString();
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
@@ -1470,6 +1489,70 @@ void MainWindow::refreshFt8StandardMessages()
         item->setText(m_ftStandardMessages.message(row));
     }
     updateFt8SkipLocatorRowStyle();
+    updateFtCqTargetHint();
+}
+
+void MainWindow::commitFtCqTarget(const QString &text)
+{
+    if (m_cmbFtCqTarget == nullptr) return;
+    const int current = m_cmbFtCqTarget->currentIndex();
+    if (text == m_cmbFtCqTarget->itemText(current)) return;   // only left the field
+    QString target = text.simplified().toUpper();
+    if (target == QStringLiteral("CQ") || target == m_cmbFtCqTarget->itemText(0).simplified().toUpper()) target.clear();
+    else if (target.startsWith(QStringLiteral("CQ "))) target = target.mid(3).trimmed();
+
+    using Form = FtStandardMessageSet::CqForm;
+    const Form form = FtStandardMessageSet::cqForm(target, stationCallsign());
+    if (form == Form::Invalid || form == Form::TooLong) {
+        m_cmbFtCqTarget->setEditText(m_cmbFtCqTarget->itemText(current));   // the previous destination stays
+        const QString why = form == Form::Invalid
+            ? uiText("ft_cq_target_invalid", "%1 cannot be a CQ destination: 1 to 4 letters, or letters with digits such as 9A.").arg(target.left(12))
+            : uiText("ft_cq_target_too_long", "CQ %1 %2 does not fit: only 13 characters without a standard message.").arg(target, stationCallsign().trimmed().toUpper());
+        appendLog(why);
+        updateFtCqTargetHint(why);
+        return;
+    }
+    int index = m_cmbFtCqTarget->findData(target);
+    if (index < 0) {
+        constexpr int kFixed = 12, kOwn = 10;   // General CQ and the eleven offered destinations; own ones after them
+        while (m_cmbFtCqTarget->count() >= kFixed + kOwn) {
+            const QSignalBlocker block(m_cmbFtCqTarget);
+            m_cmbFtCqTarget->removeItem(kFixed);
+        }
+        m_cmbFtCqTarget->addItem(QStringLiteral("CQ %1").arg(target), target);
+        index = m_cmbFtCqTarget->count() - 1;
+        QStringList own;
+        for (int i = kFixed; i < m_cmbFtCqTarget->count(); ++i) own << m_cmbFtCqTarget->itemData(i).toString();
+        QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat).setValue(QStringLiteral("FT8/cqTargetList"), own);
+    }
+    m_cmbFtCqTarget->setCurrentIndex(index);   // saves and rebuilds the messages if it changed
+    m_cmbFtCqTarget->setEditText(m_cmbFtCqTarget->itemText(index));
+    updateFtCqTargetHint();
+}
+
+QString MainWindow::ftCqTargetHint() const
+{
+    const QString target = m_settings.ft8CqTarget.trimmed().toUpper();
+    if (target.isEmpty()) return QString();
+    using Form = FtStandardMessageSet::CqForm;
+    const Form form = FtStandardMessageSet::cqForm(target, stationCallsign());
+    if (form == Form::Invalid || form == Form::TooLong)
+        return uiText("ft_cq_target_too_long", "CQ %1 %2 does not fit: only 13 characters without a standard message.").arg(target, stationCallsign().trimmed().toUpper()) +
+            QLatin1Char(' ') + uiText("ft_cq_target_general", "A general CQ is sent.");
+    QStringList hints;
+    if (form == Form::FreeText)
+        hints << uiText("ft_cq_target_free_text", "CQ %1 goes out as free text without locator; other programs may not recognise it as a CQ.").arg(target);
+    if (ftCqTargetFor(target).scope == FtCqDirective::Scope::Any)
+        hints << uiText("ft_cq_target_unknown", "%1 is not assigned to a country: it is sent, but nothing is filtered by it.").arg(target);
+    return hints.join(QLatin1Char(' '));
+}
+
+void MainWindow::updateFtCqTargetHint(const QString &refused)
+{
+    if (m_lblFtCqTargetHint == nullptr) return;
+    const QString hint = refused.isEmpty() ? ftCqTargetHint() : refused;
+    m_lblFtCqTargetHint->setText(hint);
+    m_lblFtCqTargetHint->setVisible(!hint.isEmpty());
 }
 
 // Ctrl + left click on Tx2 switches it off/on: answers then start with the report (Tx3), as JTDX "Skip Tx1".
