@@ -48,7 +48,7 @@ for ok, message in checks:
     if not ok:
         errors.append(message)
 
-# Manual/text and FT use the single writer; notifications belong inside its
+# Manual/text, FT and the emergency copy of an earlier session use the single writer; notifications belong inside its
 # committed completion callback, behind a positive inserted-record count.
 append_positions = []
 start = 0
@@ -59,8 +59,8 @@ while True:
         break
     append_positions.append(pos)
     start = pos + len(needle)
-if len(append_positions) != 2:
-    errors.append(f"expected exactly two asynchronous QSO append paths, found {len(append_positions)}")
+if len(append_positions) != 3:
+    errors.append(f"expected exactly three asynchronous QSO append paths, found {len(append_positions)}")
 else:
     for index, pos in enumerate(append_positions, 1):
         call = main.find("broadcastLoggedQsoUdp(entry);", pos)

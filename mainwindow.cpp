@@ -503,7 +503,9 @@ MainWindow::MainWindow(QWidget *parent)
         queueLogbookIndexRebuild();
         refreshLogbookHighlights(true);
         refreshQsoMaps();
+        restoreRescuedQsos();
     });
+    m_logbookStore->setUnsavedHandler([this](const LogbookEntry &entry, bool unsaved) { logbookUnsavedChanged(entry, unsaved); });
     m_logbookStore->reload(m_logbook.fileName(), [this](int count, const QString &error) {
         if (count < 0) appendLog(QStringLiteral("Logbook load failed: ") + error);
         else if (!m_logbook.writeBlockReason().isEmpty()) appendLog(localizedWriteBlock(m_logbook));

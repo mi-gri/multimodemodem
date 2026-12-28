@@ -164,6 +164,7 @@
 #include <cmath>
 #include <QSignalBlocker>
 #include <QUuid>
+#include <QCryptographicHash>
 #include <QSize>
 #include <QSizePolicy>
 #include <QSlider>
@@ -909,6 +910,66 @@ void MainWindow::updateQsoUtcFields()
     }
 }
 
+QString MainWindow::logbookRescuePath() const
+{
+    const QFileInfo logbook(m_logbook.fileName());
+    const QByteArray id = QCryptographicHash::hash(logbook.absoluteFilePath().toUtf8(), QCryptographicHash::Sha1).toHex().left(10);
+    return QFileInfo(WavelogPendingLog::defaultPath()).absolutePath() + QStringLiteral("/logbook-rescue/") +
+        logbook.completeBaseName() + QLatin1Char('-') + QString::fromLatin1(id) + QStringLiteral(".adi");
+}
+
+void MainWindow::logbookUnsavedChanged(const LogbookEntry &entry, bool unsaved)
+{
+    if (!unsaved && m_rescuedQsos.isEmpty()) return;
+    const QString record = AdifLogbook::entryToAdif(entry);
+    const QString key = WavelogPendingLog::qsoKey(record);
+    QString error;
+    if (!unsaved) {
+        const QString path = m_rescuedQsos.take(key);
+        if (!path.isEmpty()) WavelogPendingLog::remove(path, record, &error);   // left behind: found as a duplicate at the next start
+        return;
+    }
+    const QString path = m_rescuedQsos.value(key, logbookRescuePath());
+    const bool added = WavelogPendingLog::add(path, record, &error, QStringLiteral(
+        "MultiModeModem: emergency copy of QSOs that could not be saved to the logbook\n%1\n"
+        "They are saved there at the next start and then removed here.").arg(QString(m_logbook.fileName()).replace(QLatin1Char('<'), QLatin1Char('_'))));
+    if (!error.isEmpty()) {
+        appendLog(uiText("logbook_rescue_failed", "Logbook: emergency copy of the QSO with %1 could not be written: %2").arg(entry.callsign, error), M3::LogLevel::Error);
+        return;
+    }
+    m_rescuedQsos.insert(key, path);
+    if (added) appendLog(uiText("logbook_rescue_kept", "Logbook: QSO with %1 is not saved yet; emergency copy in %2.").arg(entry.callsign, path), M3::LogLevel::Error);
+}
+
+// After every successful load of the logbook: QSOs an earlier session could not save.
+void MainWindow::restoreRescuedQsos()
+{
+    const QString path = logbookRescuePath();
+    if (m_logbookStore == nullptr || !QFile::exists(path)) return;
+    for (const QString &record : WavelogPendingLog::records(path)) {
+        const QString key = WavelogPendingLog::qsoKey(record);
+        if (m_rescuedQsos.contains(key)) continue;   // of this session: the store itself tries again
+        const auto parsed = AdifLogbook::parseAdif(record);
+        if (parsed.size() != 1) continue;
+        const LogbookEntry entry = parsed.first();
+        m_rescuedQsos.insert(key, path);
+        m_logbookStore->append(entry, [this, entry](int count, const QString &error) {
+            if (count < 0) {
+                appendLog(QStringLiteral("QSO save failed: ") + localizedLogbookMessage(error, m_logbook), M3::LogLevel::Error);
+                return;
+            }
+            appendLog(uiText("logbook_rescue_restored", "Logbook: QSO with %1 from the emergency copy saved.").arg(entry.callsign));
+            if (count > 0) {
+                queueLogbookIndexAdd(entry);
+                broadcastLoggedQsoUdp(entry);
+                uploadLoggedQsoToWavelog(entry);
+                refreshLogbookHighlights(true);
+                refreshQsoMaps();
+            }
+        }, false, true);
+    }
+}
+
 bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
 {
     if (m_pendingLogForms.contains(form)) {
@@ -1046,7 +1107,8 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
         if (form->addButton) form->addButton->setEnabled(true);
         if (count < 0) {
             appendLog(QStringLiteral("QSO save failed: ") + localizedLogbookMessage(error, m_logbook), M3::LogLevel::Error);
-            QMessageBox::warning(this, uiText("add_qso_to_log", "Add QSO to log"),
+            if (!m_txBlockedForShutdown)   // no dialog may hold up the end of the session
+                QMessageBox::warning(this, uiText("add_qso_to_log", "Add QSO to log"),
                                  uiText("cannot_save_logbook", "Cannot save logbook: %1").arg(localizedLogbookMessage(error, m_logbook)));
             return;
         }
@@ -1084,7 +1146,7 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
             refreshRttyContestScore();
             refreshTextMacroButtons();
         }
-        if (!contest && !m_closeAwaitingLogbook)
+        if (!contest && !m_closeAwaitingLogbook && !m_txBlockedForShutdown)
             QMessageBox::information(this, uiText("add_qso_to_log", "Add QSO to log"),
                 uiText("qso_saved_to_adif", "QSO with %1 saved to ADIF logbook.%2").arg(entry.callsign, QString()));
     });

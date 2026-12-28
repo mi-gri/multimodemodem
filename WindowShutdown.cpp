@@ -471,7 +471,17 @@ void MainWindow::shutdownRuntime(const char *reason)
         savePersistentSettings();
         shutdownLog(QStringLiteral("settings from OK during the transmission saved for the next start"));
     }
-    if (m_logbookStore) m_logbookStore->drain();
+    if (m_logbookStore) {
+        m_logbookStore->drain();
+        if (m_logbookStore->hasUnsaved()) {   // session end or SIGTERM: closeEvent() did not ask (P-62 no. 8)
+            m_logbookStore->retryFailed();
+            m_logbookStore->drain();
+        }
+        for (const LogbookEntry &entry : m_logbookStore->unsavedEntries()) {
+            logbookUnsavedChanged(entry, true);   // again, if the copy failed before
+            shutdownLog(QStringLiteral("QSO with %1 not saved to the logbook, emergency copy: %2").arg(entry.callsign, logbookRescuePath()), QtWarningMsg);
+        }
+    }
     writeWavelogPendingLeftovers();
     m_shutdownInProgress = true;
     if (m_txWaveformPreparer) m_txWaveformPreparer->cancel();

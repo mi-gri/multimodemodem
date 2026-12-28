@@ -24,16 +24,21 @@ public:
 
     void setResetHandler(std::function<void()> handler) { m_resetHandler = std::move(handler); }
 
-    void append(const LogbookEntry &entry, Completion done, bool recentFtDuplicate = false) {
+    // Called on the GUI thread, before the completion: true when a QSO could not be saved, false once it is in the file.
+    void setUnsavedHandler(std::function<void(const LogbookEntry &, bool)> handler) { m_unsavedHandler = std::move(handler); }
+
+    // @p rescued: from the emergency copy of an earlier session; the logbook may have been completed by hand since.
+    void append(const LogbookEntry &entry, Completion done, bool recentFtDuplicate = false, bool rescued = false) {
         const quint64 request = ++m_sequence;
         // Reload count at the first attempt (worker side): a later attempt after a reload may meet a hand-repaired record.
         const auto firstAttemptReloads = std::make_shared<quint64>(~quint64{0});
-        Operation operation = [this, entry, recentFtDuplicate, firstAttemptReloads](AdifLogbook &store, QString &error) {
+        Operation operation = [this, entry, recentFtDuplicate, rescued, firstAttemptReloads](AdifLogbook &store, QString &error) {
             ensureIndexes(store);
             const auto id = entry.adifFields.value(QStringLiteral("APP_M3_QSO_ID"));
             if (!id.isEmpty() && m_recordIds.contains(id)) return 0;
-            if (*firstAttemptReloads == ~quint64{0}) *firstAttemptReloads = m_reloads;
-            else if (m_reloads != *firstAttemptReloads) {
+            const bool first = *firstAttemptReloads == ~quint64{0};
+            if (first) *firstAttemptReloads = m_reloads;
+            if (rescued || m_reloads != *firstAttemptReloads) {
                 // Retried after a reload: a record completed by hand carries no m³ id. Only such records count, and only
                 // the same call, band and mode within 2 min (an own record of a second QSO has its own id).
                 for (const auto &date : m_noIdDates.value(ftKey(entry)))
@@ -51,7 +56,7 @@ public:
             else m_indexesValid = false;
             return 1;
         };
-        submit(request, operation, std::move(done), true);
+        submit(request, operation, std::move(done), true, false, entry);
     }
     void importFile(const QString &path, Completion done) {
         submit(++m_sequence, [this, path](AdifLogbook &store, QString &error) {
@@ -82,7 +87,12 @@ public:
     void retryFailed() {
         const auto failed = m_failed;
         for (auto it = failed.cbegin(); it != failed.cend(); ++it)
-            submit(it.key(), it->operation, it->done, true);
+            submit(it.key(), it->operation, it->done, true, false, it->entry);
+    }
+    QVector<LogbookEntry> unsavedEntries() const {
+        QVector<LogbookEntry> entries;
+        for (const auto &failed : m_failed) entries << failed.entry;
+        return entries;
     }
     void whenIdle(std::function<void()> done) {
         m_idle.push_back(std::move(done));
@@ -98,17 +108,19 @@ public:
     }
 private:
     using Operation = std::function<int(AdifLogbook &, QString &)>;
-    struct Failed { Operation operation; Completion done; };
-    void submit(quint64 request, Operation operation, Completion done, bool retainFailure = false, bool reset = false) {
+    struct Failed { Operation operation; Completion done; LogbookEntry entry; };
+    void submit(quint64 request, Operation operation, Completion done, bool retainFailure = false, bool reset = false,
+                const LogbookEntry &entry = LogbookEntry()) {
         ++m_pending;
-        m_queue.post([this, request, operation, done, retainFailure, reset] {
+        m_queue.post([this, request, operation, done, retainFailure, reset, entry] {
             QString error;
             const int result = operation(m_store, error);
             const auto snapshot = std::make_shared<AdifLogbook>(m_store);
-            QMetaObject::invokeMethod(this, [this, request, operation, done, retainFailure, reset, result, error, snapshot] {
+            QMetaObject::invokeMethod(this, [this, request, operation, done, retainFailure, reset, entry, result, error, snapshot] {
                 *m_mirror = *snapshot;
-                if (retainFailure && result < 0) m_failed.insert(request, {operation, done});
+                if (retainFailure && result < 0) m_failed.insert(request, {operation, done, entry});
                 else m_failed.remove(request);
+                if (retainFailure && m_unsavedHandler) m_unsavedHandler(entry, result < 0);
                 // Keep pending true through the callback: Close can be requested
                 // from a modal error box nested inside that callback.
                 if (reset && result >= 0 && m_resetHandler) m_resetHandler();
@@ -148,6 +160,7 @@ private:
     QSet<QString> m_recordIds;
     QHash<QString, QVector<QDateTime>> m_ftDates;
     std::function<void()> m_resetHandler; // GUI-only
+    std::function<void(const LogbookEntry &, bool)> m_unsavedHandler; // GUI-only
     AdifLogbook *m_mirror;
     AdifLogbook m_store;
     quint64 m_sequence = 0;

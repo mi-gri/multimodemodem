@@ -2038,6 +2038,12 @@ private:
     AppSettings m_settings;
     AdifLogbook m_logbook;
     class AsyncLogbook *m_logbookStore = nullptr;
+    // P-62 no. 8: a QSO the logbook did not take is in memory only; a copy goes to a file in the data folder at once
+    // (crash, session end) and is saved to the same logbook at the next start.
+    QString logbookRescuePath() const;
+    void logbookUnsavedChanged(const LogbookEntry &entry, bool unsaved);
+    void restoreRescuedQsos();
+    QHash<QString, QString> m_rescuedQsos;   // QSO key -> file, for the QSOs of this session
     QSet<QsoFormWidgets *> m_pendingLogForms;
     QSet<QString> m_pendingFtLogKeys;
     bool m_closeAwaitingLogbook = false;
