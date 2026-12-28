@@ -1099,7 +1099,10 @@ bool MainWindow::keepWaterfallHistory(const QString &modeName) const
 {
     const bool periodic = Ft8Mode::isFamilyMode(modeName) || Msk144Mode::isMode(modeName) ||
                           Q65Mode::isFamilyMode(modeName) || Js8Mode::isMode(modeName);
-    return periodic && !m_offlineAnalysisActive && modeName == m_waterfallHistoryMode;
+    const bool keyboard = modeName == JttyDecoder::modeName() || modeName == RttyDecoder::modeName() ||
+                          modeName == Bpsk31Decoder::modeName() || modeName == MfskDecoder::modeName() ||
+                          modeName == CwDecoder::modeName() || modeName == HellschreiberDecoder::modeName();
+    return (periodic || keyboard) && !m_offlineAnalysisActive && modeName == m_waterfallHistoryMode;
 }
 
 void MainWindow::resetDspEngine()

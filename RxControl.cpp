@@ -997,8 +997,8 @@ void MainWindow::startRx()
         resetDspEngine();
         m_decoderConditioner.reset();
 
-        // FT/MSK144/Q65 alternate RX and TX every period: keep the waterfall
-        // history across the RX restart after each TX, as JTDX/WSJT-X do.
+        // FT/MSK144/Q65/JS8 and the keyboard modes alternate RX and TX: keep the
+        // waterfall history across the RX restart after each TX, as JTDX/WSJT-X do.
         // Any other mode, or a mode change, starts with an empty waterfall.
         if (m_waterfallWidget != nullptr && !keepWaterfallHistory(modeName)) {
             m_waterfallWidget->clear();

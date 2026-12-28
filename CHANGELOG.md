@@ -11,6 +11,7 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   text macros of the other text modes. Separate RX and TX frequency: left click in the waterfall sets RX (green), right
   click TX (red). Reports are SNR values in dB. The CQ macro goes out in the short form "CQ <call> CQ" of WSJT-X (1.9 s).
   No contest functions yet.
+- Keyboard modes (JTTY, RTTY, PSK, MFSK, CW, Feld Hell): the waterfall keeps its history over TX and the return to RX.
 - JS8, JTTY, MSK144 and Q65: the QSO form shows SNR sent and SNR received instead of RST and is filled in from the received signal and
   from the report the other station sends; an unknown SNR stays empty in the log instead of 599. The MSK144 and Q65
   standard messages send the measured SNR instead of a fixed report.
