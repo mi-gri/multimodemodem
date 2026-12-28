@@ -29,8 +29,8 @@ struct Js8StoredMessage
  * for other stations, as JS8Call's inbox.db3 but in a JSON file.
  *
  * "Unread"/"Read" messages are addressed to the own station; "Store"
- * messages wait for their addressee and become "Delivered" once retrieved
- * with QUERY MSG n.  The file is written atomically after each change.
+ * messages wait for their addressee and become "Delivered" once the
+ * answer to QUERY MSG n has been sent completely.  The file is written atomically after each change.
  */
 class Js8Inbox
 {
@@ -52,8 +52,8 @@ public:
 
     /// Oldest stored message waiting for @p call (or its base call); -1 = none.
     int nextStoredIdFor(const QString &call) const;
-    /// Stored message @p id if it is addressed to @p requester; marks it delivered.
-    bool takeStoredFor(int id, const QString &requester, Js8StoredMessage *out);
+    /// Stored message @p id if it is addressed to @p requester. It becomes "Delivered" only after its transmission (setType).
+    bool peekStoredFor(int id, const QString &requester, Js8StoredMessage *out) const;
 
     static QString typeName(Js8StoredMessage::Type type);
 

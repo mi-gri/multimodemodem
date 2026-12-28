@@ -743,7 +743,7 @@ private slots:
     bool js8QsoRunning(qint64 nowUtcMs) const;   // B 17.12.: one station in To, last exchange at most 3 min ago
     bool js8PendingAutoTxPermitted() const;   // R-U-P016: the armed automatic JS8 message is still allowed
     void dropJs8PendingAutoTxIfNotPermitted(const QString &reason);
-    void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0, int autoClass = 3);
+    void js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz = 0, int autoClass = 3, int deliverId = -1);
     int js8AutoStage() const;   // TX stage for JS8 automation (0 unless JS8, Auto TX permitted and a stage chosen)
     void js8Tick();
     void js8ProcessCommand(const Js8Command &command);
@@ -2606,6 +2606,11 @@ private:
     QString m_js8LastTxTo;
     qint64 m_js8LastTxEndUtcMs = 0;
     bool m_js8PendingNeedsAutoReply = false;
+    // P-62 no. 10: a stored message counts as delivered only when its transmission ended normally.
+    int m_js8PendingDeliverId = -1;      // carried by the pending message or the one on air
+    int m_js8PreparedDeliverId = -1;     // carried by the answer put into the message field (Manual TX) ...
+    bool js8CarriesPreparedMessage(const QString &text) const;
+    QString m_js8PreparedDeliverText;    // ... as long as its text is not changed
     struct ModeBandWidgets
     {
         QComboBox *band = nullptr;
@@ -2650,6 +2655,7 @@ private:
         QString reason;
         int txHz = 0;
         qint64 queuedMs = 0;
+        int deliverId = -1;  // stored message this answer carries
         int autoClass = 3;   // TX design 16.12.: JS8 stage needed (1 HB beacon, 2 reply to HB, 3 everything else)
     };
     QVector<Js8QueuedTx> m_js8TxQueue;

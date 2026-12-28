@@ -1042,7 +1042,7 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     ctx.lastTx = m_js8LastTxText;
     ctx.inbox = &m_js8Inbox;
     ctx.dialHz = m_lastRigFrequencyHz;
-    // "QUERY MSG id" would take the stored message out of the inbox although the answer is not sent.
+    // No answer to "QUERY MSG id" either, not even a prepared one.
     if (senderBlocked && command.command == QStringLiteral(" QUERY")) return;
     const Js8ReplyAction action = Js8AutoReply::process(command, ctx);
 
@@ -1063,6 +1063,8 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         // P-50, B 22.12.: directed commands (SNR?, INFO?, MSG ...) of a blocked station or of a sender without an
         // amateur callsign get no automatic answer either (the checks above only cover heartbeats and @ALLCALL).
         if (senderBlocked || !Js8Message::isAcceptedCall(command.from)) return;
+        // Asked again while this stored message is on its way (JS8Call repeats a query): once is enough.
+        if (action.deliverId > 0 && action.deliverId == m_js8PendingDeliverId && (m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending)) return;
         const bool broadcast = action.allCall || action.lowPriority;
         const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
         if (broadcast) {
@@ -1084,9 +1086,11 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         // answers to directed queries to the TX offset.
         js8Enqueue(action.reply, action.lowPriority,
                    QStringLiteral("reply to %1%2").arg(command.from, command.command),
-                   action.lowPriority ? js8FreeHeartbeatOffset() : 0, hbReply ? 2 : 3);
+                   action.lowPriority ? js8FreeHeartbeatOffset() : 0, hbReply ? 2 : 3, action.deliverId);
     } else if (action.toMe && !action.allCall && m_editJs8Tx != nullptr && m_editJs8Tx->text().trimmed().isEmpty()) {
         m_editJs8Tx->setText(action.reply);
+        m_js8PreparedDeliverId = action.deliverId;
+        m_js8PreparedDeliverText = Js8Message::normalizeText(action.reply);
         if (m_lblJs8TxStatus != nullptr)
             setPlainLabel(m_lblJs8TxStatus, uiText("js8_reply_prepared", "Reply prepared in the message field; press Send to transmit it (AUTO is off)."));
     }
@@ -1310,6 +1314,12 @@ static void js8SplitTarget(const QString &text, const QString &to, QString *targ
     }
 }
 
+// The operator sends the prepared answer with a stored message, complete (text may follow it).
+bool MainWindow::js8CarriesPreparedMessage(const QString &text) const
+{
+    return m_js8PreparedDeliverId > 0 && !m_js8PreparedDeliverText.isEmpty() && Js8Message::normalizeText(text).startsWith(m_js8PreparedDeliverText);
+}
+
 bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
 {
     const bool pending = m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending;
@@ -1367,6 +1377,7 @@ bool MainWindow::js8UpdatePendingMessage(const QString &text, const QString &to)
         for (const Js8Message::Frame &f : std::as_const(frames)) m_js8TxFrameTexts << Js8Message::unpack(f.frame, f.bits, submode).text;
     }
     m_js8EditorSentText = text;
+    if (!js8CarriesPreparedMessage(text)) m_js8PendingDeliverId = -1;
     SessionDiagnostics::instance().record("js8.tx.update", {{"frames", int(frames.size())}, {"on_air", m_txRunning}});
     const QString done = uiText("js8_update_done", "JS8 message updated: %1 frame(s).").arg(frames.size());
     appendLog(done);
@@ -1504,6 +1515,7 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     }
     m_js8PendingFrames = frames;
     m_js8PendingText = Js8Message::preview(frames, submode).trimmed();
+    m_js8PendingDeliverId = !automatic && js8CarriesPreparedMessage(text) ? m_js8PreparedDeliverId : -1;   // automatic: js8Tick()
     m_js8PendingAutoClass = automatic ? qBound(1, autoClass, 3) : 0;
     // P re-check 36ceced: the addressee that is actually encoded (a target typed into the text, "DL1ABC ..." or
     // "@ALLCALL ...", overrides the To field); no directed frame = no single addressee.
@@ -1588,7 +1600,7 @@ int MainWindow::js8AutoStage() const
     return currentTxStage();
 }
 
-void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz, int autoClass)
+void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString &reason, int txHz, int autoClass, int deliverId)
 {
     const QString clean = Js8Message::normalizeText(text);
     if (clean.isEmpty()) return;
@@ -1605,6 +1617,7 @@ void MainWindow::js8Enqueue(const QString &text, bool lowPriority, const QString
     item.txHz = txHz;
     item.queuedMs = QDateTime::currentMSecsSinceEpoch();
     item.autoClass = qBound(1, autoClass, 3);
+    item.deliverId = deliverId;
     // Replies go before heartbeats, CQs and acknowledgements.
     int pos = m_js8TxQueue.size();
     if (!lowPriority) {
@@ -1811,6 +1824,7 @@ void MainWindow::js8Tick()
     case Js8AutoGate::Send: break;
     }
     if (js8Transmit(next.text, QString(), true, next.txHz, next.autoClass, next.autoClass >= 3 && !next.lowPriority)) {
+        m_js8PendingDeliverId = next.deliverId;
         m_js8TxQueue.removeFirst();
         m_js8SkipLogged.clear();
     }

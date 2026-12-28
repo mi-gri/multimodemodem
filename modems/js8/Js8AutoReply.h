@@ -35,6 +35,7 @@ struct Js8ReplyAction
     bool allCall = false;
     int inboxId = -1;         // MSG stored in the own inbox
     int storedId = -1;        // MSG TO: kept for another station
+    int deliverId = -1;       // the reply is this stored message: delivered once it has been sent completely
     QString note;             // one line for the log
 };
 

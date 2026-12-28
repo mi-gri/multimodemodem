@@ -171,14 +171,12 @@ int Js8Inbox::nextStoredIdFor(const QString &call) const
     return -1;
 }
 
-bool Js8Inbox::takeStoredFor(int id, const QString &requester, Js8StoredMessage *out)
+bool Js8Inbox::peekStoredFor(int id, const QString &requester, Js8StoredMessage *out) const
 {
-    for (Js8StoredMessage &m : m_messages) {
+    for (const Js8StoredMessage &m : m_messages) {
         if (m.id != id) continue;
         if (m.type != Js8StoredMessage::Type::Store || m.text.trimmed().isEmpty() || !sameStation(m.to, requester))
             return false;
-        m.type = Js8StoredMessage::Type::Delivered;
-        save();
         if (out != nullptr) *out = m;
         return true;
     }

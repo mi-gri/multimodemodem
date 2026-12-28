@@ -163,9 +163,10 @@ Js8ReplyAction processImpl(const Js8Command &c, const Js8ReplyContext &ctx, cons
             bool ok = false;
             const int id = segs.at(1).toInt(&ok);
             Js8StoredMessage m;
-            if (ok && ctx.inbox->takeStoredFor(id, who, &m)) {
+            if (ok && ctx.inbox->peekStoredFor(id, who, &m)) {
                 action.reply = QStringLiteral("%1 MSG %2 FROM %3").arg(replyPath, m.text.trimmed(), m.from.trimmed());
-                action.note = QStringLiteral("JS8 stored message %1 delivered to %2").arg(id).arg(who);
+                action.deliverId = id;
+                action.note = QStringLiteral("JS8 stored message %1 requested by %2").arg(id).arg(who);
             }
         }
     } else if ((cmd == QStringLiteral(" QUERY MSGS") || cmd == QStringLiteral(" QUERY MSGS?")) && ctx.autoReply) {

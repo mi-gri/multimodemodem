@@ -26,6 +26,8 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   longer blocks the logbook; before the file is rewritten a backup is kept in "m3-logbook-backup" next to it (the newest ten).
 - FT8/FT4 Auto: an R-report of a station without a running QSO is answered with a report; a QSO without anything to send no
   longer blocks the queue.
+- JS8: a stored message (MSG TO:) counts as delivered only after its transmission ended normally; a refused, stopped or
+  failed one stays stored.
 - JS8 Auto: all automatic transmissions together (answers, heartbeats, CQ) are limited to 3 minutes within 10 minutes; after
   every own transmission one period is for listening. A single automatic transmission longer than 3 minutes is dropped.
 - Ctrl+F1 to Ctrl+F6 send the six text macros in every text mode.

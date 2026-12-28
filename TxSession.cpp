@@ -2103,6 +2103,13 @@ void MainWindow::handleTxStopped()
         m_js8TxEnd = naturalFinish ? Js8TxEnd::Complete : Js8TxEnd::Stopped;   // the audio path says how it ended
         m_js8LastTxEndUtcMs = QDateTime::currentMSecsSinceEpoch();   // the real end (Stop: now, not the planned slots)
         m_js8LastTxTo = m_js8PendingTo;
+        if (naturalFinish && m_js8PendingDeliverId > 0) {   // P-62 no. 10: only now the stored message is delivered
+            m_js8Inbox.setType(m_js8PendingDeliverId, Js8StoredMessage::Type::Delivered);
+            js8UpdateInboxButton();
+            appendLog(QStringLiteral("JS8 stored message %1 sent to %2.").arg(m_js8PendingDeliverId).arg(m_js8PendingTo));
+            if (m_js8PreparedDeliverId == m_js8PendingDeliverId) m_js8PreparedDeliverId = -1;
+        }
+        m_js8PendingDeliverId = -1;
         // A report on air is the one for the log.
         if (naturalFinish && m_js8QsoForm != nullptr && !m_js8PendingTo.isEmpty() && m_js8PendingText.contains(QStringLiteral(" SNR ")) &&
             m_js8QsoForm->callsign->text().trimmed().toUpper() == m_js8PendingTo)

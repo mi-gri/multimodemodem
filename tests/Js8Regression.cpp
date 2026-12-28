@@ -215,6 +215,9 @@ static void testCommandsAndReplies()
         check(fetch.size() == 1 && fetch.first().command == " QUERY", "QUERY MSG command");
         const Js8ReplyAction delivered = Js8AutoReply::process(fetch.first(), me);
         check(delivered.reply == "K1ABC MSG SEE YOU AT THE HAMFEST FROM DO3BOX", "delivery: " + delivered.reply.toStdString());
+        check(delivered.deliverId == a.storedId && inbox.find(a.storedId)->type == Js8StoredMessage::Type::Store,
+              "not delivered before it has been sent");
+        inbox.setType(a.storedId, Js8StoredMessage::Type::Delivered);   // as after the complete transmission
         check(Js8AutoReply::process(query.first(), me).reply == "K1ABC NO", "nothing left after delivery");
         const auto wrong = overTheAir("G4XYZ", "DL1ABC", QStringLiteral("QUERY MSG %1").arg(a.storedId));
         check(Js8AutoReply::process(wrong.first(), me).reply.isEmpty(), "message only for its addressee");
