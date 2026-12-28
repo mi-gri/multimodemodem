@@ -472,6 +472,7 @@ void MainWindow::shutdownRuntime(const char *reason)
         shutdownLog(QStringLiteral("settings from OK during the transmission saved for the next start"));
     }
     if (m_logbookStore) m_logbookStore->drain();
+    writeWavelogPendingLeftovers();
     m_shutdownInProgress = true;
     if (m_txWaveformPreparer) m_txWaveformPreparer->cancel();
 

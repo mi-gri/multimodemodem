@@ -2078,6 +2078,10 @@ private:
     QAction *m_actionCtyUpdate = nullptr;
     QTimer *m_wavelogPendingTimer = nullptr;
     QSet<QString> m_wavelogPendingInFlight;
+    // Failed uploads the pending file did not take (in use, unreadable): written with the next attempt, at the latest at the end.
+    QStringList m_wavelogPendingUnwritten;
+    bool addWavelogPending(const QString &callsign, const QString &record);
+    void writeWavelogPendingLeftovers();
     QAction *m_actionWhatsThisMode = nullptr;
 
     AudioEngine *m_audioEngine = nullptr;

@@ -2,7 +2,10 @@
 // Wavelog/Cloudlog API client against a local fake server.
 #include "network/WavelogClient.h"
 #include "network/WavelogPendingLog.h"
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QLockFile>
 #include <QTemporaryDir>
 
 #include <QCoreApplication>
@@ -310,6 +313,45 @@ int main(int argc, char **argv)
         check(WavelogPendingLog::remove(path, id1) && WavelogPendingLog::records(path).size() == 1 &&
               WavelogPendingLog::fieldValue(WavelogPendingLog::records(path).at(0), "APP_M3_QSO_ID") == "def",
               "upload of one id removes only that QSO");
+        // P-62 no. 9: lengths are bytes, umlauts in several fields.
+        const QString umlaut = QString::fromUtf8("<CALL:5>OE1XX <QSO_DATE:8>20261228 <TIME_ON:6>111213 <BAND:3>40m <MODE:3>FT8 <NAME:11>Jürgen Öl <QTH:13>Köln-Süd ä <COMMENT:5>ß<x> <APP_M3_QSO_ID:3>uml <EOR>");
+        check(WavelogPendingLog::add(path, umlaut), "QSO with umlauts added");
+        const QString back = WavelogPendingLog::records(path).value(1);
+        check(back == umlaut && WavelogPendingLog::fieldValue(back, "QTH") == QString::fromUtf8("Köln-Süd ä") &&
+              WavelogPendingLog::fieldValue(back, "APP_M3_QSO_ID") == "uml", "umlauts: every field read back");
+        // Not readable is not empty.
+        const auto bytes = [&path] { QFile in(path); return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray(); };
+        const QByteArray full = bytes();
+        const QString id3 = "<CALL:4>DL3X <QSO_DATE:8>20261228 <TIME_ON:6>010203 <BAND:3>80m <MODE:3>FT8 <APP_M3_QSO_ID:3>ghi <EOR>";
+        QString why;
+        QFile::setPermissions(path, QFileDevice::Permissions());
+        if (!QFile(path).open(QIODevice::ReadOnly)) {   // not as root
+            check(!WavelogPendingLog::add(path, id3, &why) && !why.isEmpty(), "unreadable file: nothing written, error reported");
+            why.clear();
+            check(!WavelogPendingLog::remove(path, umlaut, &why) && !why.isEmpty(), "unreadable file: nothing removed");
+        }
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        check(bytes() == full, "unreadable file: content unchanged");
+        {   // the same where permissions do not count (root): a path that cannot be read as a file
+            const QString folder = dir.filePath("folder.adi");
+            QDir().mkpath(folder);
+            why.clear();
+            check(!WavelogPendingLog::add(folder, id3, &why) && !why.isEmpty() && QFileInfo(folder).isDir(), "not readable: error, nothing replaced");
+        }
+        {
+            QLockFile other(path + ".lock");
+            other.lock();
+            why.clear();
+            check(!WavelogPendingLog::add(path, id3, &why) && !why.isEmpty() && bytes() == full, "in use by another process: unchanged, error reported");
+        }
+        check(WavelogPendingLog::add(path, id3) && WavelogPendingLog::records(path).size() == 3, "afterwards added to the waiting ones");
+        {
+            QFile broken(path);
+            broken.open(QIODevice::WriteOnly);
+            broken.write(QByteArray(200, '\0'));
+        }
+        check(WavelogPendingLog::add(path, id3) && WavelogPendingLog::records(path).size() == 1 &&
+              QDir(dir.path()).entryList({"pending.adi.damaged-*"}).size() == 1, "damaged file kept under another name");
     }
 
     {   // A redirect to another origin is not followed: the API key (body or URL) must not reach that host.

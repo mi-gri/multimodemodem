@@ -761,9 +761,10 @@ void MainWindow::setupWavelog()
             if (WavelogPendingLog::remove(pendingPath, adifRecord, &error))
                 appendLog(uiText("wavelog_pending_removed", "Wavelog/Cloudlog: %1 removed from the pending file (%2 left).")
                               .arg(callsign).arg(WavelogPendingLog::records(pendingPath).size()));
-        } else if (WavelogPendingLog::add(pendingPath, adifRecord, &error)) {
-            appendLog(uiText("wavelog_pending_added", "Wavelog/Cloudlog: %1 kept in %2 for a later upload (%3 pending).")
-                          .arg(callsign, pendingPath).arg(WavelogPendingLog::records(pendingPath).size()));
+            for (int i = m_wavelogPendingUnwritten.size() - 1; i >= 0; --i)
+                if (WavelogPendingLog::qsoKey(m_wavelogPendingUnwritten.at(i)) == WavelogPendingLog::qsoKey(adifRecord)) m_wavelogPendingUnwritten.removeAt(i);
+        } else {
+            addWavelogPending(callsign, adifRecord);
         }
         if (!error.isEmpty())
             appendLog(uiText("wavelog_pending_error", "Wavelog/Cloudlog: pending file %1 could not be updated: %2").arg(pendingPath, error), M3::LogLevel::Error);
@@ -804,18 +805,37 @@ void MainWindow::uploadLoggedQsoToWavelog(const LogbookEntry &entry)
     const QString record = AdifLogbook::entryToAdif(entry);
     if (!config.isComplete()) {
         appendLog(uiText("wavelog_incomplete", "Wavelog/Cloudlog: %1 not sent - URL, API key or station location missing in Settings.").arg(entry.callsign));
-        if (WavelogPendingLog::add(WavelogPendingLog::defaultPath(), record))
-            appendLog(uiText("wavelog_pending_added", "Wavelog/Cloudlog: %1 kept in %2 for a later upload (%3 pending).")
-                          .arg(entry.callsign, WavelogPendingLog::defaultPath())
-                          .arg(WavelogPendingLog::records(WavelogPendingLog::defaultPath()).size()));
+        addWavelogPending(entry.callsign, record);
         return;
     }
     m_wavelogPendingInFlight.insert(WavelogPendingLog::qsoKey(record));
     m_wavelog->uploadQso(config, entry.callsign, record);
 }
 
+bool MainWindow::addWavelogPending(const QString &callsign, const QString &record)
+{
+    const QString path = WavelogPendingLog::defaultPath();
+    QString error;
+    if (WavelogPendingLog::add(path, record, &error)) {
+        appendLog(uiText("wavelog_pending_added", "Wavelog/Cloudlog: %1 kept in %2 for a later upload (%3 pending).")
+                      .arg(callsign, path).arg(WavelogPendingLog::records(path).size()));
+        return true;
+    }
+    if (error.isEmpty()) return true;   // already there
+    if (!m_wavelogPendingUnwritten.contains(record)) m_wavelogPendingUnwritten << record;
+    appendLog(uiText("wavelog_pending_error", "Wavelog/Cloudlog: pending file %1 could not be updated: %2").arg(path, error), M3::LogLevel::Error);
+    return false;
+}
+
+void MainWindow::writeWavelogPendingLeftovers()
+{
+    const QStringList leftovers = std::exchange(m_wavelogPendingUnwritten, {});
+    for (const QString &record : leftovers) addWavelogPending(WavelogPendingLog::fieldValue(record, QStringLiteral("CALL")), record);
+}
+
 void MainWindow::retryPendingWavelogQsos()
 {
+    writeWavelogPendingLeftovers();
     if (!m_settings.wavelogEnabled || m_wavelog == nullptr) return;
     WavelogClient::Config config;
     config.url = m_settings.wavelogUrl;

@@ -17,11 +17,12 @@
 namespace WavelogPendingLog {
 
 QString defaultPath();
-/// Adds @p adifRecord unless a record for the same QSO is present. True if added.
-bool add(const QString &path, const QString &adifRecord, QString *error = nullptr);
+/// Adds @p adifRecord unless a record for the same QSO is present. True if added. A file that cannot be read or is in use by
+/// another process is never replaced: false with @p error, and the caller keeps the QSO. @p headerText: for a new file.
+bool add(const QString &path, const QString &adifRecord, QString *error = nullptr, const QString &headerText = QString());
 /// Removes the record for the same QSO. True if one was removed.
 bool remove(const QString &path, const QString &adifRecord, QString *error = nullptr);
-/// All pending records ("...<EOR>"), oldest first.
+/// All pending records ("...<EOR>"), oldest first; empty also when the file cannot be read (display and retries only).
 QStringList records(const QString &path);
 /// "ID|<APP_M3_QSO_ID>" or "CALL|QSO_DATE|HHMMSS|BAND|MODE" of an ADIF record.
 QString qsoKey(const QString &adifRecord);
