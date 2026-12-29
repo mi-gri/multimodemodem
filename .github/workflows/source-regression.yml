@@ -10,7 +10,6 @@ permissions:
 env:
   # Same Qt as the installers: official Qt release archives via aqtinstall.
   M3_QT_VERSION: 6.12.1
-  M3_AQT_VERSION: 3.3.0
 
 jobs:
   linux-regression:
@@ -37,7 +36,7 @@ jobs:
 
       - name: Install Qt
         run: |
-          python3 -m pip install --user --break-system-packages "aqtinstall==$M3_AQT_VERSION"
+          python3 -m pip install --user --break-system-packages --require-hashes --only-binary :all: -r .github/aqt-requirements.txt
           python3 -m aqt install-qt linux desktop "$M3_QT_VERSION" linux_gcc_64 \
             -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O "$RUNNER_TEMP/Qt"
           qt_root="$RUNNER_TEMP/Qt/$M3_QT_VERSION/gcc_64"

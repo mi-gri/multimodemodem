@@ -28,7 +28,7 @@ sudo apt install build-essential cmake ninja-build pkg-config python3 python3-ve
   libpulse0 libva2 libva-drm2 libwayland-client0 libwayland-cursor0 libwayland-egl1
 
 python3 -m venv "$HOME/.venvs/m3-aqt"
-"$HOME/.venvs/m3-aqt/bin/python" -m pip install 'aqtinstall==3.3.0'
+"$HOME/.venvs/m3-aqt/bin/python" -m pip install --require-hashes -r .github/aqt-requirements.txt
 "$HOME/.venvs/m3-aqt/bin/python" -m aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
   -m qtmultimedia qtserialport qtpositioning qtimageformats qtshadertools -O "$HOME/Qt"
 qt_root="$HOME/Qt/6.12.1/gcc_64"

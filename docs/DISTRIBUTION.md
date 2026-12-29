@@ -31,6 +31,18 @@ The separate **Full regression suite (manual)** runs the extended checks with th
 Native installer/runtime checks belong to the distribution jobs. Signing with
 Windows/Apple publisher credentials is not configured.
 
+## Build tools
+
+- **Fixed:** GitHub Actions by commit, container images by digest, aqtinstall with all its
+  dependencies by version and hash (`.github/aqt-requirements.txt`), the Qt version, and Inno
+  Setup where the runner image has none. aqtinstall checks the Qt archives against the
+  checksums Qt publishes.
+- **Not fixed:** packages of Ubuntu, Fedora, Homebrew and MSYS2, and tools that are part of
+  the runner images. These repositories serve only current packages; a fixed list would break
+  the build within weeks. Every build writes the versions it used into its log.
+- **Renew:** the image digests and the requirements file by hand, together with a manual run
+  of both workflows on a test branch.
+
 ## Update signing
 
 The publish job signs `SHA256SUMS.txt` with an Ed25519 key and uploads the raw
