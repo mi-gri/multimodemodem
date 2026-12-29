@@ -33,6 +33,7 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 - JS8: AGN? repeats a message only to its addressee; the block list also counts for stations behind a relay; an unread or stored
   message is never dropped for a new one (at most 100 open ones per sender); without callsign or locator the automation stops
   without a warning window every second; line breaks in received text no longer look like lines of their own.
+- The program and Hamlib are built with stack protector and further hardening on every platform that supports it.
 - FT8/FT4: the CQ destination can be typed (CQ DL, CQ PA ...); own ones stay in the list. Country prefixes are looked up in the
   country file for "Work only stations in my CQ destination" and for skipping directed CQs of others. A prefix with a digit
   (CQ 9A, CQ 4X) goes out as free text without locator if it fits into 13 characters.

@@ -43,6 +43,15 @@ Windows/Apple publisher credentials is not configured.
 - **Renew:** the image digests and the requirements file by hand, together with a manual run
   of both workflows on a test branch.
 
+## Hardening
+
+`M3_HARDENING` (on) builds the program, its libraries and the bundled Hamlib with a stack
+protector; on Linux also with checked libc functions, stack clash protection, as a position
+independent program with read-only relocations; on Windows with address randomisation and
+non-executable data. A switch the compiler does not support is left out.
+`scripts/check_hardening.py <program>` looks at a finished program; the Linux jobs fail if
+something is missing, the Windows job prints a warning.
+
 ## Update signing
 
 The publish job signs `SHA256SUMS.txt` with an Ed25519 key and uploads the raw

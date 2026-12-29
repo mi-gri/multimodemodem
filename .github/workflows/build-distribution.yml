@@ -63,6 +63,7 @@ jobs:
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
+          python3 scripts/check_hardening.py build-installer/MultiModeModem
       - name: Create portable archives
         env:
           M3_LINUX_PLATFORM: Ubuntu24.04
@@ -128,6 +129,7 @@ jobs:
             -DM3_REQUIRE_HAMLIB=ON -DM3_AUTOBUILD_HAMLIB=ON \
             -DM3_AVX2_BUILD=OFF -DM3_NATIVE_OPTIMIZE=OFF -DBUILD_TESTING=OFF
           cmake --build build-installer --parallel 2
+          python3 scripts/check_hardening.py build-installer/MultiModeModem
       - name: Create portable archives
         env:
           M3_LINUX_PLATFORM: Fedora43
@@ -208,6 +210,7 @@ jobs:
           bash scripts/ci_release_version_guard.sh
           bash scripts/build_windows_msys2.sh
           gcc -O2 -march=x86-64 -mno-avx -mno-avx2 -mno-fma -static packaging/windows/cpu_probe.c -o cpu-probe.exe
+          python scripts/check_hardening.py build-windows-msys2-legacy/MultiModeModem.exe || echo "::warning::hardening incomplete"
       - name: Check startup menus with the native Windows backend
         shell: msys2 {0}
         timeout-minutes: 3

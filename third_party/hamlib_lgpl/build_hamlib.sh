@@ -129,6 +129,27 @@ fi
 export CFLAGS="${CFLAGS:--O3 -pipe -ffunction-sections -fdata-sections}"
 export CXXFLAGS="${CXXFLAGS:--O3 -pipe -ffunction-sections -fdata-sections}"
 
+# The same hardening as the program (CMakeLists.txt, M3_HARDENING); each switch only if this compiler builds and links with it.
+harden() {
+    local probe
+    probe="$(mktemp -d)"
+    printf '#include <string.h>\nint main(int n, char **v) { char b[64]; strncpy(b, v[0], 63); b[63] = 0; return b[n %% 64]; }\n' > "$probe/p.c"
+    # shellcheck disable=SC2086
+    if (cd "$probe" && ${CC:-cc} -O2 $1 p.c -o p.out) >/dev/null 2>&1; then
+        CFLAGS="$CFLAGS $1"
+        CXXFLAGS="$CXXFLAGS $1"
+    fi
+    rm -rf "$probe"
+}
+if [[ "${HAMLIB_HARDENING:-on}" == on ]]; then
+    harden "-fstack-protector-strong"
+    if [[ "$(uname -s)" == Linux && "${HAMLIB_HOST:-}" != *mingw* ]]; then
+        harden "-fstack-clash-protection"
+        harden "-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3"
+        [[ "$HAMLIB_SHARED" =~ ^(on|yes|1)$ ]] || harden "-fPIE"
+    fi
+fi
+
 cat <<MSG
 ==> Building bundled Hamlib
     source:  $SRC_DIR
@@ -137,6 +158,7 @@ cat <<MSG
     host:    ${HAMLIB_HOST:-native}
     static:  $HAMLIB_STATIC
     shared:  $HAMLIB_SHARED
+    cflags:  $CFLAGS
     jobs:    $JOBS
 MSG
 
