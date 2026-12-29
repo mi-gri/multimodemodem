@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <algorithm>
 
 namespace {
 Js8StoredMessage::Type typeFromName(const QString &name)
@@ -110,18 +111,17 @@ bool Js8Inbox::save() const
 
 int Js8Inbox::add(const Js8StoredMessage &message)
 {
+    const auto finished = [](const Js8StoredMessage &m) { return m.type == Js8StoredMessage::Type::Read || m.type == Js8StoredMessage::Type::Delivered; };
+    if (!finished(message) && std::count_if(m_messages.cbegin(), m_messages.cend(), [&](const Js8StoredMessage &m) {
+            return !finished(m) && sameStation(m.from, message.from); }) >= kMaxOpenPerSender) return -1;
+    while (m_messages.size() >= kMaxMessages) {   // room for the new one: the oldest finished message goes
+        const auto victim = std::find_if(m_messages.begin(), m_messages.end(), finished);
+        if (victim == m_messages.end()) return -1;
+        m_messages.erase(victim);
+    }
     Js8StoredMessage m = message;
     m.id = m_nextId++;
     m_messages << m;
-    // Drop the oldest finished messages first, then the oldest of any kind.
-    while (m_messages.size() > kMaxMessages) {
-        int victim = 0;
-        for (int i = 0; i < m_messages.size(); ++i) {
-            const auto t = m_messages.at(i).type;
-            if (t == Js8StoredMessage::Type::Read || t == Js8StoredMessage::Type::Delivered) { victim = i; break; }
-        }
-        m_messages.removeAt(victim);
-    }
     save();
     return m.id;
 }

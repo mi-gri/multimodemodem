@@ -32,6 +32,9 @@ QString redact(QString text) {
     // Audit 19.12. (1): also "secret", a bare "key=", and the Wavelog API key in the URL path (/api/station_info/<key>).
     static const QRegularExpression wavelogKey(QStringLiteral("(/api/station_info/)[^/\\s?\"'#]+"), QRegularExpression::CaseInsensitiveOption);
     text.replace(wavelogKey, QStringLiteral("\\1[redacted]"));
+    // P-62 no. 14: a login in an address, https://name:password@host
+    static const QRegularExpression login(QStringLiteral("(\\b[a-z][a-z0-9+.-]*://)[^/\\s\"'<>?#]+@"), QRegularExpression::CaseInsensitiveOption);
+    text.replace(login, QStringLiteral("\\1[redacted]@"));
     static const QRegularExpression re(QStringLiteral("((?:password|passwd|secret|token|api[_-]?key|\\bkey|authorization)[\\\"'\\s]*[:=][\\\"'\\s]*)([^\\s&\\\"',}]+)"), QRegularExpression::CaseInsensitiveOption);
     text.replace(re, QStringLiteral("\\1[redacted]"));
     static const QRegularExpression bearer(QStringLiteral("Bearer\\s+[^\\s\\\"']+"), QRegularExpression::CaseInsensitiveOption);

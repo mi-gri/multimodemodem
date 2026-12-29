@@ -54,6 +54,7 @@ private:
         QString call;
         QString grid;
         bool last = false;
+        QDateTime utc;
     };
     struct Buffer
     {
@@ -64,6 +65,7 @@ private:
         Js8Command command;
         QVector<Compound> compounds;
         QStringList parts;
+        int textSize = 0;
         bool dataLast = false;
         QDateTime updated;
     };

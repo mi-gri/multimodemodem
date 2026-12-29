@@ -222,6 +222,10 @@ void MainWindow::showTxBlockedWarning(const QString &modeLabel,
                                       AppSettingsDialog::InitialPage settingsPage,
                                       const QString &openSettingsText)
 {
+    // One at a time: timers go on while the dialog is open and may try again.
+    static bool open = false;
+    if (open) return;
+    const QScopedValueRollback<bool> opened(open, true);
     const QString cleanMode = modeLabel.trimmed().isEmpty() ? QStringLiteral("TX/PTT") : modeLabel.trimmed();
     const QString cleanReason = reason.trimmed().isEmpty()
         ? uiText("tx_blocked_unknown_reason", "MultiModeModem blocked TX/PTT for safety, but no detailed reason was returned.")

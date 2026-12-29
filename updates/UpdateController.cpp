@@ -72,6 +72,20 @@ int compareRelease(const QJsonObject &a, const QJsonObject &b) {
     return QString::compare(a.value("published_at").toString(), b.value("published_at").toString());
 }
 
+#ifndef Q_OS_WIN
+// Starts a program of the system: the libraries and Qt plugins of the portable m³ folder must not be loaded into it.
+bool startWithoutBundle(const QString& program, const QStringList& arguments, const QString& folder = QString()) {
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    for (const char* name : {"LD_LIBRARY_PATH", "LD_PRELOAD", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QML2_IMPORT_PATH",
+                             "QML_IMPORT_PATH", "FONTCONFIG_PATH", "FONTCONFIG_FILE"}) environment.remove(QString::fromLatin1(name));
+    QProcess process;
+    process.setProcessEnvironment(environment);
+    process.setProgram(program);
+    process.setArguments(arguments);
+    if (!folder.isEmpty()) process.setWorkingDirectory(folder);
+    return process.startDetached();
+}
+#endif
 bool assetUrl(const QUrl& url) {
     // Audit 19.12. (4): default HTTPS port only, no ".." path segments.
     return url.scheme() == "https" && url.host() == "github.com" && url.userInfo().isEmpty() &&
@@ -440,9 +454,9 @@ bool UpdateController::launch(const QString& path, const QByteArray& sha) {
 #elif defined(Q_OS_MACOS)
         return QProcess::startDetached("/usr/bin/open", {path});
 #else
-        if (!QStandardPaths::findExecutable("zenity").isEmpty()) return QProcess::startDetached("/bin/bash", {path});
+        if (!QStandardPaths::findExecutable("zenity").isEmpty()) return startWithoutBundle("/bin/bash", {path});
         for (const auto& terminal : {QString("x-terminal-emulator"), QString("xterm")})
-            if (!QStandardPaths::findExecutable(terminal).isEmpty()) return QProcess::startDetached(terminal, {"-e", "/bin/bash", path});
+            if (!QStandardPaths::findExecutable(terminal).isEmpty()) return startWithoutBundle(terminal, {"-e", "/bin/bash", path});
         return false;
 #endif
     }
@@ -466,6 +480,6 @@ bool UpdateController::launch(const QString& path, const QByteArray& sha) {
 #else
     const QString platform = "linux";
 #endif
-    return QProcess::startDetached("/bin/bash", {script, QString::number(QCoreApplication::applicationPid()), target, path, QString::fromLatin1(sha), m_version, platform, QString::number(m_releaseBuild)}, m_directory);
+    return startWithoutBundle("/bin/bash", {script, QString::number(QCoreApplication::applicationPid()), target, path, QString::fromLatin1(sha), m_version, platform, QString::number(m_releaseBuild)}, m_directory);
 #endif
 }

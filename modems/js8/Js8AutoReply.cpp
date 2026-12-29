@@ -33,12 +33,19 @@ Js8StoredMessage storedFrom(const Js8Command &c, const Js8ReplyContext &ctx, con
 
 Js8ReplyAction processImpl(const Js8Command &c, const Js8ReplyContext &ctx, const QString &relayPath, int depth);
 
+// "NEXT>TEXT" or "NEXT TEXT". The pattern alone also takes a word like "73" for a station.
+QRegularExpressionMatch relayHop(const QString &text)
+{
+    static const QRegularExpression callTo(QStringLiteral("^(?<callsign>\\b") + kCallPattern + QStringLiteral("(?<type>[> ]))\\b"));
+    const QRegularExpressionMatch match = callTo.match(text);
+    return Js8Message::isAcceptedCall(match.captured(QStringLiteral("callsign")).chopped(match.hasMatch() ? 1 : 0)) ? match : QRegularExpressionMatch();
+}
+
 // Relay ">" addressed to this station.
 Js8ReplyAction processRelay(const Js8Command &c, const Js8ReplyContext &ctx, Js8ReplyAction action, int depth)
 {
-    static const QRegularExpression callTo(QStringLiteral("^(?<callsign>\\b") + kCallPattern + QStringLiteral("(?<type>[> ]))\\b"));
     QString text = c.text;
-    const QRegularExpressionMatch match = callTo.match(text);
+    const QRegularExpressionMatch match = relayHop(text);
     if (match.hasMatch()) {
         // Another hop: forward as "NEXT>TEXT *DE* SENDER".
         if (match.captured(QStringLiteral("type")) != QStringLiteral(">"))
@@ -135,6 +142,10 @@ Js8ReplyAction processImpl(const Js8Command &c, const Js8ReplyContext &ctx, cons
         const QString path = calls.join(QLatin1Char('>'));
         action.storedId = ctx.inbox->add(storedFrom(c, ctx, Js8Message::baseCallsign(to), path, text,
                                                     Js8StoredMessage::Type::Store));
+        if (action.storedId < 0) {   // no ACK: the sender must not rely on it
+            action.note = QStringLiteral("JS8 message from %1 for %2 not stored: too many waiting messages").arg(c.from, to);
+            return action;
+        }
         action.reply = QStringLiteral("%1 ACK").arg(calls.size() > 1 ? path : c.from);
         action.note = QStringLiteral("JS8 message from %1 stored for %2").arg(c.from, to);
     } else if (cmd == QStringLiteral(" AGN?") && !allCall) {
@@ -153,8 +164,13 @@ Js8ReplyAction processImpl(const Js8Command &c, const Js8ReplyContext &ctx, cons
     } else if (cmd == QStringLiteral(" MSG") && !allCall && toMe) {
         const QStringList calls = Js8AutoReply::parseRelayPath(c.from, c.text);
         const QString path = calls.join(QLatin1Char('>'));
-        if (ctx.inbox != nullptr)
+        if (ctx.inbox != nullptr) {
             action.inboxId = ctx.inbox->add(storedFrom(c, ctx, ctx.myCall, path, c.text, Js8StoredMessage::Type::Unread));
+            if (action.inboxId < 0) {
+                action.note = QStringLiteral("JS8 message from %1 not stored, too many unread messages: %2").arg(c.from, c.text);
+                return action;
+            }
+        }
         action.reply = QStringLiteral("%1 ACK").arg(calls.size() > 1 ? path : c.from);
         action.note = QStringLiteral("JS8 message from %1: %2").arg(c.from, c.text);
     } else if (cmd == QStringLiteral(" QUERY") && !allCall && toMe) {
@@ -195,12 +211,22 @@ bool Js8AutoReply::isToStation(const QString &to, const QString &myCall)
     return t == me || t == Js8Message::baseCallsign(me);
 }
 
+QString Js8AutoReply::relayTarget(const Js8Command &command)
+{
+    if (command.command != QStringLiteral(">")) return QString();
+    const QRegularExpressionMatch match = relayHop(command.text);
+    return match.hasMatch() ? match.captured(QStringLiteral("callsign")).chopped(1).trimmed() : QString();
+}
+
 QStringList Js8AutoReply::parseRelayPath(const QString &from, const QString &text)
 {
     static const QRegularExpression de(QStringLiteral("\\s([*]DE[*]|VIA)\\s(?<callsign>\\b") + kCallPattern + QStringLiteral(")\\b"));
     QStringList calls;
     auto it = de.globalMatch(text);
-    while (it.hasNext()) calls.prepend(it.next().captured(QStringLiteral("callsign")));
+    while (it.hasNext()) {
+        const QString call = it.next().captured(QStringLiteral("callsign"));
+        if (Js8Message::isAcceptedCall(call)) calls.prepend(call);   // not "*DE* 73"
+    }
     calls.prepend(from);
     return calls;
 }

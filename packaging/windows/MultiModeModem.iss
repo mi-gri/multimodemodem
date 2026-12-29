@@ -40,6 +40,20 @@ Name: "italian"; MessagesFile: "compiler:Languages\Italian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+;  Libraries and Qt plugins of the previous version: a file the new one no longer brings would stay and could be loaded.
+;  Only these file types in the folders of the program; settings, logbooks and anything else stay.
+[InstallDelete]
+Type: files; Name: "{app}\bin\*.dll"
+Type: files; Name: "{app}\bin\generic\*.dll"
+Type: files; Name: "{app}\bin\iconengines\*.dll"
+Type: files; Name: "{app}\bin\imageformats\*.dll"
+Type: files; Name: "{app}\bin\multimedia\*.dll"
+Type: files; Name: "{app}\bin\networkinformation\*.dll"
+Type: files; Name: "{app}\bin\platforms\*.dll"
+Type: files; Name: "{app}\bin\position\*.dll"
+Type: files; Name: "{app}\bin\styles\*.dll"
+Type: files; Name: "{app}\bin\tls\*.dll"
+
 [Files]
 Source: "{#PayloadRoot}\cpu-probe.exe"; Flags: dontcopy
 Source: "{#PayloadRoot}\legacy\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: UseLegacy

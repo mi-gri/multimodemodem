@@ -26,6 +26,13 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   longer blocks the logbook; before the file is rewritten a backup is kept in "m3-logbook-backup" next to it (the newest ten).
 - FT8/FT4 Auto: an R-report of a station without a running QSO is answered with a report; a QSO without anything to send no
   longer blocks the queue.
+- Minor points of an external audit: CSV export writes values such as "=..." as text and replaces an older export only when
+  complete; PSK Reporter never sends spots of an old callsign under a new one; NTP answers must belong to the query; a login in
+  an address does not reach the session log; Windows loads OpenCL and w32tm only from the system folder, and the installer
+  removes libraries of the previous version; the QSO sent by UDP carries the right program name length.
+- JS8: AGN? repeats a message only to its addressee; the block list also counts for stations behind a relay; an unread or stored
+  message is never dropped for a new one (at most 100 open ones per sender); without callsign or locator the automation stops
+  without a warning window every second; line breaks in received text no longer look like lines of their own.
 - FT8/FT4: the CQ destination can be typed (CQ DL, CQ PA ...); own ones stay in the list. Country prefixes are looked up in the
   country file for "Work only stations in my CQ destination" and for skipping directed CQs of others. A prefix with a digit
   (CQ 9A, CQ 4X) goes out as free text without locator if it fits into 13 characters.

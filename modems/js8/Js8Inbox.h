@@ -36,6 +36,7 @@ class Js8Inbox
 {
 public:
     static constexpr int kMaxMessages = 1000;
+    static constexpr int kMaxOpenPerSender = 100;   // unread and stored ones
 
     explicit Js8Inbox(const QString &path = QString());
     void setPath(const QString &path);
@@ -43,7 +44,9 @@ public:
     bool load();
     bool save() const;
 
-    int add(const Js8StoredMessage &message);   // returns the new id
+    /// Returns the new id, or -1: refused, because this sender has too many open messages or the store is full of open ones.
+    /// Messages nobody has read or fetched yet are never dropped for a new one.
+    int add(const Js8StoredMessage &message);
     QVector<Js8StoredMessage> messages() const { return m_messages; }
     const Js8StoredMessage *find(int id) const;
     int unreadCount() const;

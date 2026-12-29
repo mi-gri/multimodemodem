@@ -222,12 +222,60 @@ static void testCommandsAndReplies()
         const auto wrong = overTheAir("G4XYZ", "DL1ABC", QStringLiteral("QUERY MSG %1").arg(a.storedId));
         check(Js8AutoReply::process(wrong.first(), me).reply.isEmpty(), "message only for its addressee");
     }
+    // P-62 no. 14: a full store keeps what nobody has read or fetched.
+    {
+        QTemporaryDir full;
+        Js8Inbox box(full.filePath(QStringLiteral("full.json")));
+        Js8StoredMessage m;
+        m.text = QStringLiteral("HELLO");
+        m.to = QStringLiteral("DL1ABC");
+        m.from = QStringLiteral("K1ABC/P");
+        int accepted = 0;
+        for (int i = 0; i < Js8Inbox::kMaxOpenPerSender + 5; ++i) accepted += box.add(m) > 0;
+        m.from = QStringLiteral("DO3BOX");
+        const int other = box.add(m);
+        check(accepted == Js8Inbox::kMaxOpenPerSender && other > 0, "one sender cannot fill the inbox");
+        box.setType(1, Js8StoredMessage::Type::Read);
+        m.from = QStringLiteral("K1ABC");
+        check(box.add(m) > 0 && box.add(m) < 0, "a read message makes room for the sender");
+        Js8ReplyContext refused = me;
+        refused.inbox = &box;
+        const auto msg = overTheAir("K1ABC", "DL1ABC", "MSG TO:G4XYZ ANOTHER ONE");
+        const Js8ReplyAction no = Js8AutoReply::process(msg.first(), refused);
+        check(no.storedId < 0 && no.reply.isEmpty() && !no.note.isEmpty(), "refused message is not acknowledged");
+    }
+    // Buffered text without an end and compound frames of an earlier message.
+    {
+        Js8CommandBuffer buffer;
+        Js8Decode d;
+        d.utc = QDateTime::fromSecsSinceEpoch(1800000000);
+        d.frequencyHz = 1500.0;
+        const auto next = [&d](int periods) { d.utc = d.utc.addSecs(15 * periods); };
+        d.directed = true; d.from = "K1ABC"; d.to = "DL1ABC"; d.command = " MSG";
+        buffer.add(d);
+        d.directed = false; d.from.clear(); d.to.clear(); d.command.clear(); d.text = QString(13, QLatin1Char('A'));
+        for (int i = 0; i < 400 && buffer.openBuffers() > 0; ++i) { next(1); buffer.add(d); }
+        check(buffer.openBuffers() == 0, "endless buffered message is dropped");
+        const auto portable = [&](int gap) {
+            buffer.clear();
+            d.text.clear(); d.compound = true; d.from = "G4XYZ/P"; buffer.add(d);
+            next(gap);
+            d.compound = false; d.directed = true; d.from = "<....>"; d.to = "DL1ABC"; d.command = " SNR?"; d.last = true;
+            const auto got = buffer.add(d);
+            d.directed = false; d.to.clear(); d.command.clear(); d.last = false; next(1);
+            return got.isEmpty() ? QString() : got.first().from;
+        };
+        check(portable(1) == "G4XYZ/P" && portable(4).isEmpty(), "a compound frame counts only for the message that follows it");
+    }
     // Relay: DO3BOX -> DL1ABC -> K1ABC, and the ACK path back.
     {
         const auto relay = overTheAir("DO3BOX", "DL1ABC", "DL1ABC>K1ABC HELLO VIA RELAY");
         check(relay.size() == 1 && relay.first().command == ">", "relay command");
         const Js8ReplyAction hop = Js8AutoReply::process(relay.first(), me);
         check(hop.reply == "K1ABC>HELLO VIA RELAY *DE* DO3BOX", "relay forward: " + hop.reply.toStdString());
+        const auto notRelayed = overTheAir("DO3BOX", "DL1ABC", "DL1ABC>73 AND TNX");
+        check(!notRelayed.isEmpty() && Js8AutoReply::process(notRelayed.first(), me).reply == "DO3BOX ACK" &&
+              Js8AutoReply::relayTarget(notRelayed.first()).isEmpty() && Js8AutoReply::relayTarget(relay.first()) == "K1ABC", "73 is no relay station");
         const auto arrived = overTheAir("DL1ABC", QString(), hop.reply);
         check(arrived.size() == 1 && arrived.first().to == "K1ABC" && arrived.first().command == ">", "forwarded relay");
         Js8ReplyContext k1 = me;

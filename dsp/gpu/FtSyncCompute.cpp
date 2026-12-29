@@ -2,6 +2,7 @@
 #include "FtSyncCompute.h"
 #define CL_TARGET_OPENCL_VERSION 120
 #include "../../third_party/opencl_headers/CL/cl.h"
+#include "../../utils/WindowsSystemPath.h"
 #include <QLibrary>
 #include <algorithm>
 #include <array>
@@ -117,7 +118,7 @@ struct Runtime {
     bool fail(QString reason) { info.ready=false; info.unavailable=true; info.reason=std::move(reason); return false; }
     bool init(bool allowCpu) {
 #ifdef Q_OS_WIN
-        lib.setFileName(QStringLiteral("OpenCL"));
+        lib.setFileName(m3WindowsSystemPath(QStringLiteral("OpenCL.dll")));
 #elif defined(Q_OS_MACOS)
         lib.setFileName(QStringLiteral("/System/Library/Frameworks/OpenCL.framework/OpenCL"));
 #else

@@ -15,6 +15,7 @@
  **************************************************************************/
 
 #include "SoundCardCalibrationDialog.h"
+#include "../utils/WindowsSystemPath.h"
 #include "audio/AudioDeviceCache.h"
 #include "../utils/UiScale.h"
 #include "../utils/RuntimeI18n.h"
@@ -564,7 +565,7 @@ QString SoundCardCalibrationDialog::systemClockStatusText() const
 
     return L(QStringLiteral("Clock sync status unknown. Calibration can run, but verify NTP/timesyncd manually."));
 #elif defined(Q_OS_WIN)
-    const QString w32tm = readProcessText(QStringLiteral("w32tm"),
+    const QString w32tm = readProcessText(m3WindowsSystemPath(QStringLiteral("w32tm.exe")),
                                           QStringList() << QStringLiteral("/query") << QStringLiteral("/status"));
     if (!w32tm.trimmed().isEmpty()) {
         if (w32tm.contains(QStringLiteral("Source"), Qt::CaseInsensitive) &&

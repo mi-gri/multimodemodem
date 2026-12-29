@@ -148,7 +148,11 @@ void PskReporter::setLocalStation(const PskReport::LocalStation &local)
 {
     const bool changed = local.call != m_local.call || local.grid != m_local.grid ||
                          local.antenna != m_local.antenna;
-    if (changed && !m_queue.isEmpty()) sendReport();   // queued spots belong to the old station
+    if (changed) {
+        if (!m_queue.isEmpty()) sendReport();   // queued spots belong to the old station
+        m_queue.clear();                        // not sent (no address yet): never under the new callsign
+        m_lastQueuedMs.clear();                 // the new station has reported nobody yet
+    }
     m_local = local;
 }
 

@@ -2670,6 +2670,8 @@ private:
     };
     QVector<Js8QueuedTx> m_js8TxQueue;
     QString m_js8LastTxText;
+    QString m_js8LastTextTo;             // station it was for; empty or @group: for everybody
+    qint64 m_js8AutoRetryMs = 0;
     // P-62 no. 4: callsigns are unauthenticated, so a limit per station is none for the transmitter as a whole.
     enum class Js8AutoGate { Send, Wait, TooLong };
     Js8AutoGate js8AutoGate(int periodSeconds, int frames, qint64 nowMs);

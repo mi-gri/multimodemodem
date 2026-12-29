@@ -69,6 +69,7 @@ private:
     struct PendingQuery
     {
         qint64 t1Ms = 0;
+        QByteArray cookie;   // transmit timestamp of the query; the server returns it as originate timestamp
         QString serverName;
     };
 

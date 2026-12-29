@@ -46,10 +46,11 @@ int main(int argc,char **argv){QCoreApplication app(argc,argv);app.setApplicatio
  check(readGzipLog(first,true).contains("periodic-flush"),"idle periodic flush exposes recent events without explicit barrier");
  std::vector<std::thread> writers;for(int t=0;t<6;++t)writers.emplace_back([&,t]{for(int i=0;i<500;++i)log.record("concurrent",{{"producer",t},{"item",i}});});for(auto &t:writers)t.join();
  log.record("secrets",{{"password","SECRET_A"},{"nested",QJsonObject{{"token","SECRET_B"},{"message","Authorization: Bearer SECRET_C password=SECRET_D"}}}});
- log.record("secrets-2",{{"error","Error transferring https://log.example/index.php/api/station_info/SECRET_E - server replied: Not Found"},{"text","secret=SECRET_F key=SECRET_G"}});
+ log.record("secrets-2",{{"error","Error transferring https://log.example/index.php/api/station_info/SECRET_E - server replied: Not Found"},{"text","secret=SECRET_F key=SECRET_G"},{"login","open https://user:SECRET_H@log.example/index.php and ftp://SECRET_I@host"},{"mail","73 de do3box@example.org, https://log.example/a@b"}});
  check(log.flush(),"explicit flush barrier");
  check(first.endsWith(".jsonl.gz"),"standard gzip filename");
  const auto live=readGzipLog(first,true);check(live.contains("SECRET_")==false&&live.contains("[redacted]"),"flushed live gzip is readable and redacted before shutdown");
+ check(live.contains("https://[redacted]@log.example")&&live.contains("do3box@example.org")&&live.contains("log.example/a@b"),"login in an address redacted, other @ kept");
  check(!live.contains("session.end"),"live log is not falsely marked complete");
  log.stop();auto rows=read(first);int count=0;quint64 last=0;
  for(const auto &r:rows){if(r.contains("seq")){const auto seq=r["seq"].toString().toULongLong();check(seq==last+1,"strict admission order");last=seq;}if(r["event"]=="concurrent")++count;}

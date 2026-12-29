@@ -56,12 +56,14 @@ namespace {
 constexpr int kJs8MaxActivityRows = 80;
 constexpr int kJs8MaxHeard = 200;
 constexpr int kJs8MaxTextChars = 400;
+constexpr int kJs8MaxMessageChars = 4000;               // one running message; longer ones lose their middle
 constexpr int kJs8MaxQueue = 6;
 constexpr qint64 kJs8AllCallReplyMs = 15 * 60 * 1000;   // one @ALLCALL/HB answer per station
 constexpr qint64 kJs8DirectedReplyWindowMs = 10 * 60 * 1000;   // automatic directed answers per station ...
 constexpr int kJs8DirectedReplyLimit = 4;                       // ... at most this many per window
 // P-62 no. 4: all automatic JS8 transmissions together (answers, heartbeats, CQ), whoever caused them. The limit is also
 // the longest single one: 12 frames in Normal speed.
+constexpr qint64 kJs8AutoRetryMs = 60 * 1000;            // after a start that failed
 constexpr qint64 kJs8AutoTxWindowMs = 10 * 60 * 1000;
 constexpr qint64 kJs8AutoTxLimitMs = 3 * 60 * 1000;
 constexpr qint64 kJs8HeardAgingMs = 60 * 60 * 1000;     // HEARING?/QUERY CALL look back one hour
@@ -564,11 +566,9 @@ void MainWindow::setupJs8Page()
         if (on) m_spinJs8TxFreq->setValue(m_spinJs8RxFreq->value());
     });
     connect(m_chkJs8Auto, &QCheckBox::toggled, this, [this](bool on) {
-        js8Settings().setValue(QStringLiteral("JS8/auto"), on);
         js8OperatorActivity();
         if (!on) m_js8TxQueue.clear();
     });
-    connect(m_chkJs8HbAck, &QCheckBox::toggled, this, [](bool on) { js8Settings().setValue(QStringLiteral("JS8/heartbeatAck"), on); });
     connect(m_chkJs8Relay, &QCheckBox::toggled, this, [](bool on) { js8Settings().setValue(QStringLiteral("JS8/relay"), on); });
     connect(m_cmbJs8HbInterval, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
         js8Settings().setValue(QStringLiteral("JS8/heartbeatMinutes"), m_cmbJs8HbInterval->currentData().toInt());
@@ -772,8 +772,18 @@ void MainWindow::js8AppendRx(const QString &line, const QColor &colour)
     m_txtJs8Rx->verticalScrollBar()->setValue(m_txtJs8Rx->verticalScrollBar()->maximum());
 }
 
-void MainWindow::handleJs8Decode(const Js8Decode &decode)
+// Received text for windows and lists: a line break or another control character must not look like a line of its own.
+static QString js8OneLine(QString text)
 {
+    for (QChar &c : text)
+        if (c.category() == QChar::Other_Control || c == QChar::LineSeparator || c == QChar::ParagraphSeparator) c = QLatin1Char(' ');
+    return text;
+}
+
+void MainWindow::handleJs8Decode(const Js8Decode &received)
+{
+    Js8Decode decode = received;
+    decode.text = js8OneLine(decode.text);
     // False decodes from noise near the threshold unpack into callsign-like
     // garbage ("7ZWEZV/2RH: @HB HEARTBEAT QF89" at -28 dB, 2026-11-16).
     // Frames naming a station that cannot be an amateur callsign are dropped.
@@ -856,6 +866,8 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
         a.current.clear();
         a.rxLineId = 0;   // a new message: a new RX-window line
     }
+    // The sender of an earlier message on this offset is not the one of a frame that comes much later.
+    const bool senderKnown = a.utc.isValid() && decode.utc.isValid() && a.utc.msecsTo(decode.utc) <= framePeriodMs * 5 / 2;
     a.offsetHz = decode.frequencyHz;
     a.utc = decode.utc;
     a.snrDb = decode.snrDb;
@@ -871,13 +883,15 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
     a.text += decode.text;
     a.current += decode.text;
     if (a.text.size() > kJs8MaxTextChars) a.text = a.text.right(kJs8MaxTextChars);
+    if (a.current.size() > kJs8MaxMessageChars)   // the start names the stations, the end is the newest
+        a.current = a.current.left(200) + QStringLiteral(" [\u2026] ") + a.current.right(kJs8MaxMessageChars / 2);
     if (knownCall(decode.from)) a.from = decode.from;
     a.complete = decode.last;
     while (m_js8Activity.size() > kJs8MaxActivityRows) m_js8Activity.removeFirst();
 
     // Heard stations.
     QString from = decode.from;
-    if (!knownCall(from) && (decode.directed || decode.compound)) from = a.from;
+    if (!knownCall(from) && senderKnown && (decode.directed || decode.compound)) from = a.from;
     if (knownCall(from) && from != myCall) {
         Js8Heard &h = m_js8Heard[from];
         h.call = from;
@@ -930,7 +944,7 @@ void MainWindow::handleJs8Decode(const Js8Decode &decode)
     }
     if (decode.last) a.rxRelevant = false;
 
-    for (const Js8Command &command : m_js8Commands.add(decode)) js8ProcessCommand(command);
+    for (const Js8Command &command : m_js8Commands.add(received)) js8ProcessCommand(command);   // checksums need the text as received
 
     js8RefreshActivity();
     js8RefreshCalls();
@@ -968,8 +982,10 @@ void MainWindow::js8FillReports(bool newStation)
     fill(m_js8QsoForm->rstReceived, received);
 }
 
-void MainWindow::js8ProcessCommand(const Js8Command &command)
+void MainWindow::js8ProcessCommand(const Js8Command &receivedCommand)
 {
+    Js8Command command = receivedCommand;
+    command.text = js8OneLine(command.text);
     // "DO3BOX SNR -05" and the answer to my heartbeat: how the station hears me.
     if (!command.from.isEmpty() && command.to.trimmed().toUpper() == stationCallsign().trimmed().toUpper() &&
         (command.command == QStringLiteral(" SNR") || command.command == QStringLiteral(" HEARTBEAT SNR"))) {
@@ -1017,7 +1033,11 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
     }
     if ((ctx.autoReply || ctx.heartbeatAck) && !command.from.isEmpty()) {
         // Central block list (Filter menu): no automatic reply to blocked countries/continents.
-        const QString blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(command.from));
+        // ... whoever is behind the sender of a relayed message, or the next station on its way, counts too.
+        QString blockReason;
+        for (const QString &call : Js8AutoReply::parseRelayPath(command.from, command.text) + QStringList{Js8AutoReply::relayTarget(command)}) {
+            if (blockReason.isEmpty() && !call.isEmpty()) blockReason = ftAutoQsoFilterReason(Js8Message::baseCallsign(call));
+        }
         if (!blockReason.isEmpty()) {
             senderBlocked = true;
             ctx.autoReply = false;
@@ -1039,7 +1059,9 @@ void MainWindow::js8ProcessCommand(const Js8Command &command)
         }
         return QString();
     };
-    ctx.lastTx = m_js8LastTxText;
+    // AGN? repeats a message only to the station it was for, or one that was for everybody.
+    if (m_js8LastTextTo.isEmpty() || m_js8LastTextTo.startsWith(QLatin1Char('@')) ||
+        Js8Message::baseCallsign(m_js8LastTextTo) == Js8Message::baseCallsign(command.from)) ctx.lastTx = m_js8LastTxText;
     ctx.inbox = &m_js8Inbox;
     ctx.dialHz = m_lastRigFrequencyHz;
     // No answer to "QUERY MSG id" either, not even a prepared one.
@@ -1528,6 +1550,7 @@ bool MainWindow::js8Transmit(const QString &text, const QString &to, bool automa
     m_js8TxProgressTimer.stop();
     m_js8PendingTxHz = txHz;
     m_js8LastTxText = Js8Message::normalizeText(text);
+    m_js8LastTextTo = m_js8PendingTo;
     const int hz = txHz > 0 ? txHz : (m_spinJs8TxFreq != nullptr ? m_spinJs8TxFreq->value() : 1500);
     const Js8Mode::Parameters p = Js8Mode::parameters(submode);
     setPlainLabel(m_lblJs8TxStatus, M3I18n::text(QStringLiteral("JS8 TX: %1 frame(s), %2 s: %3"))
@@ -1805,7 +1828,15 @@ void MainWindow::js8Tick()
             m_js8TxQueue.removeAt(i);
         }
     if (m_js8TxQueue.isEmpty() || m_txRunning || m_nativeWeakSignalTxPending || m_txPreparationPending) return;
+    if (now < m_js8AutoRetryMs && m_js8AutoRetryMs - now <= kJs8AutoRetryMs) return;
     const Js8QueuedTx next = m_js8TxQueue.first();
+    // Nobody has to be asked every second: without callsign or locator the start would open a warning each time.
+    QString identity;
+    if (!stationIdentityReady(&identity)) {
+        js8NoteSkipped(next.reason == QLatin1String("heartbeat") ? QStringLiteral("HB") : next.reason, QStringLiteral("identity"), identity);
+        m_js8TxQueue.removeFirst();
+        return;
+    }
     // Checked again right before TX: the stage may have dropped since the item was queued.
     if (js8Stage < next.autoClass || (next.autoClass >= 3 && !next.lowPriority && !autoReply)) {
         js8NoteSkipped(next.reason == QLatin1String("heartbeat") ? QStringLiteral("HB") : next.reason, QStringLiteral("stage"), uiText("js8_skip_stage", "the TX stage no longer allows it"));
@@ -1827,6 +1858,8 @@ void MainWindow::js8Tick()
         m_js8PendingDeliverId = next.deliverId;
         m_js8TxQueue.removeFirst();
         m_js8SkipLogged.clear();
+    } else {
+        m_js8AutoRetryMs = now + kJs8AutoRetryMs;   // the start may have opened a warning (PTT, CAT)
     }
 }
 

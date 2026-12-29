@@ -55,7 +55,7 @@ QString QsoUdpBroadcaster::buildAdifFile(const LogbookEntry &entry, const QStrin
         version = QCoreApplication::applicationVersion().trimmed();
     }
 
-    QString adif = QStringLiteral("<ADIF_VER:5>3.1.4 <PROGRAMID:8>MultiModeModem ");
+    QString adif = QStringLiteral("<ADIF_VER:5>3.1.4 <PROGRAMID:14>MultiModeModem ");
     if (!version.isEmpty()) {
         const int utf8Bytes = version.toUtf8().size();
         adif += QStringLiteral("<PROGRAMVERSION:%1>%2 ").arg(utf8Bytes).arg(version);

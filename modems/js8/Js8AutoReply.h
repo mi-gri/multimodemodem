@@ -54,6 +54,8 @@ public:
 
     static bool isToStation(const QString &to, const QString &myCall);
     /// Relay path from the sender and "*DE* CALL" / "VIA CALL" marks: [from, ...].
+    /// Station a relay (">") goes to next; empty if this station is the last one or @p command is no relay.
+    static QString relayTarget(const Js8Command &command);
     static QStringList parseRelayPath(const QString &from, const QString &text);
     /// JS8Call's since(): "now", "45s", "12m", "3h", "2d".
     static QString since(const QDateTime &time, const QDateTime &now);

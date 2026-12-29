@@ -922,7 +922,10 @@ void LogbookDialog::configureVisibleFields()
 
 QString LogbookDialog::csvEscape(const QString &value) const
 {
-    QString escaped = value;
+    // A spreadsheet runs a value beginning with one of these as a formula, and names and comments come from other stations.
+    // Numbers (reports, "+07") stay as they are.
+    static const QRegularExpression formula(QStringLiteral("^\\s*[=+\\-@]")), number(QStringLiteral("^\\s*[+-]?[0-9]+([.,][0-9]+)?\\s*$"));
+    QString escaped = formula.match(value).hasMatch() && !number.match(value).hasMatch() ? QLatin1Char('\'') + value : value;
     escaped.replace('"', "\"\"");
     if (escaped.contains(',') || escaped.contains('"') || escaped.contains('\n') || escaped.contains('\r')) {
         escaped = '"' + escaped + '"';
@@ -980,15 +983,10 @@ bool LogbookDialog::exportRecordsCsv(const QVector<LogbookEntry> &records,
         fileName += ".csv";
     }
 
-    QFile file(fileName);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + file.errorString());
-        return false;
-    }
-    QTextStream out(&file);
-    out.setEncoding(QStringConverter::Utf8);
-    out << csvForRecords(records);
-    if (file.error() != QFile::NoError) {
+    // Complete or not at all: an existing export is replaced only after every byte is on the disk.
+    QSaveFile file(fileName);
+    const QByteArray csv = csvForRecords(records).toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(csv) != csv.size() || !m3CommitSaveFile(file)) {
         QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + file.errorString());
         return false;
     }

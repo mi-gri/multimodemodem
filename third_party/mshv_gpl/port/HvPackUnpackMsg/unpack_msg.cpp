@@ -55,6 +55,7 @@ QString PackUnpackMsg::unpacktext(int nc1,int nc2,int nc3,QString msg)
     character*44 c
     data c/'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ +-./?'/*/
     int j = 0;
+    msg = msg.leftJustified(23, QLatin1Char(' '));   // m3 P-62: the callers pass an empty text; Qt 6 does not grow it by index
 
     nc3=(nc3 & 32767);                     //!Remove the "plain text" bit
     if ((nc1 & 1)!=0) nc3=nc3+32768;

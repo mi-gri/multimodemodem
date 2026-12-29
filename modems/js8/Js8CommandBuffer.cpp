@@ -11,6 +11,8 @@ namespace {
 const QString kUnknownCall = QStringLiteral("<....>");
 constexpr int kCloseSeconds = 60;
 constexpr int kDropSeconds = 90;
+constexpr int kMaxTextChars = 4000;     // one buffered message
+constexpr int kMaxCompounds = 4;        // two belong to a message
 } // namespace
 
 int Js8CommandBuffer::findBuffer(double offsetHz, Js8Mode::Submode submode) const
@@ -108,9 +110,15 @@ QVector<Js8Command> Js8CommandBuffer::add(const Js8Decode &d)
 
     Buffer &b = m_buffers[index];
     b.updated = d.utc;
+    // The compound frames of a message come directly before its header. Older ones belong to somebody else.
+    if (d.compound || d.directed) {
+        const qint64 maxAgeMs = qint64(Js8Mode::parameters(d.submode).periodSeconds) * 1000 * 5 / 2;
+        b.compounds.removeIf([&d, maxAgeMs](const Compound &c) { return c.utc.isValid() && d.utc.isValid() && c.utc.msecsTo(d.utc) > maxAgeMs; });
+    }
 
     if (d.compound) {
-        b.compounds << Compound{from, d.grid, d.last};
+        b.compounds << Compound{from, d.grid, d.last, d.utc};
+        while (b.compounds.size() > kMaxCompounds) b.compounds.removeFirst();
     } else if (d.directed) {
         if (b.haveCommand) {
             // A header replaces an unfinished message; compound frames of the
@@ -134,6 +142,11 @@ QVector<Js8Command> Js8CommandBuffer::add(const Js8Decode &d)
         b.command.utc = d.utc;
         b.command.submode = d.submode;
     } else if (b.haveCommand) {
+        b.textSize += d.text.size();
+        if (b.textSize > kMaxTextChars) {   // endless: no message anybody sends
+            m_buffers.removeAt(index);
+            return done;
+        }
         b.parts << d.text;
         if (d.last) b.dataLast = true;
     } else {

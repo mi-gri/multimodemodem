@@ -1,6 +1,7 @@
 // -*- Mode: C++ -*-
 #include "NtpClient.hpp"
 
+#include <QRandomGenerator>
 #include <QDateTime>
 #include <QAbstractSocket>
 #include <QNetworkDatagram>
@@ -222,16 +223,15 @@ void NtpClient::sendQuery(const QHostAddress &address, const QString &serverName
     packet[0] = 0x23; // LI=0, VN=4, Mode=3 client
 
     const qint64 t1Ms = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
-    quint32 t1Sec = 0;
-    quint32 t1Frac = 0;
-    msToNtpTimestamp(t1Ms, t1Sec, t1Frac);
-    // Client transmit timestamp lives at bytes 40..47.  Some legacy code wrote
-    // this into Originate; for a client query, Transmit is the correct field.
-    qToBigEndian(t1Sec, reinterpret_cast<uchar *>(packet.data() + 40));
-    qToBigEndian(t1Frac, reinterpret_cast<uchar *>(packet.data() + 44));
+    // The client transmit timestamp (bytes 40..47) comes back as the originate timestamp of the answer. A random value
+    // proves that the answer belongs to this query; the real time stays here (t1Ms). The server does not need it.
+    QByteArray cookie(8, '\0');
+    qToBigEndian(QRandomGenerator::system()->generate64() | 1, reinterpret_cast<uchar *>(cookie.data()));
+    packet.replace(40, 8, cookie);
 
     PendingQuery pq;
     pq.t1Ms = t1Ms;
+    pq.cookie = cookie;
     pq.serverName = serverName;
     m_pendingQueries.insert(address.toString(), pq);
 
@@ -255,6 +255,8 @@ void NtpClient::onReadyRead()
         }
 
         const PendingQuery pq = m_pendingQueries.value(senderKey);
+        // A server answer (mode 4) from the NTP port to exactly this query; anything else leaves the query open.
+        if (datagram.senderPort() != NTP_PORT || (data.at(0) & 7) != 4 || data.mid(24, 8) != pq.cookie) continue;
         m_pendingQueries.remove(senderKey);
 
         const qint64 t4Ms = QDateTime::currentDateTimeUtc().toMSecsSinceEpoch();
