@@ -19,6 +19,7 @@
 #include "logbook/AsyncLogbook.h"
 #include "runtime/WeakSignalTxPreparer.h"
 #include "logbook/CqWwRtty.h"
+#include "utils/PlainLabel.h"
 #include "mainwindow.h"
 #include "utils/QsoReport.h"
 #include <QScopedValueRollback>
@@ -1099,6 +1100,10 @@ void MainWindow::updateTxControlState()
              static_cast<QWidget *>(m_editQ65DxCall),
              static_cast<QWidget *>(m_editQ65DxGrid),
              static_cast<QWidget *>(m_tableMsk144TxMessages),
+             static_cast<QWidget *>(m_btnMsk144Tx),
+             static_cast<QWidget *>(m_btnMsk144GenerateStd),
+             static_cast<QWidget *>(m_btnQ65Tx),
+             static_cast<QWidget *>(m_btnQ65GenerateStd),
              static_cast<QWidget *>(m_tableQ65TxMessages)}) {
         if (control != nullptr) control->setEnabled(nativeWeakSignalConfigurable);
     }
@@ -1377,7 +1382,6 @@ void MainWindow::startImageTx()
         }
 
         if (msk144Mode) {
-            refreshMsk144StandardMessages();
             if (m_tableMsk144TxMessages == nullptr || m_tableMsk144TxMessages->rowCount() == 0) {
                 QMessageBox::information(this, QStringLiteral("MSK144 TX"),
                                          M3I18n::text(QStringLiteral("Generate or select an MSK144 message before starting TX.")));
@@ -1385,7 +1389,6 @@ void MainWindow::startImageTx()
             }
         }
         if (q65Mode) {
-            refreshQ65StandardMessages();
             if (m_tableQ65TxMessages == nullptr || m_tableQ65TxMessages->rowCount() == 0) {
                 QMessageBox::information(this, QStringLiteral("Q65 TX"),
                                          M3I18n::text(QStringLiteral("Generate or select a Q65 message before starting TX.")));
@@ -1460,10 +1463,12 @@ void MainWindow::startImageTx()
         applyHellSettings();
     } else if (Ft8Mode::isFamilyMode(activeModeName)) {
         applyFt8Settings();
-    } else if (Msk144Mode::isMode(activeModeName)) {
+    } else if (msk144Mode) {
         applyMsk144Settings();
-    } else if (Q65Mode::isFamilyMode(activeModeName)) {
+        if (!tuneTx) setPlainLabel(m_lblMsk144PeriodStatus, QStringLiteral("MSK144 TX: ") + m_tableMsk144TxMessages->property("armedTxText").toString());
+    } else if (q65Mode) {
         applyQ65Settings();
+        if (!tuneTx) setPlainLabel(m_lblQ65Status, Q65Mode::modeName(currentQ65Submode()) + QStringLiteral(" TX: ") + m_tableQ65TxMessages->property("armedTxText").toString());
     } else if (js8Mode) {
         applyJs8Settings();
     }

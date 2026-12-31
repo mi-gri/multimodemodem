@@ -744,6 +744,8 @@ void MainWindow::applyAcceptedSettings(const AppSettings &accepted, const QList<
     applyPersistentSettingsToRuntime(&oldSettings);
     refreshTextMacroButtons();
     refreshFt8StandardMessages();
+    refreshMsk144StandardMessages();   // own callsign and locator
+    refreshQ65StandardMessages();
     updateBandSchedulerTabForMode(ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString());
     m_bandSchedulerTriggeredKeys.clear();
 

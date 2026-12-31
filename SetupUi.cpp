@@ -1504,7 +1504,6 @@ void MainWindow::setupTextTerminalPages()
     m_tableMsk144TxMessages->horizontalHeader()->setStretchLastSection(true);
     m_tableMsk144TxMessages->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tableMsk144TxMessages->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_tableMsk144TxMessages->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     m_tableMsk144TxMessages->setMaximumHeight(190);
     m_tableMsk144TxMessages->setColumnWidth(0, 40);
     applyDecodeTableVisualSettings(m_tableMsk144TxMessages);
@@ -1561,7 +1560,6 @@ void MainWindow::setupTextTerminalPages()
     m_tableQ65TxMessages->horizontalHeader()->setStretchLastSection(true);
     m_tableQ65TxMessages->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tableQ65TxMessages->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_tableQ65TxMessages->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed);
     m_tableQ65TxMessages->setMaximumHeight(190);
     m_tableQ65TxMessages->setColumnWidth(0, 40);
     applyDecodeTableVisualSettings(m_tableQ65TxMessages);

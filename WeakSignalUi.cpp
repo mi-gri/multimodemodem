@@ -204,6 +204,50 @@
 
 using namespace m3mw;
 
+namespace {
+
+// Standard messages of MSK144 and Q65. Row texts typed by the operator stay until the text the program would put there changes
+// (new station, new report ...) or until the operator resets them.
+constexpr int kStandardTextRole = Qt::UserRole + 1;
+constexpr char kArmedTextProperty[] = "armedTxText";   // the message waiting for its slot or on air
+
+void fillStandardMessages(QTableWidget *table, const QStringList &messages)
+{
+    table->setRowCount(int(messages.size()));
+    for (int r = 0; r < messages.size(); ++r) {
+        if (table->item(r, 0) == nullptr) {
+            auto *label = new QTableWidgetItem(QStringLiteral("Tx%1").arg(r + 1));
+            label->setFlags(label->flags() & ~Qt::ItemIsEditable);
+            table->setItem(r, 0, label);
+        }
+        QTableWidgetItem *item = table->item(r, 1);
+        if (item == nullptr) {
+            item = new QTableWidgetItem;
+            table->setItem(r, 1, item);
+        }
+        const QString text = messages.at(r).trimmed();
+        const QVariant before = item->data(kStandardTextRole);
+        if (before.isValid() && before.toString() == text) continue;
+        item->setData(kStandardTextRole, text);
+        item->setText(text);
+    }
+    if (table->currentRow() < 0) table->selectRow(0);
+}
+
+void forgetTypedMessages(QTableWidget *table, int firstRow = 0)
+{
+    for (int r = firstRow; table != nullptr && r < table->rowCount(); ++r)
+        if (table->item(r, 1) != nullptr) table->item(r, 1)->setData(kStandardTextRole, QVariant());
+}
+
+QString selectedStandardMessage(const QTableWidget *table)
+{
+    const QTableWidgetItem *item = table != nullptr ? table->item(table->currentRow(), 1) : nullptr;
+    return item != nullptr ? item->text().trimmed() : QString();
+}
+
+} // namespace
+
 void MainWindow::setupMsk144Page()
 {
     if (ui == nullptr || ui->stkModeSettings == nullptr) {
@@ -277,9 +321,11 @@ void MainWindow::setupMsk144Page()
     m_btnMsk144Rx = new QPushButton(uiText("rx", "RX"), rxGroup);
     m_btnMsk144Tx = new QPushButton(uiText("tx", "TX"), rxGroup);
     m_btnMsk144Stop = new QPushButton(uiText("button.stop", "STOP"), rxGroup);
-    for (QPushButton *btn : {m_btnMsk144GenerateStd, m_btnMsk144Rx, m_btnMsk144Tx, m_btnMsk144Stop}) {
-        if (btn != nullptr) btn->hide();
-    }
+    // RX and Stop are the transport buttons of every mode; TX and the reset of the messages belong to this page (P-70).
+    m_btnMsk144Rx->hide();
+    m_btnMsk144Stop->hide();
+    m_btnMsk144Tx->setToolTip(uiText("native_tx_button_tip", "Sends the selected standard message in the next slot of the chosen half (TX first period). Sent once; Stop withdraws or ends it."));
+    m_btnMsk144GenerateStd->setToolTip(uiText("native_tx_reset_tip", "Rebuilds the standard messages from your callsign, locator and the DX station. Replaces texts you have changed; sends nothing."));
     m_lblMsk144Status = new QLabel(uiText("msk144_status_idle", "MSK144: idle"), rxGroup);
     m_lblMsk144Status->setWordWrap(true);
     m_lblMsk144Status->setStyleSheet(QStringLiteral("font-weight: 500;"));
@@ -311,7 +357,10 @@ void MainWindow::setupMsk144Page()
     opGrid->setHorizontalSpacing(6);
     opGrid->setVerticalSpacing(6);
     int orow = 0;
-    opGrid->addWidget(m_chkMsk144TxFirst, orow++, 0, 1, 4);
+    auto *txRow = new QHBoxLayout;   // beside the slot choice: visible without scrolling
+    txRow->addWidget(m_chkMsk144TxFirst, 1);
+    txRow->addWidget(m_btnMsk144Tx);
+    opGrid->addLayout(txRow, orow++, 0, 1, 4);
     opGrid->addWidget(new QLabel(uiText("dx_callsign", "DX callsign"), mskOpGroup), orow, 0);
     opGrid->addWidget(m_editMsk144DxCall, orow++, 1, 1, 3);
     opGrid->addWidget(new QLabel(uiText("dx_grid", "DX grid"), mskOpGroup), orow, 0);
@@ -348,7 +397,15 @@ void MainWindow::setupMsk144Page()
             t->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         }
         mskTxLayout->addWidget(m_tableMsk144TxMessages);
+        // As Tx1-Tx6 of FT8/FT4: a double-click sends, typing or F2 edits.
+        m_tableMsk144TxMessages->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+        m_tableMsk144TxMessages->setToolTip(uiText("native_tx_rows_tooltip", "Double-click a row: send this message in the next TX slot. To change a text select the row and type (or F2)."));
+        connect(m_tableMsk144TxMessages, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+            m_tableMsk144TxMessages->selectRow(row);
+            startMsk144TxShell();
+        });
     }
+    mskTxLayout->addWidget(m_btnMsk144GenerateStd, 0, Qt::AlignLeft);
 
     outer->addWidget(mskOpGroup);
     // The sequencer line sits in the operating group (one frame less).
@@ -379,9 +436,9 @@ void MainWindow::setupMsk144Page()
                           m_cmbMsk144FrequencyTolerance != nullptr ? m_cmbMsk144FrequencyTolerance->currentData().toInt() : 200);
         apply();
     });
-    connect(m_chkMsk144ShortMessages, &QCheckBox::toggled, this, apply);
+    connect(m_chkMsk144ShortMessages, &QCheckBox::toggled, this, [this, apply]() { apply(); refreshMsk144StandardMessages(); });
     connect(m_chkMsk144Swl, &QCheckBox::toggled, this, apply);
-    connect(m_chkMsk144Contest, &QCheckBox::toggled, this, apply);
+    connect(m_chkMsk144Contest, &QCheckBox::toggled, this, [this, apply]() { apply(); refreshMsk144StandardMessages(); });
     connect(m_chkMsk144TxFirst, &QCheckBox::toggled, this, [this](bool checked) {
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
         settings.setValue(QStringLiteral("MSK144/txFirstPeriod"), checked);
@@ -389,13 +446,20 @@ void MainWindow::setupMsk144Page()
             cancelNativeWeakSignalPeriodTx(QStringLiteral("MSK144 TX period changed"));
         }
     });
-    connect(m_editMsk144DxCall, &QLineEdit::textChanged, this, [this, apply]() { apply(); refreshMsk144StandardMessages(); });
+    connect(m_editMsk144DxCall, &QLineEdit::textChanged, this, [this, apply]() {
+        apply();
+        forgetTypedMessages(m_tableMsk144TxMessages, 1);   // never a typed text with the previous station's callsign; the own CQ stays
+        refreshMsk144StandardMessages();
+    });
     connect(m_editMsk144DxGrid, &QLineEdit::textChanged, this, &MainWindow::refreshMsk144StandardMessages);
     if (m_msk144QsoForm != nullptr) {
         connect(m_msk144QsoForm->callsign, &QLineEdit::textChanged, this, [this]() { weakSignalFillReports(true, true); refreshMsk144StandardMessages(); });
         connect(m_msk144QsoForm->rstSent, &QLineEdit::textChanged, this, &MainWindow::refreshMsk144StandardMessages);
     }
-    connect(m_btnMsk144GenerateStd, &QPushButton::clicked, this, &MainWindow::refreshMsk144StandardMessages);
+    connect(m_btnMsk144GenerateStd, &QPushButton::clicked, this, [this]() {
+        forgetTypedMessages(m_tableMsk144TxMessages);
+        refreshMsk144StandardMessages();
+    });
     connect(m_btnMsk144Rx, &QPushButton::clicked, this, &MainWindow::startMsk144RxShell);
     connect(m_btnMsk144Tx, &QPushButton::clicked, this, &MainWindow::startMsk144TxShell);
     connect(m_btnMsk144Stop, &QPushButton::clicked, this, &MainWindow::stopMsk144Shell);
@@ -486,7 +550,7 @@ void MainWindow::setupMsk144Page()
         }, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::pingDetected, this, &MainWindow::handleMsk144Ping, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::periodReady, this, [this](int buffered, int period) {
-            if (m_lblMsk144PeriodStatus != nullptr) {
+            if (m_lblMsk144PeriodStatus != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) {
                 m_lblMsk144PeriodStatus->setText(
                     M3I18n::text(QStringLiteral("Last MSK144 period: %1/%2 s buffered"))
                         .arg(buffered).arg(period));
@@ -585,9 +649,11 @@ void MainWindow::setupQ65Page()
     m_btnQ65Tx = new QPushButton(uiText("tx", "TX"), rxGroup);
     m_btnQ65Stop = new QPushButton(uiText("button.stop", "STOP"), rxGroup);
     m_btnQ65ClearAvg = new QPushButton(uiText("q65_clear_avg", "Clear AVG"), rxGroup);
-    for (QPushButton *btn : {m_btnQ65GenerateStd, m_btnQ65Rx, m_btnQ65Tx, m_btnQ65Stop}) {
-        if (btn != nullptr) btn->hide();
-    }
+    // RX and Stop are the transport buttons of every mode; TX and the reset of the messages belong to this page (P-70).
+    m_btnQ65Rx->hide();
+    m_btnQ65Stop->hide();
+    m_btnQ65Tx->setToolTip(uiText("native_tx_button_tip", "Sends the selected standard message in the next slot of the chosen half (TX first period). Sent once; Stop withdraws or ends it."));
+    m_btnQ65GenerateStd->setToolTip(uiText("native_tx_reset_tip", "Rebuilds the standard messages from your callsign, locator and the DX station. Replaces texts you have changed; sends nothing."));
     m_btnQ65ClearAvg->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     m_lblQ65Status = new QLabel(uiText("q65_status_idle", "Q65: idle"), rxGroup);
     m_lblQ65Status->setWordWrap(true);
@@ -657,7 +723,10 @@ void MainWindow::setupQ65Page()
     opGrid->setHorizontalSpacing(8);
     opGrid->setVerticalSpacing(6);
     int orow = 0;
-    opGrid->addWidget(m_chkQ65TxFirst, orow++, 0, 1, 4);
+    auto *txRow = new QHBoxLayout;   // beside the slot choice: visible without scrolling
+    txRow->addWidget(m_chkQ65TxFirst, 1);
+    txRow->addWidget(m_btnQ65Tx);
+    opGrid->addLayout(txRow, orow++, 0, 1, 4);
     opGrid->addWidget(compactLabel(uiText("dx_callsign", "DX")), orow, 0);
     opGrid->addWidget(m_editQ65DxCall, orow++, 1, 1, 3);
     opGrid->addWidget(compactLabel(uiText("dx_grid", "Grid")), orow, 0);
@@ -695,7 +764,15 @@ void MainWindow::setupQ65Page()
             t->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         }
         txLayout->addWidget(m_tableQ65TxMessages);
+        // As Tx1-Tx6 of FT8/FT4: a double-click sends, typing or F2 edits.
+        m_tableQ65TxMessages->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::AnyKeyPressed);
+        m_tableQ65TxMessages->setToolTip(uiText("native_tx_rows_tooltip", "Double-click a row: send this message in the next TX slot. To change a text select the row and type (or F2)."));
+        connect(m_tableQ65TxMessages, &QTableWidget::cellDoubleClicked, this, [this](int row, int) {
+            m_tableQ65TxMessages->selectRow(row);
+            startQ65TxShell();
+        });
     }
+    txLayout->addWidget(m_btnQ65GenerateStd, 0, Qt::AlignLeft);
 
     outer->addWidget(q65OpGroup);
     // The sequencer line sits in the operating group (one frame less).
@@ -744,13 +821,20 @@ void MainWindow::setupQ65Page()
             cancelNativeWeakSignalPeriodTx(QStringLiteral("Q65 TX period changed"));
         }
     });
-    connect(m_editQ65DxCall, &QLineEdit::textChanged, this, [this, apply]() { apply(); refreshQ65StandardMessages(); });
+    connect(m_editQ65DxCall, &QLineEdit::textChanged, this, [this, apply]() {
+        apply();
+        forgetTypedMessages(m_tableQ65TxMessages, 1);   // never a typed text with the previous station's callsign; the own CQ stays
+        refreshQ65StandardMessages();
+    });
     connect(m_editQ65DxGrid, &QLineEdit::textChanged, this, &MainWindow::refreshQ65StandardMessages);
     if (m_q65QsoForm != nullptr) {
         connect(m_q65QsoForm->callsign, &QLineEdit::textChanged, this, [this]() { weakSignalFillReports(false, true); refreshQ65StandardMessages(); });
         connect(m_q65QsoForm->rstSent, &QLineEdit::textChanged, this, &MainWindow::refreshQ65StandardMessages);
     }
-    connect(m_btnQ65GenerateStd, &QPushButton::clicked, this, &MainWindow::refreshQ65StandardMessages);
+    connect(m_btnQ65GenerateStd, &QPushButton::clicked, this, [this]() {
+        forgetTypedMessages(m_tableQ65TxMessages);
+        refreshQ65StandardMessages();
+    });
     connect(m_btnQ65Rx, &QPushButton::clicked, this, &MainWindow::startQ65RxShell);
     connect(m_btnQ65Tx, &QPushButton::clicked, this, &MainWindow::startQ65TxShell);
     connect(m_btnQ65Stop, &QPushButton::clicked, this, &MainWindow::stopQ65Shell);
@@ -785,7 +869,7 @@ void MainWindow::setupQ65Page()
                 m_q65Decoder, &QObject::deleteLater);
         connect(m_q65Decoder, &Q65Decoder::decoded, this, &MainWindow::handleQ65DecodeReady, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblQ65Status != nullptr) setPlainLabel(m_lblQ65Status, s);
+            if (m_lblQ65Status != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) setPlainLabel(m_lblQ65Status, s);
             if(s.startsWith(QStringLiteral("Q65 audio")) || s.contains(QStringLiteral("backlog")) || s.contains(QStringLiteral("decode failed")))appendLog(s);
         }, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::periodReady, this, [this](int buffered, int period) {
@@ -835,6 +919,7 @@ void MainWindow::applyMsk144Settings()
                                        .arg(fTol)
                                        .arg(txHz));
     }
+    if (m_lblMsk144PeriodStatus != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) m_lblMsk144PeriodStatus->clear();
     updateWaterfallMarkers();
 }
 
@@ -922,15 +1007,7 @@ void MainWindow::refreshMsk144StandardMessages()
     }
     while (msgs.size() < 7) msgs << QString();
 
-    const int oldRow = m_tableMsk144TxMessages->currentRow();
-    m_tableMsk144TxMessages->setRowCount(7);
-    for (int r = 0; r < 7; ++r) {
-        QTableWidgetItem *txItem = new QTableWidgetItem(QStringLiteral("Tx%1").arg(r + 1));
-        txItem->setFlags(txItem->flags() & ~Qt::ItemIsEditable);
-        m_tableMsk144TxMessages->setItem(r, 0, txItem);
-        m_tableMsk144TxMessages->setItem(r, 1, new QTableWidgetItem(msgs.value(r).trimmed()));
-    }
-    m_tableMsk144TxMessages->selectRow(qBound(0, oldRow < 0 ? 0 : oldRow, 6));
+    fillStandardMessages(m_tableMsk144TxMessages, msgs);
     updateTxPreview();
 }
 
@@ -948,7 +1025,16 @@ void MainWindow::startMsk144TxShell()
     if (ui != nullptr && ui->cmbMode != nullptr && !Msk144Mode::isMode(ui->cmbMode->currentText())) {
         ui->cmbMode->setCurrentText(Msk144Mode::modeName());
     }
-    refreshMsk144StandardMessages();
+    if (m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending) {
+        appendLog(uiText("native_tx_busy_log", "A transmission is already armed or running; Stop first to send another message."));
+        return;
+    }
+    // Exactly the text of the selected row goes out; an empty row sends nothing.
+    if (selectedStandardMessage(m_tableMsk144TxMessages).isEmpty()) {
+        appendLog(uiText("native_tx_empty_log", "The selected message is empty; nothing is sent."));
+        return;
+    }
+    m_tableMsk144TxMessages->setProperty(kArmedTextProperty, QVariant());
     applyMsk144Settings();
     startImageTx();
 }
@@ -1058,7 +1144,7 @@ void MainWindow::handleMsk144Ping(double frequencyHz, int snrDb, double tSeconds
     // Keep ping detection as a textual/status hint only.  The waterfall must not
     // accumulate transient MSK dB labels: they flicker, hide real traces, and are
     // not operator-selectable markers.  Decoded messages remain in the RX table.
-    if (m_lblMsk144PeriodStatus != nullptr) {
+    if (m_lblMsk144PeriodStatus != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) {
         m_lblMsk144PeriodStatus->setText(M3I18n::text(QStringLiteral("MSK144 ping near %1 Hz: %2 dB at T=%3 s"))
                                              .arg(qRound(frequencyHz))
                                              .arg(snrDb)
@@ -1177,15 +1263,7 @@ void MainWindow::refreshQ65StandardMessages()
     }
     while (msgs.size() < 7) msgs << QString();
 
-    const int oldRow = m_tableQ65TxMessages->currentRow();
-    m_tableQ65TxMessages->setRowCount(7);
-    for (int r = 0; r < 7; ++r) {
-        QTableWidgetItem *txItem = new QTableWidgetItem(QStringLiteral("Tx%1").arg(r + 1));
-        txItem->setFlags(txItem->flags() & ~Qt::ItemIsEditable);
-        m_tableQ65TxMessages->setItem(r, 0, txItem);
-        m_tableQ65TxMessages->setItem(r, 1, new QTableWidgetItem(msgs.value(r).trimmed()));
-    }
-    m_tableQ65TxMessages->selectRow(qBound(0, oldRow < 0 ? 0 : oldRow, 6));
+    fillStandardMessages(m_tableQ65TxMessages, msgs);
     updateTxPreview();
 }
 
@@ -1203,7 +1281,16 @@ void MainWindow::startQ65TxShell()
     if (ui != nullptr && ui->cmbMode != nullptr && !Q65Mode::isFamilyMode(ui->cmbMode->currentText())) {
         ui->cmbMode->setCurrentText(Q65Mode::familyName());
     }
-    refreshQ65StandardMessages();
+    if (m_nativeWeakSignalTxPending || m_txRunning || m_txPreparationPending) {
+        appendLog(uiText("native_tx_busy_log", "A transmission is already armed or running; Stop first to send another message."));
+        return;
+    }
+    // Exactly the text of the selected row goes out; an empty row sends nothing.
+    if (selectedStandardMessage(m_tableQ65TxMessages).isEmpty()) {
+        appendLog(uiText("native_tx_empty_log", "The selected message is empty; nothing is sent."));
+        return;
+    }
+    m_tableQ65TxMessages->setProperty(kArmedTextProperty, QVariant());
     applyQ65Settings();
     startImageTx();
 }
@@ -1288,10 +1375,10 @@ void MainWindow::scheduleNativeWeakSignalPeriodTx()
             });
     } else if (!m_nativeWeakSignalPreparedModulator) {
         auto *table = msk144 ? m_tableMsk144TxMessages : m_tableQ65TxMessages;
-        const int row = table ? qMax(0, table->currentRow()) : 0;
-        const auto *item = table ? table->item(row, 1) : nullptr;
-        QString message = item ? item->text().trimmed() : QString();
-        if (message.isEmpty()) message = QStringLiteral("CQ %1 %2").arg(stationCallsign(), stationLocator().left(4)).trimmed();
+        // A slot missed before the waveform was ready keeps its message: a decode may have moved the selection meanwhile.
+        QString message = table->property(kArmedTextProperty).toString();
+        if (message.isEmpty()) message = selectedStandardMessage(table);
+        table->setProperty(kArmedTextProperty, message);
         const int sampleRate = (m_settings.audioSampleRate == 44100 || m_settings.audioSampleRate == 48000 ||
                                 m_settings.audioSampleRate == 96000) ? m_settings.audioSampleRate : 48000;
         auto *frequency = msk144 ? m_spinMsk144TxFreq : m_spinQ65TxFreq;
@@ -1333,9 +1420,9 @@ void MainWindow::scheduleNativeWeakSignalPeriodTx()
     if (js8 && m_lblJs8TxStatus != nullptr) {
         setPlainLabel(m_lblJs8TxStatus, armed + QStringLiteral(" – ") + m_js8PendingText);
     } else if (msk144 && m_lblMsk144PeriodStatus != nullptr) {
-        m_lblMsk144PeriodStatus->setText(armed);
+        setPlainLabel(m_lblMsk144PeriodStatus, armed + QStringLiteral(" – ") + m_tableMsk144TxMessages->property(kArmedTextProperty).toString());
     } else if (q65 && m_lblQ65Status != nullptr) {
-        setPlainLabel(m_lblQ65Status, armed);
+        setPlainLabel(m_lblQ65Status, armed + QStringLiteral(" – ") + m_tableQ65TxMessages->property(kArmedTextProperty).toString());
     }
     updateTxControlState();
 }
@@ -1353,9 +1440,14 @@ void MainWindow::cancelNativeWeakSignalPeriodTx(const QString &reason)
     m_nativeWeakSignalTxBoundaryUtcMs = 0;
     m_nativeWeakSignalPreparedModulator.reset();
     if (!m_txRunning) m_js8Live.reset();
+    for (QTableWidget *table : {m_tableMsk144TxMessages, m_tableQ65TxMessages})
+        if (table != nullptr) table->setProperty(kArmedTextProperty, QVariant());
     if (wasPending) {
-        appendLog(M3I18n::text(QStringLiteral("%1 TX schedule cancelled."))
-                      .arg(mode.isEmpty() ? QStringLiteral("Weak-signal") : mode));
+        const QString cancelled = M3I18n::text(QStringLiteral("%1 TX schedule cancelled."))
+                                      .arg(mode.isEmpty() ? QStringLiteral("Weak-signal") : mode);
+        appendLog(cancelled);
+        if (Msk144Mode::isMode(mode) && m_lblMsk144PeriodStatus != nullptr) setPlainLabel(m_lblMsk144PeriodStatus, cancelled);
+        if (Q65Mode::isFamilyMode(mode) && m_lblQ65Status != nullptr) setPlainLabel(m_lblQ65Status, cancelled);
     }
     updateTxControlState();
 }
