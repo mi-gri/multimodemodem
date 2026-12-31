@@ -5,6 +5,7 @@
 #include <QtGlobal>
 #include <QTimeZone>
 #include <QtMath>
+#include <QPair>
 #include <QPointer>
 #include <QMetaObject>
 #include "../../third_party/mshv_gpl/port/HvGenMsk/genmesage_msk.h"
@@ -13,7 +14,6 @@
 #include <cmath>
 #include <complex>
 #include <numeric>
-#include <set>
 #include <mutex>
 #include <utility>
 #include <thread>
@@ -44,32 +44,31 @@ QString normalizeDecodedMessage(QString msg)
     return msg;
 }
 
+// Matched filter output of one symbol; frame points to the first of frameSamples baseband samples.
+std::complex<double> matchedMskSymbol(const std::complex<double> *frame, int frameSamples, int symbol)
+{
+    static const std::array<double, 12> pulse = [] {
+        std::array<double, 12> p{};
+        for (int i = 0; i < 12; ++i) p[i] = std::sin(kTwoPi * static_cast<double>(i) / 24.0);
+        return p;
+    }();
+    std::complex<double> sum(0.0, 0.0);
+    if (symbol == 0) {
+        for (int i = 0; i < 6; ++i) sum += frame[i] * pulse[i + 6] + frame[frameSamples - 6 + i] * pulse[i];
+        return sum;
+    }
+    const std::complex<double> *from = frame + (symbol / 2) * 12 - ((symbol & 1) ? 0 : 6);
+    for (int i = 0; i < 12; ++i) sum += from[i] * pulse[i];
+    return sum;
+}
+
 QVector<std::complex<double>> matchedMskSymbols(
     const QVector<std::complex<double>> &baseband,
     int symbols)
 {
     QVector<std::complex<double>> matched(symbols, std::complex<double>(0.0, 0.0));
     if (symbols <= 0 || baseband.size() < symbols * 6) return matched;
-
-    std::array<double, 12> pulse{};
-    for (int i = 0; i < 12; ++i) {
-        pulse[i] = std::sin(kTwoPi * static_cast<double>(i) / 24.0);
-    }
-
-    for (int i = 0; i < 6; ++i) {
-        matched[0] += baseband.at(i) * pulse[i + 6];
-        matched[0] += baseband.at(baseband.size() - 6 + i) * pulse[i];
-    }
-    for (int i = 0; i < 12; ++i) matched[1] += baseband.at(i) * pulse[i];
-
-    for (int pair = 1; pair < symbols / 2; ++pair) {
-        const int quadratureStart = pair * 12 - 6;
-        const int inPhaseStart = pair * 12;
-        for (int i = 0; i < 12; ++i) {
-            matched[2 * pair] += baseband.at(quadratureStart + i) * pulse[i];
-            matched[2 * pair + 1] += baseband.at(inPhaseStart + i) * pulse[i];
-        }
-    }
+    for (int i = 0; i < symbols; ++i) matched[i] = matchedMskSymbol(baseband.constData(), int(baseband.size()), i);
     return matched;
 }
 
@@ -78,6 +77,30 @@ double softValue(const std::complex<double> &matched, int symbol, double phase)
     const std::complex<double> rotated = matched *
         std::complex<double>(std::cos(phase), -std::sin(phase));
     return (symbol & 1) ? rotated.real() : rotated.imag();
+}
+
+// MSK has no carrier lines at centre +-500 Hz: the data spread them. Squaring the band-limited signal removes the data and leaves
+// two lines at twice these frequencies, as WSJT-X and MSHV use them to find the centre.
+QVector<float> squaredPassband(const QVector<float> &samples, double lowHz, double highHz)
+{
+    int size = 1;
+    while (size < samples.size()) size *= 2;
+    M3Noise::Fft fft;
+    fft.resize(size);
+    std::vector<std::complex<double>> work(static_cast<std::size_t>(size));
+    for (int i = 0; i < samples.size(); ++i) work[static_cast<std::size_t>(i)] = samples.at(i);
+    fft.forward(work.data());
+    for (int k = 0; k < size; ++k) {
+        const double hz = static_cast<double>(qMin(k, size - k)) * kInternalRate / size;
+        if (hz < lowHz || hz > highHz) work[static_cast<std::size_t>(k)] = 0.0;
+    }
+    fft.inverse(work.data());
+    QVector<float> squared(samples.size());
+    for (int i = 0; i < samples.size(); ++i) {
+        const double value = work[static_cast<std::size_t>(i)].real();
+        squared[i] = static_cast<float>(value * value);
+    }
+    return squared;
 }
 
 struct SyncEstimate
@@ -119,6 +142,17 @@ SyncEstimate estimateSyncPhase(const QVector<std::complex<double>> &matched,
     estimate.quality = std::hypot(cosineCoefficient, sineCoefficient) /
                        qMax(1e-12, magnitudeSum);
     return estimate;
+}
+
+// Sync quality of the frame starting at 'frame': only the symbols of the sync words are computed.
+double syncQuality(const std::complex<double> *frame, int frameSamples, bool shortFrame)
+{
+    QVector<std::complex<double>> matched(shortFrame ? 8 : 64);
+    for (int i = 0; i < 8; ++i) {
+        matched[i] = matchedMskSymbol(frame, frameSamples, i);
+        if (!shortFrame) matched[56 + i] = matchedMskSymbol(frame, frameSamples, 56 + i);
+    }
+    return estimateSyncPhase(matched, shortFrame).quality;
 }
 }
 
@@ -543,8 +577,14 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
         powerPrefix[i + 1] = powerPrefix.at(i) + value * value;
     }
 
+    const QVector<float> squared = squaredPassband(m_samples12k, f0 - 800.0, f1 + 800.0);
+    auto lineEnergy = [this, &squared](int start, int centreHz) {
+        return bandEnergyGoertzel(squared, start, kFrameSamples, 2.0 * centreHz - 1000.0) +
+               bandEnergyGoertzel(squared, start, kFrameSamples, 2.0 * centreHz + 1000.0);
+    };
+
     // Each UTC-period region contributes its strongest independent windows.
-    // Within each window we first estimate the two-tone centre, then scan one
+    // Within each window the lines of the squared signal give the centre, then scan one
     // complete cyclic MSK144 phase with the known sync words.  Candidate
     // budgets therefore cover the whole period without spending LDPC work on
     // arbitrary high-energy offsets.
@@ -579,11 +619,7 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
         for (int coarseStart : std::as_const(energeticStarts)) {
             QVector<Candidate> frequencyScores;
             for (int f = f0; f <= f1; f += freqStep) {
-                const double low = bandEnergyGoertzel(m_samples12k, coarseStart, kFrameSamples,
-                                                       qMax(100.0, f - 500.0));
-                const double high = bandEnergyGoertzel(m_samples12k, coarseStart, kFrameSamples,
-                                                        qMin(5900.0, f + 500.0));
-                frequencyScores.append(Candidate{coarseStart, f, low + high, false});
+                frequencyScores.append(Candidate{coarseStart, f, lineEnergy(coarseStart, f), false});
             }
             std::sort(frequencyScores.begin(), frequencyScores.end(), [](const Candidate &a, const Candidate &b) {
                 return a.score > b.score;
@@ -610,15 +646,10 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
                      fineFrequency <= frequency.frequencyHz + freqStep;
                      fineFrequency += fineFrequencyStep) {
                     if (fineFrequency < f0 || fineFrequency > f1) continue;
-                    const double low = bandEnergyGoertzel(m_samples12k, coarseStart,
-                                                          kFrameSamples,
-                                                          fineFrequency - 500.0);
-                    const double high = bandEnergyGoertzel(m_samples12k, coarseStart,
-                                                           kFrameSamples,
-                                                           fineFrequency + 500.0);
-                    if (low + high > refinedFrequency.score) {
+                    const double energy = lineEnergy(coarseStart, fineFrequency);
+                    if (energy > refinedFrequency.score) {
                         refinedFrequency.frequencyHz = fineFrequency;
-                        refinedFrequency.score = low + high;
+                        refinedFrequency.score = energy;
                     }
                 }
                 for (int frameKind = 0; frameKind < (m_shortMessages ? 2 : 1); ++frameKind) {
@@ -626,11 +657,17 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
                     const int frameSamples = shortFrame ? kShortFrameSamples : kFrameSamples;
                     const int localBegin = qMax(0, coarseStart - kFrameSamples / 2);
                     const int localEnd = qMin(n - frameSamples, coarseStart + kFrameSamples / 2);
+                    // One baseband for all start positions of this window (the carrier phase does not matter for the quality).
+                    const int baseBegin = qMax(0, localBegin - timeStep);
+                    const int baseEnd = qMin(n, localEnd + timeStep + frameSamples);
+                    if (localEnd < localBegin) continue;
+                    QVector<std::complex<double>> base;
+                    makeBaseband(baseBegin, baseEnd - baseBegin, refinedFrequency.frequencyHz, base);
+                    auto syncAt = [&](int start) { return syncQuality(base.constData() + (start - baseBegin), frameSamples, shortFrame); };
                     QVector<Candidate> syncScores;
                     for (int start = localBegin; start <= localEnd; start += timeStep) {
                         if(m_cancelDecode && m_cancelDecode())return;
-                        const double sync = frameSyncMetricAt(start, frameSamples,
-                                                              refinedFrequency.frequencyHz, shortFrame);
+                        const double sync = syncAt(start);
                         syncScores.append(Candidate{start, refinedFrequency.frequencyHz, sync, shortFrame});
                     }
                     std::sort(syncScores.begin(), syncScores.end(), [](const Candidate &a, const Candidate &b) {
@@ -643,8 +680,7 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
                              fineStart <= coarseSync.start + timeStep;
                              ++fineStart) {
                             if (fineStart < 0 || fineStart + frameSamples > n) continue;
-                            const double fineScore = frameSyncMetricAt(
-                                fineStart, frameSamples, coarseSync.frequencyHz, shortFrame);
+                            const double fineScore = syncAt(fineStart);
                             if (fineScore > sync.score) {
                                 sync.start = fineStart;
                                 sync.score = fineScore;
@@ -676,7 +712,7 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
 
     int attempts = 0;
     int decodes = 0;
-    std::set<QString> seen;
+    QVector<QPair<QString, double>> seen;
     Msk144Decode d;
     m_pingBlockFrequencyHz = -1.0; // new period: block powers computed again on demand
     for (const Candidate &c : candidates) {
@@ -687,9 +723,12 @@ void Msk144Decoder::tryPeriodDecodeSync(bool force)
             ? tryDecodeShortAt(c.start, static_cast<double>(c.frequencyHz), d)
             : tryDecodeCoherentAt(c.start, static_cast<double>(c.frequencyHz), d);
         if (!decodeSucceeded) continue;
-        const QString key = d.message + QStringLiteral("@") +
-                            QString::number(qRound(d.frequencyHz / 5.0));
-        if (seen.insert(key).second) {
+        // The candidates of one signal differ by a few Hz; it is reported once, from the best candidate.
+        const bool repeated = std::any_of(seen.cbegin(), seen.cend(), [&d](const QPair<QString, double> &known) {
+            return known.first == d.message && std::abs(known.second - d.frequencyHz) <= 25.0;
+        });
+        if (!repeated) {
+            seen.append({d.message, d.frequencyHz});
             ++decodes;
             d.pingWidthMs = pingWidthMs(qRound(d.tSeconds * kInternalRate), d.frequencyHz); // IC8TEM
             emit decoded(d);
@@ -748,19 +787,6 @@ void Msk144Decoder::makeBaseband(int startSample, int sampleCount, double freque
         }
         frame[i] = (wsum > 0.0) ? (acc / wsum) : mixed[i];
     }
-}
-
-double Msk144Decoder::frameSyncMetricAt(int startSample,
-                                        int frameSamples,
-                                        double frequencyHz,
-                                        bool shortFrame) const
-{
-    if (startSample < 0 || startSample + frameSamples > m_samples12k.size()) return 0.0;
-    QVector<std::complex<double>> mixed;
-    makeBaseband(startSample, frameSamples, frequencyHz, mixed);
-    const QVector<std::complex<double>> matched = matchedMskSymbols(
-        mixed, shortFrame ? 40 : kSymbols);
-    return estimateSyncPhase(matched, shortFrame).quality;
 }
 
 bool Msk144Decoder::tryDecodeCoherentAt(int startSample, double frequencyHz, Msk144Decode &decode) const

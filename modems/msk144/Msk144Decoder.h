@@ -73,8 +73,6 @@ private:
     bool tryDecodeCoherentAt(int startSample, double frequencyHz, Msk144Decode &decode) const;
     bool decodeMsk144Frame(const QVector<std::complex<double>> &frame, QString &message, double &qualityMetric) const;
     bool decodeMsk40Frame(const QVector<std::complex<double>> &frame, QString &message, double &qualityMetric) const;
-    double frameSyncMetricAt(int startSample, int frameSamples,
-                             double frequencyHz, bool shortFrame) const;
     void makeBasebandFrame(int startSample, double frequencyHz, QVector<std::complex<double>> &frame) const;
     void makeMixedBaseband(int startSample, int sampleCount, double frequencyHz,
                            QVector<std::complex<double>> &frame) const;

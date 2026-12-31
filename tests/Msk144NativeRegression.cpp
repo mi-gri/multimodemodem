@@ -7,7 +7,9 @@
 #include <QVector>
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
+#include <random>
 
 namespace {
 
@@ -84,10 +86,42 @@ bool testShortFrame()
     return ok;
 }
 
+// P-71: a complete period as on the air, with the default tolerance, away from the nominal frequency and with noise. The centre used
+// to be taken from the power at centre +-500 Hz, where MSK has no lines; most messages were missed.
+bool testMessagesAndFrequencies()
+{
+    const QStringList messages{QStringLiteral("CQ K1ABC JO31"), QStringLiteral("DL1ABC K1ABC -01"),
+                               QStringLiteral("K1ABC DO3BOX RRR"), QStringLiteral("DO3BOX DL9XYZ R+04")};
+    const int offsets[] = {0, -137, 88, 190};
+    std::mt19937 random(71);
+    std::normal_distribution<double> noise(0.0, 1.0);
+    bool ok = true;
+    for (int i = 0; i < messages.size(); ++i) {
+        Msk144Transmitter transmitter(messages.at(i), 12000, 15, false, 1500 + offsets[i]);
+        if (!transmitter.generationSucceeded()) return false;
+        QVector<float> samples = withStartOffset(generatedPrefix(transmitter, 15 * 12000), 700 + 111 * i);
+        double power = 0.0;
+        for (float v : samples) power += double(v) * v;
+        const double sigma = i == 0 ? 0.0 : std::sqrt(power / samples.size() * 6000.0 / 2500.0);   // 0 dB SNR in 2500 Hz
+        for (float &v : samples) v += float(sigma * noise(random));
+        Msk144Decoder decoder;
+        decoder.setDecodeDepth(2);
+        decoder.setRxFrequencyHz(1500);
+        decoder.setFrequencyToleranceHz(200);
+        const QVector<Msk144Decode> results = decoder.decodeRecordedPeriod(samples, QDateTime::fromSecsSinceEpoch(0, QTimeZone::utc()));
+        const bool found = results.size() == 1 && containsMessage(results, messages.at(i), false) &&
+            std::all_of(results.cbegin(), results.cend(), [&](const Msk144Decode &r) {
+                return r.message == messages.at(i) && std::abs(r.dfHz - offsets[i]) <= 5; });
+        std::cout << (found ? "PASS " : "FAIL ") << messages.at(i).toStdString() << " at " << offsets[i] << " Hz\n";
+        ok = ok && found;
+    }
+    return ok;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
     QCoreApplication application(argc, argv);
-    return (testFullFrame() && testShortFrame()) ? 0 : 1;
+    return (testFullFrame() && testShortFrame() && testMessagesAndFrequencies()) ? 0 : 1;
 }

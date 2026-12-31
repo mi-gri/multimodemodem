@@ -107,7 +107,8 @@ checks = {
         and "WeakSignalCodecLock::mutex()" in msk
         and "WeakSignalCodecLock::TxGuard" in msk_tx
         and "estimateSyncPhase" in msk
-        and "frameSyncMetricAt" in msk
+        and "syncQuality" in msk
+        and "squaredPassband" in msk
         and "gen.save_hash_call_my_his_r1_r2(m_myCall, 0)" in msk
         and "gen.save_hash_call_my_his_r1_r2(m_dxCall, 1)" in msk
         and "protocolSamplesPerOutputSample" in msk_tx

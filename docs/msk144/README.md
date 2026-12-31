@@ -15,6 +15,10 @@ MSK40 results are resolved against the configured local/DX calls; SWL mode can
 show an unresolved numeric hash. TX chooses the short frame only for a valid
 `<CALL1 CALL2> REPORT` message and never generates a non-protocol substitute.
 
+The centre frequency comes from the two lines of the squared, band-limited signal
+at twice the centre ±1000 Hz: MSK itself has no lines at the centre ±500 Hz, the
+data spread them.
+
 Candidate ordering and final LDPC/CRC validation are deterministic. MIND is not
 part of the active MSK144 path.
 
