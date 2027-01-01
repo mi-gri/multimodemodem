@@ -1136,6 +1136,7 @@ QWidget *AppSettingsDialog::makeUserQthMacrosPage()
         label->setMinimumWidth(74);
         label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        label->setProperty("i18nSkipSelf", true);   // a token, not a text: {RIG} must not become "Rig" (P-69)
         label->setProperty("mmRole", QStringLiteral("muted"));
         return label;
     };
