@@ -455,13 +455,27 @@ void DspEngine::analyzeWindow(const QVector<float> &window, int sampleRate)
             // whole width (the "wide orange stripes" in Feld Hell / CW).
             constexpr double kTxMonitorRangeDb = 18.0;
             constexpr double kTxMonitorDecayDbPerRow = 0.05;
-            // A row counts as signal only if its peak stands well above its
-            // own median (a tone, not silence or residue); until the first
+            // A row counts as signal if its peak stands well above its own
+            // median (a tone, not silence or residue); until the first
             // such row there is no reference and the row stays black.
             std::vector<double> sorted(dbLine.begin() + firstShown, dbLine.end());
             std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
             const bool tonal = !sorted.empty() && peakDb - sorted[sorted.size() / 2] > 20.0;
-            if (tonal) m_txMonitorRefDb = qMax(peakDb, m_txMonitorRefDb - kTxMonitorDecayDbPerRow);
+            // MSK144 is as wide as the display and has no such peak: an even level over the whole window is signal as
+            // well. A keying pause or edge leaves a part of the window silent.
+            const bool steady = [&window] {
+                constexpr int kParts = 8;
+                const int part = static_cast<int>(window.size()) / kParts;
+                double low = 1.0e9, high = 0.0;
+                for (int p = 0; p < kParts && part > 0; ++p) {
+                    double power = 0.0;
+                    for (int i = p * part; i < (p + 1) * part; ++i) power += static_cast<double>(window[i]) * window[i];
+                    low = qMin(low, power / part);
+                    high = qMax(high, power / part);
+                }
+                return high > 1.0e-7 && low > high / 4.0;   // above -70 dBFS, within 6 dB
+            }();
+            if (tonal || steady) m_txMonitorRefDb = qMax(peakDb, m_txMonitorRefDb - kTxMonitorDecayDbPerRow);
             else m_txMonitorRefDb -= kTxMonitorDecayDbPerRow;
             txBaselineDb = m_txMonitorRefDb > -1.0e8 ? m_txMonitorRefDb - kTxMonitorRangeDb : 1.0e9;
         }

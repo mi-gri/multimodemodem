@@ -212,5 +212,41 @@ int main()
         std::cout << "clean tone: RX path saturated columns " << satRx << ", TX monitor " << satTx << " (peak " << peakTx << ")\n";
         check(satTx == 0 && peakTx >= 180 && satRx > satTx, "TX monitor: clean TX tone visible without saturated skirts");
     }
+    {
+        // P-70-W: own TX that fills most of the display (MSK144: 2000 baud, +-500 Hz) is shown; pauses stay black.
+        DspEngine dsp;
+        dsp.setColumns(1000);
+        dsp.setDisplayRange(0, 3000);
+        QVector<int> lit;
+        QObject::connect(&dsp, &DspEngine::waterfallLineReady, [&](const QVector<quint8> &line, double, double) {
+            lit.append(int(std::count_if(line.cbegin(), line.cend(), [](quint8 v) { return v > 60; })));
+        });
+        double phase = 0.0;
+        unsigned bits = 1;
+        qint64 index = 0;
+        auto send = [&](double seconds, double amplitude, bool pause) {
+            lit.clear();
+            for (int b = 0; b < seconds * 48000 / 1024; ++b) {
+                AudioBlock block;
+                block.sampleRate = 48000;
+                block.firstSampleIndex = index;
+                block.samples.resize(1024);
+                for (float &v : block.samples) {
+                    if (index % 24 == 0) bits = bits * 1664525u + 1013904223u;
+                    phase += 6.283185307179586 * ((bits >> 30 & 1) ? 2000.0 : 1000.0) / 48000.0;
+                    v = pause ? 1.0e-6f * float(int(bits >> 16 & 255) - 128) : float(amplitude * std::sin(phase));
+                    ++index;
+                }
+                dsp.processTxMonitorBlock(block);
+            }
+        };
+        send(4, 0.5, false);
+        const int strong = lit.value(lit.size() / 2);
+        send(4, 0.0, true);
+        const int pause = lit.value(lit.size() - 2);
+        std::cout << "MSK144-like TX: lit columns " << strong << " of 1000, pause " << pause << "\n";
+        check(strong > 150 && strong < 900, "TX monitor: a broad signal (MSK144) is visible");
+        check(pause == 0, "TX monitor: residue in a pause stays black");
+    }
     return ok ? 0 : 1;
 }
