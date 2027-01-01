@@ -113,10 +113,10 @@ bool pttMethodUsesDedicatedSerialPort(const AppSettings &settings)
 QString pttMethodHumanLabel(const AppSettings &settings)
 {
     const QString method = settings.pttMethod.trimmed().toLower();
-    if (method == QStringLiteral("serial_rts")) return QStringLiteral("serial RTS PTT port");
-    if (method == QStringLiteral("serial_dtr")) return QStringLiteral("serial DTR PTT port");
-    if (method == QStringLiteral("cat_hamlib")) return QStringLiteral("CAT/Hamlib PTT");
-    return QStringLiteral("PTT port");
+    if (method == QStringLiteral("serial_rts")) return M3I18n::text(QStringLiteral("serial RTS PTT port"));
+    if (method == QStringLiteral("serial_dtr")) return M3I18n::text(QStringLiteral("serial DTR PTT port"));
+    if (method == QStringLiteral("cat_hamlib")) return M3I18n::text(QStringLiteral("CAT/Hamlib PTT"));
+    return M3I18n::text(QStringLiteral("PTT port"));
 }
 
 
@@ -135,7 +135,7 @@ void addRotatorPresetIfUnique(QList<RotatorModelPreset> *presets, QSet<int> *see
     RotatorModelPreset preset;
     preset.id = id;
     preset.manufacturer = manufacturer.trimmed().isEmpty() ? QStringLiteral("Other") : manufacturer.trimmed();
-    preset.model = model.trimmed().isEmpty() ? QStringLiteral("Unknown rotator") : model.trimmed();
+    preset.model = model.trimmed().isEmpty() ? M3I18n::text(QStringLiteral("Unknown rotator")) : model.trimmed();
     presets->append(preset);
     seen->insert(id);
 }
@@ -351,7 +351,7 @@ QVector<AppSettings::RotatorBandSettings> rotatorBandRowsForProfile(const AppSet
 
 QString rotatorAxisModeLabel(bool useElevation)
 {
-    return useElevation ? QStringLiteral("AZ+EL") : QStringLiteral("AZ only");
+    return useElevation ? QStringLiteral("AZ+EL") : M3I18n::text(QStringLiteral("AZ only"));
 }
 
 void populatePeakAlgorithmList(QListWidget *list, bool useElevation, const QString &currentId)
@@ -369,10 +369,10 @@ void populatePeakAlgorithmList(QListWidget *list, bool useElevation, const QStri
     const QVector<mm::RotatorPeakSearch::AlgorithmInfo> algorithms = mm::RotatorPeakSearch::algorithms();
     for (const mm::RotatorPeakSearch::AlgorithmInfo &info : algorithms) {
         const bool compatible = mm::RotatorPeakSearch::isCompatible(info.id, axisMode);
-        QListWidgetItem *item = new QListWidgetItem(info.displayName, list);
+        QListWidgetItem *item = new QListWidgetItem(M3I18n::text(info.displayName), list);
         item->setData(Qt::UserRole, info.id);
-        item->setText(info.displayName);
-        item->setToolTip(info.description);
+        item->setText(M3I18n::text(info.displayName));
+        item->setToolTip(M3I18n::text(info.description));
         if (!compatible) {
             Qt::ItemFlags flags = item->flags();
             flags &= ~Qt::ItemIsEnabled;
@@ -382,7 +382,7 @@ void populatePeakAlgorithmList(QListWidget *list, bool useElevation, const QStri
             font.setStrikeOut(true);
             item->setFont(font);
             item->setForeground(Qt::gray);
-            item->setToolTip(info.description + QStringLiteral("\nNot compatible with %1 rotator mode.").arg(rotatorAxisModeLabel(useElevation)));
+            item->setToolTip(M3I18n::text(info.description) + QLatin1Char('\n') + M3I18n::text(QStringLiteral("Not compatible with %1 rotator mode.")).arg(rotatorAxisModeLabel(useElevation)));
         }
         if (compatible && info.id == selectedId) {
             selectedRow = list->row(item);
@@ -407,13 +407,13 @@ QString rotatorEndpointConflictText(const AppSettings &settings)
         }
         QStringList conflicts;
         if (sameEndpoint(path, settings.hamlibSerialPath)) {
-            conflicts << QStringLiteral("radio CAT serial port");
+            conflicts << M3I18n::text(QStringLiteral("radio CAT serial port"));
         }
         if (sameEndpoint(path, settings.hamlibRigPath)) {
-            conflicts << QStringLiteral("radio CAT runtime path");
+            conflicts << M3I18n::text(QStringLiteral("radio CAT runtime path"));
         }
         if (sameEndpoint(path, settings.hamlibTcpAddress)) {
-            conflicts << QStringLiteral("radio CAT TCP endpoint");
+            conflicts << M3I18n::text(QStringLiteral("radio CAT TCP endpoint"));
         }
         // A stale PTT/serialPort value may remain in settings even when the
         // active PTT method is CAT/Hamlib.  Only reserve the PTT serial port
@@ -424,7 +424,7 @@ QString rotatorEndpointConflictText(const AppSettings &settings)
         }
         conflicts.removeDuplicates();
         if (!conflicts.isEmpty()) {
-            messages << QStringLiteral("Rotator %1 endpoint '%2' matches the %3")
+            messages << M3I18n::text(QStringLiteral("Rotator %1 endpoint '%2' matches the %3"))
                             .arg(i + 1)
                             .arg(path, conflicts.join(QStringLiteral(", ")));
         }
@@ -434,7 +434,7 @@ QString rotatorEndpointConflictText(const AppSettings &settings)
         return QString();
     }
 
-    return messages.join(QStringLiteral("; ")) + QStringLiteral(". The CatRotator backend must use independent ports/endpoints from radio CAT and from serial RTS/DTR PTT. CAT/Hamlib PTT does not reserve the stale serial PTT combo value. Use shared access only with an external multiplexer/proxy designed for it.");
+    return messages.join(QStringLiteral("; ")) + QStringLiteral(". ") + M3I18n::text(QStringLiteral("The CatRotator backend must use independent ports/endpoints from radio CAT and from serial RTS/DTR PTT. CAT/Hamlib PTT does not reserve the stale serial PTT combo value. Use shared access only with an external multiplexer/proxy designed for it."));
 }
 QString colourName(const QColor &colour, const QString &fallback)
 {
@@ -995,6 +995,8 @@ void AppSettingsDialog::ensureSettingsTabBuilt(int index)
     fitSettingsTexts(newPage);
     m_tabs->insertTab(index, newPage, tabIcon, tabText);
     m_tabs->setCurrentIndex(index);
+    emit pageBuilt(newPage);   // the main window translates it like the pages built at the start
+    fitSettingsTexts(newPage);
     growToFitContent();
 }
 
@@ -1281,7 +1283,7 @@ QWidget *AppSettingsDialog::makeUserQthMacrosPage()
         grid->setVerticalSpacing(5);
         grid->setColumnStretch(1, 1);
 
-        QLineEdit *labelEdit = makeLineEdit(macroGroup, QStringLiteral("button label %1").arg(i + 1));
+        QLineEdit *labelEdit = makeLineEdit(macroGroup, M3I18n::text(QStringLiteral("button label %1")).arg(i + 1));
         QPlainTextEdit *textEdit = new QPlainTextEdit(macroGroup);
         textEdit->setMinimumHeight(62);
         textEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -1319,7 +1321,7 @@ QWidget *AppSettingsDialog::makeUserQthMacrosPage()
     m_js8MacroLabelEdits.clear();
     m_js8MacroTextEdits.clear();
     for (int i = 0; i < 9; ++i) {
-        QLineEdit *labelEdit = makeLineEdit(js8Group, QStringLiteral("JS8 button label %1").arg(i + 1));
+        QLineEdit *labelEdit = makeLineEdit(js8Group, M3I18n::text(QStringLiteral("JS8 button label %1")).arg(i + 1));
         labelEdit->setMaximumWidth(140);
         labelEdit->setText(m_initialSettings.js8MacroLabels.value(i, AppSettings::defaultJs8MacroLabels().value(i)));
         QLineEdit *textEdit = new QLineEdit(js8Group);
@@ -1625,7 +1627,7 @@ QWidget *AppSettingsDialog::makeLogbookPage()
             [this, loadStations](bool ok, const QVector<WavelogClient::Station> &stations, const QString &error) {
         loadStations->setEnabled(true);
         if (!ok) {
-            m_lblWavelogStatus->setText(L(QStringLiteral("Connection failed: %1")).arg(error));
+            m_lblWavelogStatus->setText(L(QStringLiteral("Connection failed: %1")).arg(M3I18n::status(error)));
             return;
         }
         const QString selected = m_cmbWavelogStation->currentData().toString();

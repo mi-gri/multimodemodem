@@ -16,6 +16,9 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
   nothing (it would have sent a CQ).
 - MSK144 reception: the decoder looked for the centre frequency in the wrong place and missed most messages, also strong ones.
   It now searches the way WSJT-X does, over the whole tolerance range, in about a twentieth of the computing time.
+- Translations: logbook, Cabrillo assistant, settings (sound card calibration, CAT hints, rotator), presets and status texts were
+  partly or completely English; they are now in all six languages, also the colour, file and print dialogs and the standard
+  buttons. Half-translated texts are corrected. The program log stays English.
 - Keyboard modes (JTTY, RTTY, PSK, MFSK, CW, Feld Hell): the waterfall keeps its history over TX and the return to RX.
 - JS8, JTTY, MSK144 and Q65: the QSO form shows SNR sent and SNR received instead of RST and is filled in from the received signal and
   from the report the other station sends; an unknown SNR stays empty in the log instead of 599. The MSK144 and Q65

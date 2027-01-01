@@ -330,11 +330,11 @@ void AudioSettingsDialog::selectByBackendName(QComboBox *combo, const QString &b
 QString AudioSettingsDialog::friendlyAudioName(const QString &backendName) const
 {
     if (backendName.trimmed().isEmpty()) {
-        return "Unknown audio device";
+        return L("Unknown audio device");
     }
 
     if (backendName == "default") {
-        return "Default";
+        return L("Default");
     }
 
     QString name = backendName;

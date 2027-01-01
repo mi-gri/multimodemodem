@@ -161,7 +161,7 @@ TextMacroSettingsDialog::TextMacroSettingsDialog(const AppSettings &settings, QW
         grid->setVerticalSpacing(5);
         grid->setColumnStretch(1, 1);
 
-        QLineEdit *labelEdit = makeLineEdit(QString("button label %1").arg(i + 1));
+        QLineEdit *labelEdit = makeLineEdit(M3I18n::text(QStringLiteral("button label %1")).arg(i + 1));
         QPlainTextEdit *textEdit = new QPlainTextEdit(macroGroup);
         textEdit->setMinimumHeight(62);
         textEdit->setPlaceholderText(P18n(QStringLiteral("Macro text with tokens, e.g. CQ CQ CQ de {MYCALL} {MYCALL} pse k")));

@@ -834,7 +834,7 @@ void MainWindow::updateTxPreview()
     } else if (modeName == MfskDecoder::modeName()) {
         const int center = m_spinMfskCenterHz != nullptr ? m_spinMfskCenterHz->value() : 1000;
         const QString variant = (m_cmbMfskVariant != nullptr) ? m_cmbMfskVariant->currentData().toString() : QString("MFSK16");
-        m_lblTxMode->setText(QString("%1 TX: center %2 Hz").arg(variant.isEmpty() ? QString("MFSK16") : variant).arg(center));
+        m_lblTxMode->setText(M3I18n::text(QStringLiteral("%1 TX: center %2 Hz")).arg(variant.isEmpty() ? QString("MFSK16") : variant).arg(center));
         const QString text = (m_txtMfskTx != nullptr) ? m_txtMfskTx->toPlainText() : QString();
         m_txPreparedImage = MfskTransmitter::previewTextImage(text, MfskDecoder::variantFromKey(variant));
     } else if (modeName == HellschreiberDecoder::modeName()) {
@@ -843,7 +843,7 @@ void MainWindow::updateTxPreview()
         const HellschreiberDecoder::Variant variant = (m_cmbHellVariant != nullptr)
                                                          ? HellschreiberDecoder::variantFromKey(m_cmbHellVariant->currentData().toString())
                                                          : HellschreiberDecoder::Variant::FeldHell;
-        m_lblTxMode->setText(QString("%1 TX: %2 Hz, %3 col/s")
+        m_lblTxMode->setText(M3I18n::text(QStringLiteral("%1 TX: %2 Hz, %3 col/s"))
                                  .arg(HellschreiberDecoder::variantName(variant))
                                  .arg(tone)
                                  .arg(columnRate, 0, 'f', 2));
@@ -897,7 +897,7 @@ void MainWindow::updateTxPreview()
                                      .arg(profile.shortLabel)
                                      .arg(rx)
                                      .arg(tx)
-                                     .arg(profile.interoperableCoreAvailable ? QStringLiteral("MSHV TX/RX core") : QStringLiteral("core unavailable")));
+                                     .arg(profile.interoperableCoreAvailable ? M3I18n::text(QStringLiteral("MSHV TX/RX core")) : M3I18n::text(QStringLiteral("core unavailable"))));
         } else {
             const QString splitName = split == QStringLiteral("rig") ? QStringLiteral("Rig") : QStringLiteral("Fake It");
             m_lblTxMode->setText(QString("%1: RX %2 Hz, TX %3 Hz -> AF %4 Hz, Split %5 (%6 Hz CAT)")
@@ -916,51 +916,51 @@ void MainWindow::updateTxPreview()
 
     if (modeName == RttyDecoder::modeName()) {
         const int chars = (m_txtRttyTx != nullptr) ? m_txtRttyTx->toPlainText().size() : 0;
-        m_lblTxImageName->setText(QString("RTTY text: %1 char(s)").arg(chars));
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("%1 text: %2 char(s)")).arg(QStringLiteral("RTTY")).arg(chars));
     } else if (modeName == Bpsk31Decoder::modeName()) {
         const int chars = (m_txtBpsk31Tx != nullptr) ? m_txtBpsk31Tx->toPlainText().size() : 0;
-        m_lblTxImageName->setText(QString("PSK text: %1 char(s)").arg(chars));
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("%1 text: %2 char(s)")).arg(QStringLiteral("PSK")).arg(chars));
     } else if (modeName == MfskDecoder::modeName()) {
         const int chars = (m_txtMfskTx != nullptr) ? m_txtMfskTx->toPlainText().size() : 0;
         const QString variant = (m_cmbMfskVariant != nullptr) ? m_cmbMfskVariant->currentData().toString() : QString("MFSK16");
-        m_lblTxImageName->setText(QString("%1 text: %2 char(s)").arg(variant.isEmpty() ? QString("MFSK16") : variant).arg(chars));
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("%1 text: %2 char(s)")).arg(variant.isEmpty() ? QString("MFSK16") : variant).arg(chars));
     } else if (modeName == HellschreiberDecoder::modeName()) {
         const int chars = (m_txtHellTx != nullptr) ? m_txtHellTx->toPlainText().size() : 0;
         const HellschreiberDecoder::Variant variant = (m_cmbHellVariant != nullptr)
                                                          ? HellschreiberDecoder::variantFromKey(m_cmbHellVariant->currentData().toString())
                                                          : HellschreiberDecoder::Variant::FeldHell;
-        m_lblTxImageName->setText(QString("%1 text: %2 char(s)")
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("%1 text: %2 char(s)"))
                                       .arg(HellschreiberDecoder::variantName(variant))
                                       .arg(chars));
     } else if (modeName == JttyDecoder::modeName()) {
         m_lblTxImageName->setText(M3I18n::text(QStringLiteral("JTTY text: %1 char(s)")).arg(m_txtJttyTx != nullptr ? m_txtJttyTx->toPlainText().size() : 0));
     } else if (modeName == CwDecoder::modeName()) {
         const int chars = (m_txtCwTx != nullptr) ? m_txtCwTx->toPlainText().size() : 0;
-        m_lblTxImageName->setText(QString("CW text: %1 char(s)").arg(chars));
+        m_lblTxImageName->setText(M3I18n::text(QStringLiteral("%1 text: %2 char(s)")).arg(QStringLiteral("CW")).arg(chars));
     } else if (Msk144Mode::isMode(modeName)) {
         QString msg;
         const int row = (m_tableMsk144TxMessages != nullptr) ? qMax(0, m_tableMsk144TxMessages->currentRow()) : 0;
         if (m_tableMsk144TxMessages != nullptr && row < m_tableMsk144TxMessages->rowCount() && m_tableMsk144TxMessages->item(row, 1) != nullptr) {
             msg = m_tableMsk144TxMessages->item(row, 1)->text();
         }
-        m_lblTxImageName->setText(msg.trimmed().isEmpty() ? QStringLiteral("MSK144: no TX message selected")
-                                                          : QStringLiteral("MSK144 selected: %1").arg(msg.left(48)));
+        m_lblTxImageName->setText(msg.trimmed().isEmpty() ? M3I18n::text(QStringLiteral("%1: no TX message selected")).arg(QStringLiteral("MSK144"))
+                                                          : M3I18n::text(QStringLiteral("%1 selected: %2")).arg(QStringLiteral("MSK144"), msg.left(48)));
     } else if (Q65Mode::isFamilyMode(modeName)) {
         QString msg;
         const int row = (m_tableQ65TxMessages != nullptr) ? qMax(0, m_tableQ65TxMessages->currentRow()) : 0;
         if (m_tableQ65TxMessages != nullptr && row < m_tableQ65TxMessages->rowCount() && m_tableQ65TxMessages->item(row, 1) != nullptr) {
             msg = m_tableQ65TxMessages->item(row, 1)->text();
         }
-        m_lblTxImageName->setText(msg.trimmed().isEmpty() ? QStringLiteral("Q65: no TX message selected")
-                                                          : QStringLiteral("%1 selected: %2").arg(Q65Mode::modeName(currentQ65Submode()), msg.left(48)));
+        m_lblTxImageName->setText(msg.trimmed().isEmpty() ? M3I18n::text(QStringLiteral("%1: no TX message selected")).arg(QStringLiteral("Q65"))
+                                                          : M3I18n::text(QStringLiteral("%1 selected: %2")).arg(Q65Mode::modeName(currentQ65Submode()), msg.left(48)));
     } else if (Js8Mode::isMode(modeName)) {
-        m_lblTxImageName->setText(m_js8PendingText.isEmpty() ? QStringLiteral("JS8: no message queued")
+        m_lblTxImageName->setText(m_js8PendingText.isEmpty() ? M3I18n::text(QStringLiteral("JS8: no message queued"))
                                                               : QStringLiteral("JS8: %1").arg(m_js8PendingText.left(48)));
     } else if (Ft8Mode::isFamilyMode(modeName)) {
         const Ft8Mode::Profile profile = Ft8Mode::profileForMode(modeName);
         const QString msg = selectedFt8TxMessage();
-        m_lblTxImageName->setText(msg.isEmpty() ? QString("%1: no TX message selected").arg(profile.shortLabel)
-                                                 : QString("%1 selected: %2").arg(profile.shortLabel, msg.left(48)));
+        m_lblTxImageName->setText(msg.isEmpty() ? M3I18n::text(QStringLiteral("%1: no TX message selected")).arg(profile.shortLabel)
+                                                 : M3I18n::text(QStringLiteral("%1 selected: %2")).arg(profile.shortLabel, msg.left(48)));
     } else if (m_txSourceImage.isNull() || m_txImageOwnerMode != modeName) {
         m_lblTxImageName->setText(M3I18n::text(QStringLiteral("No TX image loaded")));
         if (!m_rxRunning && !m_txRunning && m_faxImageWidget != nullptr) {

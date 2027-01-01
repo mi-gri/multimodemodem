@@ -315,10 +315,10 @@ void SoundCardCalibrationDialog::buildUi()
     grid->setHorizontalSpacing(10);
     grid->setVerticalSpacing(5);
     grid->setColumnMinimumWidth(0, 60);
-    grid->setColumnMinimumWidth(1, 145);
+    grid->setColumnMinimumWidth(1, 120);
     grid->setColumnMinimumWidth(2, 105);
     grid->setColumnMinimumWidth(3, 150);
-    grid->setColumnMinimumWidth(4, 180);
+    grid->setColumnMinimumWidth(4, 160);
     grid->setColumnStretch(4, 1);
 
     auto header = [measureGroup](const QString &text) {
@@ -402,7 +402,7 @@ void SoundCardCalibrationDialog::buildUi()
     m_btnRx->setMinimumWidth(120);
     m_btnTx->setMinimumWidth(120);
     m_btnBoth->setMinimumWidth(130);
-    m_btnApplyManual->setMinimumWidth(160);
+    m_btnApplyManual->setMinimumWidth(150);
     m_btnCancelRun->setMinimumWidth(150);
     for (QPushButton *button : {m_btnRx, m_btnTx, m_btnBoth, m_btnApplyManual, m_btnCancelRun}) {
         button->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);

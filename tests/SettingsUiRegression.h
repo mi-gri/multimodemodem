@@ -148,7 +148,8 @@ inline int runSettingsUiRegression(QApplication &app) {
                 return combo->findData(settings.uiTheme) >= 0;
             });
             if (theme == combos.cend() || (*theme)->currentData().toString() != settings.uiTheme ||
-                (*theme)->currentText() != QStringLiteral("m³ blue default")) {
+                (language != QStringLiteral("en") && (*theme)->currentText() == QString::fromUtf8("m³ blue default")) ||   // translated since P-69
+                (*theme)->currentText() != M3I18n::text(QStringLiteral("m³ blue default"))) {
                 out << "FAIL Theme selection " << language << '\n';
                 languageOk = false;
             } else {
@@ -157,8 +158,8 @@ inline int runSettingsUiRegression(QApplication &app) {
                 const int red = combo->findData(QStringLiteral("m3_red"));
                 const QCollator collator{QLocale(language)};
                 bool orderOk = combo->count() == 8 && combo->currentIndex() == 0 &&
-                    green > 0 && red > 0 && combo->itemText(green) == QStringLiteral("m³ green") &&
-                    combo->itemText(red) == QStringLiteral("m³ red");
+                    green > 0 && red > 0 && combo->itemText(green) == M3I18n::text(QStringLiteral("m³ green")) &&
+                    combo->itemText(red) == M3I18n::text(QStringLiteral("m³ red"));
                 for (int i = 2; i < combo->count(); ++i) {
                     orderOk &= collator.compare(combo->itemText(i - 1), combo->itemText(i)) <= 0;
                 }

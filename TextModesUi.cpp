@@ -581,7 +581,7 @@ void MainWindow::populateRttyPresets()
     m_cmbRttyPreset->clear();
 
     for (const RttyPreset &preset : rttyPresets()) {
-        m_cmbRttyPreset->addItem(preset.label, preset.key);
+        m_cmbRttyPreset->addItem(M3I18n::text(preset.label), preset.key);
     }
 }
 
@@ -1108,7 +1108,7 @@ void MainWindow::setupHellPage()
     m_spinHellColumnRate->setRange(2.0, 80.0);
     m_spinHellColumnRate->setDecimals(2);
     m_spinHellColumnRate->setSingleStep(0.5);
-    m_spinHellColumnRate->setSuffix(" col/s");
+    m_spinHellColumnRate->setSuffix(QLatin1Char(' ') + M3I18n::text(QStringLiteral("col/s")));
 
     m_spinHellBandwidthHz = new QSpinBox(settingsGroup);
     m_chkHellAfc = new QCheckBox("AFC", settingsGroup);

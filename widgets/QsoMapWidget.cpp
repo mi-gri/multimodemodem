@@ -2073,18 +2073,18 @@ void QsoMapWidget::showMarkerTooltip(const QPoint &pos)
         if (QLineF(pos, p.screen).length() <= 10.0) {
             QString tip;
             tip += QStringLiteral("<b>%1</b><br>").arg(htmlEsc(p.entry.callsign));
-            tip += QStringLiteral("Mode: %1<br>").arg(htmlEsc(p.entry.mode));
-            tip += QStringLiteral("Band: %1<br>").arg(htmlEsc(p.entry.band));
-            tip += QStringLiteral("Grid: %1<br>").arg(htmlEsc(p.entry.grid));
+            tip += M3I18n::text(QStringLiteral("Mode: %1")).append(QStringLiteral("<br>")).arg(htmlEsc(p.entry.mode));
+            tip += M3I18n::text(QStringLiteral("Band: %1")).append(QStringLiteral("<br>")).arg(htmlEsc(p.entry.band));
+            tip += M3I18n::text(QStringLiteral("Grid: %1")).append(QStringLiteral("<br>")).arg(htmlEsc(p.entry.grid));
             if (!p.entry.country.trimmed().isEmpty()) {
-                tip += QStringLiteral("Country: %1<br>").arg(htmlEsc(p.entry.country.trimmed()));
+                tip += M3I18n::text(QStringLiteral("Country: %1")).append(QStringLiteral("<br>")).arg(htmlEsc(p.entry.country.trimmed()));
             }
             if (!p.entry.adifFields.value(QStringLiteral("DXCC")).trimmed().isEmpty()) {
                 tip += QStringLiteral("DXCC: %1<br>").arg(htmlEsc(p.entry.adifFields.value(QStringLiteral("DXCC")).trimmed()));
             }
             tip += QStringLiteral("UTC: %1<br>").arg(htmlEsc(p.entry.utc.toUTC().toString("yyyy-MM-dd HH:mm:ss")));
             if (p.distanceKm > 0.0) {
-                tip += QStringLiteral("Distance: %1 km<br>Bearing: %2°")
+                tip += M3I18n::text(QStringLiteral("Distance: %1 km<br>Bearing: %2°"))
                            .arg(QString::number(p.distanceKm, 'f', 0),
                                 QString::number(p.bearingDeg, 'f', 0));
             }

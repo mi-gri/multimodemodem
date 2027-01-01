@@ -545,7 +545,7 @@ void MainWindow::setupMsk144Page()
     if (m_msk144Decoder != nullptr) {
         connect(m_msk144Decoder, &Msk144Decoder::decoded, this, &MainWindow::handleMsk144DecodeReady, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblMsk144Status != nullptr) setPlainLabel(m_lblMsk144Status, s);
+            if (m_lblMsk144Status != nullptr) setPlainLabel(m_lblMsk144Status, M3I18n::status(s));
             appendLog(s);
         }, Qt::QueuedConnection);
         connect(m_msk144Decoder, &Msk144Decoder::pingDetected, this, &MainWindow::handleMsk144Ping, Qt::QueuedConnection);
@@ -869,7 +869,7 @@ void MainWindow::setupQ65Page()
                 m_q65Decoder, &QObject::deleteLater);
         connect(m_q65Decoder, &Q65Decoder::decoded, this, &MainWindow::handleQ65DecodeReady, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::statusChanged, this, [this](const QString &s) {
-            if (m_lblQ65Status != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) setPlainLabel(m_lblQ65Status, s);
+            if (m_lblQ65Status != nullptr && !m_nativeWeakSignalTxPending && !m_txRunning) setPlainLabel(m_lblQ65Status, M3I18n::status(s));
             if(s.startsWith(QStringLiteral("Q65 audio")) || s.contains(QStringLiteral("backlog")) || s.contains(QStringLiteral("decode failed")))appendLog(s);
         }, Qt::QueuedConnection);
         connect(m_q65Decoder, &Q65Decoder::periodReady, this, [this](int buffered, int period) {

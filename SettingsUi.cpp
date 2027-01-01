@@ -344,6 +344,7 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
     // flow editor.  Widgets remember their original source text via properties
     // so repeated language passes do not corrupt labels.
     applyUiLanguageToObjectTree(&dialog);
+    connect(&dialog, &AppSettingsDialog::pageBuilt, this, [this](QWidget *page) { applyUiLanguageToObjectTree(page); });
 
     QPointer<AppSettingsDialog> dialogPtr(&dialog);
     bool settingsCatRuntimeTouched = false;
@@ -357,7 +358,7 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
         m_settingsRigTestActive = true;
         appendLog(QStringLiteral("CAT TEST: queued on isolated worker."));
         if (m_rigController == nullptr) {
-            if (dialogPtr) dialogPtr->setExternalCatTestStatus(QStringLiteral("TEST FAILED — no CAT controller"), false);
+            if (dialogPtr) dialogPtr->setExternalCatTestStatus(M3I18n::text(QStringLiteral("TEST FAILED — no CAT controller")), false);
             return;
         }
         QMetaObject::invokeMethod(m_rigController, [controller = m_rigController, cfg, dialogPtr]() {
@@ -368,8 +369,8 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
             }
             const double hz = controller->lastFrequencyHz();
             const QString message = (okOpen && hz > 0.0)
-                ? QStringLiteral("TEST OK — frequency: %1 MHz").arg(hz / 1000000.0, 0, 'f', 6)
-                : QStringLiteral("TEST FAILED — %1").arg(controller->lastStatus().isEmpty() ? QStringLiteral("no valid frequency returned") : controller->lastStatus());
+                ? M3I18n::text(QStringLiteral("TEST OK — frequency: %1 MHz")).arg(hz / 1000000.0, 0, 'f', 6)
+                : M3I18n::text(QStringLiteral("TEST FAILED — %1")).arg(controller->lastStatus().isEmpty() ? M3I18n::text(QStringLiteral("no valid frequency returned")) : controller->lastStatus());
             QMetaObject::invokeMethod(qApp, [dialogPtr, message, ok = (okOpen && hz > 0.0)]() {
                 if (dialogPtr) dialogPtr->setExternalCatTestStatus(message, ok);
             }, Qt::QueuedConnection);
@@ -397,7 +398,7 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
             return;
         }
         if (m_rigController == nullptr) {
-            if (dialogPtr) dialogPtr->setExternalCatTestStatus(QStringLiteral("PTT TEST FAILED — no CAT controller"), false);
+            if (dialogPtr) dialogPtr->setExternalCatTestStatus(M3I18n::text(QStringLiteral("PTT TEST FAILED — no CAT controller")), false);
             return;
         }
         if (enabled && m_txBlockedForShutdown) return;
@@ -406,13 +407,13 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
                         (m_txAudioEngine != nullptr && m_txAudioEngine->isRunning()) || m_directPttReleaseFailed ||
                         m_cwKeyReleaseFailed || m_ftSplitRestoreFailed || m_catCommand->faulted() || m_catCommand->busy())) {
             if (dialogPtr) dialogPtr->setExternalCatTestStatus(
-                QStringLiteral("PTT TEST blocked — TX/PTT is active, CAT is busy or a PTT release is unconfirmed"), false);
+                M3I18n::text(QStringLiteral("PTT TEST blocked — TX/PTT is active, CAT is busy or a PTT release is unconfirmed")), false);
             return;
         }
         // CAT switched on only in the dialog: no dial of that rig was ever read and checked against the bands.
         if (enabled && cfg.catEnabled && !m_settings.hamlibCatEnabled) {
             if (dialogPtr) dialogPtr->setExternalCatTestStatus(
-                QStringLiteral("PTT TEST FAILED — CAT is not running yet (save the settings, then retry)"), false);
+                M3I18n::text(QStringLiteral("PTT TEST FAILED — CAT is not running yet (save the settings, then retry)")), false);
             return;
         }
         // The band check above used the dial of the running connection; key only if the (possibly new) configuration
@@ -423,14 +424,14 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
             if (enabled && authorizedDial >= 0.0 && !controller->confirmTxDialForKeying(authorizedDial)) {
                 QMetaObject::invokeMethod(qApp, [dialogPtr]() {
                     if (dialogPtr) dialogPtr->setExternalCatTestStatus(
-                        QStringLiteral("PTT TEST FAILED — the rig did not confirm the checked dial frequency (save the settings, then retry)"), false);
+                        M3I18n::text(QStringLiteral("PTT TEST FAILED — the rig did not confirm the checked dial frequency (save the settings, then retry)")), false);
                 }, Qt::QueuedConnection);
                 return;
             }
             const bool ok = controller->setPtt(enabled);
             const QString message = ok
-                ? (enabled ? QStringLiteral("PTT TEST OK — TX requested") : QStringLiteral("PTT TEST OK — RX requested"))
-                : QStringLiteral("PTT TEST FAILED — %1").arg(controller->lastStatus().isEmpty() ? QStringLiteral("no detailed error returned") : controller->lastStatus());
+                ? (enabled ? M3I18n::text(QStringLiteral("PTT TEST OK — TX requested")) : M3I18n::text(QStringLiteral("PTT TEST OK — RX requested")))
+                : M3I18n::text(QStringLiteral("PTT TEST FAILED — %1")).arg(controller->lastStatus().isEmpty() ? M3I18n::text(QStringLiteral("no detailed error returned")) : controller->lastStatus());
             QMetaObject::invokeMethod(qApp, [dialogPtr, message, ok]() {
                 if (dialogPtr) dialogPtr->setExternalCatTestStatus(message, ok);
             }, Qt::QueuedConnection);

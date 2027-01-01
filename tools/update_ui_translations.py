@@ -22,6 +22,7 @@ from release_078_exact import KEYS as RELEASE_078_KEYS
 from reviewed_operator_translations_058 import KEYS as REVIEWED_OPERATOR_KEYS_058
 from cw_neural_ui_translations import KEYS as CW_NEURAL_UI_KEYS
 from ic8tem_ui_translations import KEYS as IC8TEM_UI_KEYS
+from ui_completion_i18n import LOG_IN_ENGLISH, PHRASES
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANS_DIR = ROOT / "translations"
@@ -209,6 +210,12 @@ def harvest_keys() -> OrderedDict[str, str]:
             out.setdefault("text." + norm_key(_source), _source)
             if re.search(r'(?:setPlaceholderText|makeLineEdit)\s*\([^;]*"' + re.escape(literal) + '"', code):
                 out.setdefault("placeholder." + norm_key(_source), _source)
+
+    # The same for the reviewed phrases of all languages.
+    for _source in PHRASES:
+        literal = _source.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        if '"' + literal + '"' in code or literal in code:
+            out.setdefault("text." + norm_key(_source), _source)
 
     # Visible strings from Qt Designer forms.  These are translated through
     # MainWindow::translateObjectTree() using text.<normalized-source> keys.
@@ -2406,6 +2413,12 @@ def main() -> int:
                         not looks_like_mixed_sentence(value, other_english)):
                     existing_by_english.setdefault(other_english, value)
         for k, english in canonical.items():
+            if k in LOG_IN_ENGLISH:
+                data[k] = english
+                continue
+            if lang != "en" and not k.startswith("log.") and lang in PHRASES.get(english, {}):
+                data[k] = PHRASES[english][lang]
+                continue
             if lang == "de" and english in _DE_COMPLETION:
                 # Reviewed German by English source: wins over generated or
                 # older English placeholder values of any key with this text.

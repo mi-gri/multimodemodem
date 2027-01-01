@@ -1882,8 +1882,8 @@ void MainWindow::handleCtyUpdateFinished(bool ok, bool updated, const QString &m
             ? uiText("cty_update_result_ok", "Country file in use: version %1, %2 entities.")
                   .arg(cty.version().isEmpty() ? QStringLiteral("?") : cty.version()).arg(cty.entityCount())
             : uiText("cty_update_result_failed", "The country file could not be updated; the previous file stays in use.");
-        if (ok) QMessageBox::information(this, uiText("cty_update_title", "Country file"), text + QStringLiteral("\n\n") + message);
-        else QMessageBox::warning(this, uiText("cty_update_title", "Country file"), text + QStringLiteral("\n\n") + message);
+        if (ok) QMessageBox::information(this, uiText("cty_update_title", "Country file"), text + QStringLiteral("\n\n") + M3I18n::status(message));
+        else QMessageBox::warning(this, uiText("cty_update_title", "Country file"), text + QStringLiteral("\n\n") + M3I18n::status(message));
     }
 }
 

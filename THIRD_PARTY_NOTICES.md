@@ -95,6 +95,10 @@ Used for DXCC/country/prefix lookup. Preserve upstream attribution when updating
 
 MadModem is a Qt application. Build and distribution must respect the license of the Qt version used.
 
+`translations/qt_de.ini`, `qt_fr.ini`, `qt_it.ini` and `qt_cs.ini` hold texts of Qt's own dialogs, taken from the Qt translations
+(`qttranslations` 6.12.1, The Qt Company Ltd. and the Qt translators; LGPL-3.0/GPL) with `tools/qt_text_i18n.py`. The Norwegian
+texts and the entries missing there are m³'s own.
+
 ## Bundled reference material not compiled into the current MadModem target
 
 The following directories are kept for attribution, traceability, study or future comparison, but are not listed in the current `MadModem` CMake target source list:

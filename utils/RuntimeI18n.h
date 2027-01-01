@@ -22,6 +22,12 @@ QString sourceText(const QString &displayed);
 /// value -> key -> current translation.  Returns the source unchanged when
 /// nothing matches.  The counterpart of sourceText().
 QString fromEnglish(const QString &source);
+/// English value of a key; empty when there is no such key.  Two different texts can share a normalized key ("Period" of the
+/// logbook and the key "period" = Slot): only a key with this English text is the right one.
+QString englishValue(const QString &key);
+/// A status or error text that a decoder, the network or the country file has put together in English ("RTTY: 45 baud, mark ..."),
+/// for the display.  The English original stays in the runlog.  Unknown texts are returned unchanged.
+QString status(const QString &english);
 
 } // namespace M3I18n
 

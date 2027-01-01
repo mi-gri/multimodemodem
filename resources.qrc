@@ -34,6 +34,11 @@
         <file alias="ui_de.ini">translations/ui_de.ini</file>
         <file alias="ui_no.ini">translations/ui_no.ini</file>
         <file alias="ui_cs.ini">translations/ui_cs.ini</file>
+        <file alias="qt_de.ini">translations/qt_de.ini</file>
+        <file alias="qt_fr.ini">translations/qt_fr.ini</file>
+        <file alias="qt_it.ini">translations/qt_it.ini</file>
+        <file alias="qt_no.ini">translations/qt_no.ini</file>
+        <file alias="qt_cs.ini">translations/qt_cs.ini</file>
     </qresource>
     <qresource prefix="/help">
         <file alias="style.css">docs/help/style.css</file>

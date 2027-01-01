@@ -899,7 +899,7 @@ void MainWindow::updateRadioTelescopeHeatmapWidget()
 
     const bool interp = m_chkRadioTelescopeInterpolate != nullptr && m_chkRadioTelescopeInterpolate->isChecked();
     const bool noRotatorBench = m_chkRadioTelescopeAllowNoRotator != nullptr && m_chkRadioTelescopeAllowNoRotator->isChecked();
-    const QString summary = QStringLiteral("Slice %1-%2 Hz · BW %3 Hz\nBeam %4° · Dwell %5 ms · Settle %6 ms\n%7%8")
+    const QString summary = QString(M3I18n::text(QStringLiteral("Slice %1-%2 Hz · BW %3 Hz\nBeam %4° · Dwell %5 ms · Settle %6 ms")) + QStringLiteral("\n%7%8"))
                                 .arg(m_spinRadioTelescopeLowHz != nullptr ? m_spinRadioTelescopeLowHz->value() : RadioTelescopeMode::defaultLowFrequencyHz())
                                 .arg(m_spinRadioTelescopeHighHz != nullptr ? m_spinRadioTelescopeHighHz->value() : RadioTelescopeMode::defaultHighFrequencyHz())
                                 .arg((m_spinRadioTelescopeLowHz != nullptr && m_spinRadioTelescopeHighHz != nullptr)
@@ -909,7 +909,7 @@ void MainWindow::updateRadioTelescopeHeatmapWidget()
                                 .arg(m_spinRadioTelescopeDwellMs != nullptr ? m_spinRadioTelescopeDwellMs->value() : RadioTelescopeMode::defaultDwellMs())
                                 .arg(m_spinRadioTelescopeSettleMs != nullptr ? m_spinRadioTelescopeSettleMs->value() : 0)
                                 .arg(m_radioTelescopeScanActive ? uiText("radio_telescope_overlay_scanning", "Scanning active") : uiText("radio_telescope_overlay_idle", "Waiting"))
-                                .arg(noRotatorBench ? QStringLiteral("\nDRY-RUN: rotator disabled") : QString());
+                                .arg(noRotatorBench ? QLatin1Char('\n') + M3I18n::text(QStringLiteral("DRY-RUN: rotator disabled")) : QString());
 
     if (m_lblRadioTelescopeSummary != nullptr) {
         m_lblRadioTelescopeSummary->setText(summary);

@@ -118,9 +118,9 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     describeAction(m_actCopyCsv, QStringLiteral("Copy the selected QSO rows to the clipboard as CSV."), QStringLiteral("Copy selected rows as CSV."));
     describeAction(m_actCopyAdif, QStringLiteral("Copy the selected QSO rows to the clipboard as ADIF."), QStringLiteral("Copy selected rows as ADIF."));
     describeAction(m_actDelete, QStringLiteral("Delete the selected QSO records after confirmation."), QStringLiteral("Delete selected QSO rows."));
-    describeAction(m_actPrint, QStringLiteral("Print the visible logbook table."), QStringLiteral("Print logbook."));
-    describeAction(m_actPdf, QStringLiteral("Save the visible logbook table as PDF."), QStringLiteral("Save logbook PDF."));
-    describeAction(m_actStatsPdf, QStringLiteral("Create a PDF report with logbook statistics."), QStringLiteral("Save statistics PDF."));
+    describeAction(m_actPrint, QStringLiteral("Print the visible logbook table."), QStringLiteral("Print logbook"));
+    describeAction(m_actPdf, QStringLiteral("Save the visible logbook table as PDF."), QStringLiteral("Save logbook PDF"));
+    describeAction(m_actStatsPdf, QStringLiteral("Create a PDF report with logbook statistics."), QStringLiteral("Save statistics PDF"));
     describeAction(m_actRefresh, QStringLiteral("Reload the logbook table from the ADIF backend."), QStringLiteral("Refresh logbook."));
     describeAction(m_actClearSearch, QStringLiteral("Clear all search fields and show the full logbook."), QStringLiteral("Clear logbook search."));
     describeAction(m_actColumns, QStringLiteral("Choose which ADIF fields are visible and printed."), QStringLiteral("Configure visible columns."));
@@ -139,7 +139,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     m_actExport = m_toolbar->addAction(style()->standardIcon(QStyle::SP_DialogSaveButton), L("Export ADIF..."));
     m_actExport->setObjectName("logbookExportAdif");
     connect(m_actExport,&QAction::triggered,this,[this]{
-        exportRecords(outputRecords(),"Export ADIF", "MultiModeModem_QSOs.adi", "QSOs");
+        exportRecords(outputRecords(),"Save ADIF", "MultiModeModem_QSOs.adi", "QSOs");
     });
     m_toolbar->addAction(actCabrillo);
     auto* more = new QToolButton(this);
@@ -147,7 +147,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     auto* menu = new QMenu(more);
     menu->addAction(m_actImport);
     auto* csv=menu->addAction(L("Export CSV..."));
-    connect(csv,&QAction::triggered,this,[this]{exportRecordsCsv(outputRecords(),"Export CSV","MultiModeModem_QSOs.csv","QSOs");});
+    connect(csv,&QAction::triggered,this,[this]{exportRecordsCsv(outputRecords(),"Save CSV","MultiModeModem_QSOs.csv","QSOs");});
     auto* copyCsv=menu->addAction(L("Copy CSV"));
     connect(copyCsv,&QAction::triggered,this,[this]{QApplication::clipboard()->setText(csvForRecords(outputRecords()));});
     auto* copyAdif=menu->addAction(L("Copy ADIF"));
@@ -1026,7 +1026,7 @@ void LogbookDialog::copySelectedRowsAdif()
 void LogbookDialog::saveSelectedRowsCsv()
 {
     exportRecordsCsv(selectedRecords(),
-                     "Save selected rows as CSV",
+                     "Save selection as CSV",
                      "MultiModeModem_logbook_selected.csv",
                      "Selected QSOs");
 }

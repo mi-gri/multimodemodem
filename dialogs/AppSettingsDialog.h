@@ -93,6 +93,7 @@ signals:
     void pttTestRequested(const HamlibController::Config &config, bool enabled);
     void rotatorCalibrationRequested(int profileIndex, bool elevationAxis);
     void rotatorConnectionRequested(int profileIndex, bool connectRequested);
+    void pageBuilt(QWidget *page);
 
 protected:
     void accept() override;

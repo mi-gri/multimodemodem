@@ -220,7 +220,7 @@ void MainWindow::setupLanguageMenu()
         {QStringLiteral("fr"), QStringLiteral("Français"), QStringLiteral(":/icons/flag_fr.png")},
         {QStringLiteral("de"), QStringLiteral("Deutsch"), QStringLiteral(":/icons/flag_de.png")},
         {QStringLiteral("no"), QStringLiteral("Norsk"), QStringLiteral(":/icons/flag_no.png")},
-        {QStringLiteral("cs"), QStringLiteral("Cecoslovacco"), QStringLiteral(":/icons/flag_cs.png")}
+        {QStringLiteral("cs"), QStringLiteral("Čeština"), QStringLiteral(":/icons/flag_cs.png")}
     };
 
     for (const LanguageEntry &entry : languages) {
@@ -319,11 +319,17 @@ QString MainWindow::uiTextFromSource(const QString &prefix, const QString &sourc
     if (m_uiTranslations.contains(trimmed)) {
         return m_uiTranslations.value(trimmed);
     }
-    if (m_uiTranslations.contains(normalized)) {
+    const QString generatedKey = prefix + QStringLiteral(".") + normalized;
+    // "Period" of the logbook is not the key "period" (Slot): a key counts only for its own English text.
+    const bool otherText = M3I18n::englishValue(normalized) != trimmed && M3I18n::englishValue(generatedKey) == trimmed;
+    if (!otherText && M3I18n::englishValue(normalized) != trimmed) {   // "Export..." is not "Export"
+        const QString exact = M3I18n::fromEnglish(trimmed);
+        if (exact != trimmed) return exact;
+    }
+    if (!otherText && m_uiTranslations.contains(normalized)) {
         return m_uiTranslations.value(normalized);
     }
 
-    const QString generatedKey = prefix + QStringLiteral(".") + normalized;
     const QString translated = m_uiTranslations.value(generatedKey, QString());
     if (!translated.isEmpty()) {
         const QString t = translated.trimmed();
@@ -631,6 +637,8 @@ void MainWindow::applyUiLanguage()
     // labels appeared to change only after restarting the application.
     applyUiLanguageToObjectTree(this);
     setWindowTitle(M3Identity::windowTitle());
+    if (ui->spinFaxImageLines != nullptr) ui->spinFaxImageLines->setSuffix(QLatin1Char(' ') + uiTextFromSource("text", "lines"));
+    if (m_spinHellColumnRate != nullptr) m_spinHellColumnRate->setSuffix(QLatin1Char(' ') + uiTextFromSource("text", "col/s"));
 
     if (ui->menuFile != nullptr) ui->menuFile->setTitle(uiText("menu.file", "File"));
     if (ui->menuSettings != nullptr) ui->menuSettings->setTitle(uiText("menu.settings", "Settings"));

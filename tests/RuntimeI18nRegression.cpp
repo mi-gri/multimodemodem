@@ -25,5 +25,23 @@ int main(int argc, char **argv) {
     std::cout << (symbols ? "PASS" : "FAIL") << " symbol-only captions stay unchanged\n";
     ok &= symbols;
     ok &= back;
+    // P-69: the key "period" is the TX/RX slot, the logbook's "Period" is another text with the same normalized key.
+    const bool keys = M3I18n::text(QStringLiteral("Period")) == QStringLiteral("Zeitraum") &&
+                      M3I18n::translate(QStringLiteral("period"), QStringLiteral("Slot")) == QStringLiteral("Slot");
+    std::cout << (keys ? "PASS" : "FAIL") << " two texts with the same normalized key\n";
+    // Status texts put together in English: words are translated, values stay, unknown texts stay whole.
+    const QString fax = M3I18n::status(QStringLiteral("Decoder: WEFAX 120 LPM, 1500-2300 Hz, receiving, tone tracking ON, band-pass OFF, stop detector ON"));
+    const bool status = fax == QStringLiteral("Decoder: WEFAX 120 LPM, 1500-2300 Hz, empfängt, Tonnachführung ON, Bandpass OFF, Enderkennung ON") &&
+                        M3I18n::status(QStringLiteral("server error HTTP 502")) == QStringLiteral("Serverfehler HTTP 502") &&
+                        M3I18n::status(QStringLiteral("Something %1 else 42")) == QStringLiteral("Something %1 else 42");
+    std::cout << (status ? "PASS" : "FAIL") << " status texts: " << fax.toStdString() << "\n";
+    const bool qt = QCoreApplication::translate("QColorDialog", "&Basic colors") == QStringLiteral("Grundfar&ben") &&
+                    QCoreApplication::translate("QPlatformTheme", "Close") == QStringLiteral("Schließen");
+    M3I18n::setLanguageCode("no");
+    const bool norwegian = QCoreApplication::translate("QPlatformTheme", "&Yes") == QStringLiteral("&Ja");
+    M3I18n::setLanguageCode("en");
+    const bool english = QCoreApplication::translate("QPlatformTheme", "&Yes") == QStringLiteral("&Yes");
+    std::cout << (qt && norwegian && english ? "PASS" : "FAIL") << " texts of Qt dialogs follow the language\n";
+    ok &= keys && status && qt && norwegian && english;
     return ok ? 0 : 1;
 }

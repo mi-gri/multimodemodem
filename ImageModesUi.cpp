@@ -208,7 +208,7 @@ void MainWindow::populateWeatherFaxLinePresets()
     ui->cmbFaxLinePreset->clear();
 
     for (const FaxLinePreset &preset : weatherFaxLinePresets()) {
-        ui->cmbFaxLinePreset->addItem(preset.label, preset.key);
+        ui->cmbFaxLinePreset->addItem(M3I18n::text(preset.label), preset.key);
     }
 }
 
@@ -1175,8 +1175,9 @@ void MainWindow::handleWeatherFaxStatus(const QString &status)
     if (ui->lblDecoderState == nullptr) {
         return;
     }
-    ui->lblDecoderState->setText(status);
-    ui->lblDecoderState->setToolTip(status);
+    const QString shown = M3I18n::status(status);
+    ui->lblDecoderState->setText(shown);
+    ui->lblDecoderState->setToolTip(shown);
 }
 
 void MainWindow::handleWeatherFaxToneRangeUpdated(double blackHz, double whiteHz)

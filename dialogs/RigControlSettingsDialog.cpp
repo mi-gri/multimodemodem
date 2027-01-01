@@ -91,7 +91,7 @@ QString normalizedModel(QString model)
 {
     model = model.simplified();
     if (model.isEmpty()) {
-        return QStringLiteral("Unknown model");
+        return M3I18n::text(QStringLiteral("Unknown model"));
     }
     return model;
 }

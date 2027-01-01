@@ -2,9 +2,10 @@
 """Audit MultiModeModem runtime UI dictionaries.
 
 Checks canonical key parity/order, duplicate or empty entries, Qt placeholder
-preservation and removal of retired MIND/DDSP UI vocabulary.  English-identical
-values are reported as a maintenance metric but are not automatically errors,
-because protocol names and radio terminology are intentionally shared.
+preservation and removal of retired MIND/DDSP UI vocabulary.  An English value in
+another language is an error unless the text is on the reviewed list of
+tools/ui_completion_i18n.py (radio terms, names, protocol words) or a log line.
+Texts without any key are found by m3-testtools/harness/i18nscan.cpp.
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ from update_ui_translations import (
     looks_like_mixed_sentence,
     read_ini,
 )
+from ui_completion_i18n import PHRASES, stays_english
 from reviewed_operator_translations_058 import KEYS as REVIEWED_OPERATOR_KEYS_058
 
 PLACEHOLDER_RE = re.compile(r"%(?:L?\d+|n)")
@@ -127,6 +129,7 @@ def main() -> int:
                 key for key, english in canonical.items()
                 if key not in KEY_EXACT.get(lang, {})
                 and english not in reviewed_sources
+                and lang not in PHRASES.get(english, {})
                 and (english, data.get(key)) not in reviewed_pairs
                 and data.get(key) != english
                 and looks_like_mixed_sentence(data.get(key, ""), english, lang)
@@ -135,6 +138,12 @@ def main() -> int:
                 errors.append(
                     f"{lang}: {len(mixed)} mixed-language sentence(s); first: {mixed[:8]}"
                 )
+
+            english_left = [key for key, english in canonical.items()
+                            if data.get(key) == english and not stays_english(key, english, lang, canonical)]
+            if english_left:
+                errors.append(f"{lang}: {len(english_left)} value(s) still English; translate them or add them to KEEP_ENGLISH "
+                              f"in tools/ui_completion_i18n.py; first: {english_left[:8]}")
 
             broken = [key for key, value in data.items() if BROKEN_FRAGMENT_RE.search(value)]
             if broken:
@@ -151,6 +160,18 @@ def main() -> int:
                     f"{lang}: operator-critical keys lack exact review; first: {unreviewed_operator[:8]}"
                 )
 
+    # Texts of Qt's own dialogs (tools/qt_text_i18n.py): the same set in every language.
+    qt_keys = {}
+    for lang in LANGS:
+        if lang != "en":
+            table = TRANS_DIR / f"qt_{lang}.ini"
+            lines = table.read_text(encoding="utf-8").splitlines() if table.exists() else []
+            entries = [line.split("=", 1) for line in lines if line and not line.startswith("#")]
+            qt_keys[lang] = [e[0] for e in entries if len(e) == 2 and e[1].strip()]
+    for lang, keys in qt_keys.items():
+        if not keys or keys != qt_keys["de"]:
+            errors.append(f"{lang}: qt_{lang}.ini differs from qt_de.ini: {sorted(set(qt_keys['de']) ^ set(keys))[:5]}")
+
     if "en" in dictionaries:
         en = dictionaries["en"]
         print(f"Canonical keys: {len(canonical_keys)}")
@@ -165,7 +186,7 @@ def main() -> int:
             else:
                 print(
                     f"{lang}: {len(data)} keys; {translated} localized values; "
-                    f"{identical} shared technical terms or coherent English fallbacks"
+                    f"{identical} reviewed terms or log lines in English"
                 )
 
     if errors:

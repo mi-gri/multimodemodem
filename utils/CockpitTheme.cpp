@@ -1,4 +1,5 @@
 #include "CockpitTheme.h"
+#include "RuntimeI18n.h"
 #include "WindowResize.h"
 
 #include <QApplication>
@@ -385,7 +386,7 @@ public:
                              QStringLiteral("cockpitMinimizeButton"),
                              QStyle::SP_TitleBarMinButton,
                              QStringLiteral("−"),
-                             QStringLiteral("Minimize"));
+                             M3I18n::text(QStringLiteral("Minimize")));
             layout->addWidget(m_minimizeButton, 0, Qt::AlignRight | Qt::AlignVCenter);
             QObject::connect(m_minimizeButton, &QPushButton::clicked, this, [this]() {
                 if (m_owner != nullptr) {
@@ -398,7 +399,7 @@ public:
                              QStringLiteral("cockpitMaximizeButton"),
                              QStyle::SP_TitleBarMaxButton,
                              QStringLiteral("□"),
-                             QStringLiteral("Maximize"));
+                             M3I18n::text(QStringLiteral("Maximize")));
             layout->addWidget(m_maximizeButton, 0, Qt::AlignRight | Qt::AlignVCenter);
             QObject::connect(m_maximizeButton, &QPushButton::clicked, this, [this]() {
                 toggleMainWindowMaximized();
@@ -411,7 +412,7 @@ public:
                          QStringLiteral("cockpitCloseButton"),
                          QStyle::SP_TitleBarCloseButton,
                          QStringLiteral("×"),
-                         QStringLiteral("Close"));
+                         M3I18n::text(QStringLiteral("Close")));
         layout->addWidget(m_closeButton, 0, Qt::AlignRight | Qt::AlignVCenter);
         QObject::connect(m_closeButton, &QPushButton::clicked, this, [this]() {
             if (m_owner != nullptr) {
@@ -543,12 +544,12 @@ private:
             setButtonIconOrFallback(m_maximizeButton,
                                     QStyle::SP_TitleBarNormalButton,
                                     QStringLiteral("▣"),
-                                    QStringLiteral("Restore"));
+                                    M3I18n::text(QStringLiteral("Restore")));
         } else {
             setButtonIconOrFallback(m_maximizeButton,
                                     QStyle::SP_TitleBarMaxButton,
                                     QStringLiteral("□"),
-                                    QStringLiteral("Maximize"));
+                                    M3I18n::text(QStringLiteral("Maximize")));
         }
     }
 
