@@ -10,6 +10,7 @@
 #include <QtMath>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -443,6 +444,39 @@ void DspEngine::analyzeWindow(const QVector<float> &window, int sampleRate)
 
         double txBaselineDb = 0.0;
         if (m_txMonitor) {
+            // MSK144 is as wide as the display and has no peak far above the median (see below): an even level over the
+            // whole window is signal as well. A keying pause or edge leaves a part of the window silent.
+            const bool steady = [&window] {
+                constexpr int kParts = 8;
+                const int part = static_cast<int>(window.size()) / kParts;
+                double low = 1.0e9, high = 0.0;
+                for (int p = 0; p < kParts && part > 0; ++p) {
+                    double power = 0.0;
+                    for (int i = p * part; i < (p + 1) * part; ++i) power += static_cast<double>(window[i]) * window[i];
+                    low = qMin(low, power / part);
+                    high = qMax(high, power / part);
+                }
+                return high > 1.0e-7 && low > high / 4.0;   // above -70 dBFS, within 6 dB
+            }();
+            // MSK144 repeats its 72 ms frame: a comb of fixed lines, drawn as a bar code. A broad signal is shown by its
+            // envelope instead, the power averaged over +-150 Hz. Judged on the full range, also when zoomed: MSK144 fills
+            // 1.8 kHz within 18 dB of its peak, every other mode less than 0.2 kHz per row.
+            const double fullPeakDb = *std::max_element(levelInput.begin(), levelInput.end());
+            const auto occupied = std::count_if(levelInput.begin(), levelInput.end(), [fullPeakDb](double v) { return v > fullPeakDb - 18.0; });
+            const bool broad = steady && occupied * (zoomed ? levelColumnHz : columnHz) > 1000.0;
+            if (broad) {
+                const int half = qMax(1, static_cast<int>(qRound(75.0 / columnHz)));
+                std::vector<double> sum(static_cast<std::size_t>(m_columns) + 1, 0.0), power(static_cast<std::size_t>(m_columns));
+                for (int x = 0; x < m_columns; ++x) power[x] = std::pow(10.0, dbLine[x] / 10.0);
+                for (int pass = 0; pass < 2; ++pass) {   // a box twice: +-150 Hz with soft edges
+                    for (int x = 0; x < m_columns; ++x) sum[x + 1] = sum[x] + power[x];
+                    for (int x = 0; x < m_columns; ++x) {
+                        const int from = qMax(0, x - half), to = qMin(m_columns, x + half + 1);
+                        power[x] = qMax(0.0, sum[to] - sum[from]) / (to - from);
+                    }
+                }
+                for (int x = 0; x < m_columns; ++x) dbLine[x] = 10.0 * std::log10(qMax(power[x], 1.0e-24));
+            }
             double peakDb = -240.0;
             for (double v : dbLine) peakDb = qMax(peakDb, v);
             // Own TX shown like a strong received signal: only the top
@@ -461,20 +495,6 @@ void DspEngine::analyzeWindow(const QVector<float> &window, int sampleRate)
             std::vector<double> sorted(dbLine.begin() + firstShown, dbLine.end());
             std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end());
             const bool tonal = !sorted.empty() && peakDb - sorted[sorted.size() / 2] > 20.0;
-            // MSK144 is as wide as the display and has no such peak: an even level over the whole window is signal as
-            // well. A keying pause or edge leaves a part of the window silent.
-            const bool steady = [&window] {
-                constexpr int kParts = 8;
-                const int part = static_cast<int>(window.size()) / kParts;
-                double low = 1.0e9, high = 0.0;
-                for (int p = 0; p < kParts && part > 0; ++p) {
-                    double power = 0.0;
-                    for (int i = p * part; i < (p + 1) * part; ++i) power += static_cast<double>(window[i]) * window[i];
-                    low = qMin(low, power / part);
-                    high = qMax(high, power / part);
-                }
-                return high > 1.0e-7 && low > high / 4.0;   // above -70 dBFS, within 6 dB
-            }();
             if (tonal || steady) m_txMonitorRefDb = qMax(peakDb, m_txMonitorRefDb - kTxMonitorDecayDbPerRow);
             else m_txMonitorRefDb -= kTxMonitorDecayDbPerRow;
             txBaselineDb = m_txMonitorRefDb > -1.0e8 ? m_txMonitorRefDb - kTxMonitorRangeDb : 1.0e9;

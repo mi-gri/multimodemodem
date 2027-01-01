@@ -14,7 +14,7 @@ MultiModeModem (m³) is based on MadModem by IZ6NNH; the MadModem entries follow
 - MSK144 and Q65 can transmit again from the window: a double-click on a standard message sends it in the next slot, as in
   FT8; the TX button sends the selected one. Texts you type stay until the station or report changes. An empty row sends
   nothing (it would have sent a CQ).
-- MSK144: your own signal is shown in the waterfall while you transmit, like in the other modes.
+- MSK144: your own signal is shown in the waterfall while you transmit, as an even band.
 - MSK144 reception: the decoder looked for the centre frequency in the wrong place and missed most messages, also strong ones.
   It now searches the way WSJT-X does, over the whole tolerance range, in about a twentieth of the computing time.
 - Translations: logbook, Cabrillo assistant, settings (sound card calibration, CAT hints, rotator), presets and status texts were

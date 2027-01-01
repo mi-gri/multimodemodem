@@ -218,8 +218,10 @@ int main()
         dsp.setColumns(1000);
         dsp.setDisplayRange(0, 3000);
         QVector<int> lit;
+        QVector<quint8> middle;
         QObject::connect(&dsp, &DspEngine::waterfallLineReady, [&](const QVector<quint8> &line, double, double) {
             lit.append(int(std::count_if(line.cbegin(), line.cend(), [](quint8 v) { return v > 60; })));
+            if (lit.size() == 30 && middle.isEmpty()) middle = line;   // of the first, strong transmission
         });
         double phase = 0.0;
         unsigned bits = 1;
@@ -232,7 +234,7 @@ int main()
                 block.firstSampleIndex = index;
                 block.samples.resize(1024);
                 for (float &v : block.samples) {
-                    if (index % 24 == 0) bits = bits * 1664525u + 1013904223u;
+                    if (index % 24 == 0) bits = index / 24 % 144 == 0 ? 1u : bits * 1664525u + 1013904223u;   // one 72 ms frame, repeated
                     phase += 6.283185307179586 * ((bits >> 30 & 1) ? 2000.0 : 1000.0) / 48000.0;
                     v = pause ? 1.0e-6f * float(int(bits >> 16 & 255) - 128) : float(amplitude * std::sin(phase));
                     ++index;
@@ -246,6 +248,11 @@ int main()
         const int pause = lit.value(lit.size() - 2);
         std::cout << "MSK144-like TX: lit columns " << strong << " of 1000, pause " << pause << "\n";
         check(strong > 150 && strong < 900, "TX monitor: a broad signal (MSK144) is visible");
+        // The repeated frame is a comb of lines; shown is an even band, strongest in the middle, no bar code.
+        int step = 0, weakest = 255;
+        for (int x = 334; x < 667; ++x) { step = std::max(step, std::abs(int(middle.value(x)) - int(middle.value(x - 1)))); weakest = std::min(weakest, int(middle.value(x))); }
+        std::cout << "MSK144-like TX: largest step between columns " << step << ", weakest column 1000-2000 Hz " << weakest << "\n";
+        check(step <= 8 && weakest > 100 && middle.value(20) == 0 && middle.value(980) == 0, "TX monitor: a repeated broad frame is an even band");
         check(pause == 0, "TX monitor: residue in a pause stays black");
     }
     return ok ? 0 : 1;
